@@ -12,13 +12,37 @@ import { TabsContent } from "@/components/ui/Tabs";
 import { Textarea } from "@/components/ui/Textarea";
 import {
   isPrivacyAction,
+  type PrivacyBuiltinRule,
   type PrivacyCategory,
   type PrivacyPreview,
   previewPrivacy,
 } from "@/lib/api/privacy";
+import { cn } from "@/lib/classNames";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 import { SettingsSectionCard } from "./SettingsSectionCard";
 import type { useSettingsDraft } from "./useSettingsDraft";
+
+const CATEGORY_BUILTIN_RULES: Record<
+  "secrets" | "personal",
+  readonly PrivacyBuiltinRule[]
+> = {
+  secrets: ["api_keys", "private_keys", "jwt", "connection_urls", "kv_secrets"],
+  personal: ["email", "phone", "identity", "card"],
+};
+
+function privacyBuiltinRuleLabel(locale: Locale, rule: PrivacyBuiltinRule) {
+  return {
+    api_keys: titleForLocale(locale, "API 密钥", "API keys"),
+    private_keys: titleForLocale(locale, "私钥", "Private keys"),
+    jwt: titleForLocale(locale, "JWT 令牌", "JWT tokens"),
+    connection_urls: titleForLocale(locale, "连接串凭证", "Connection URLs"),
+    kv_secrets: titleForLocale(locale, "赋值字段", "Key-value fields"),
+    email: titleForLocale(locale, "邮箱", "Emails"),
+    phone: titleForLocale(locale, "手机号", "Phone numbers"),
+    identity: titleForLocale(locale, "身份证号", "National IDs"),
+    card: titleForLocale(locale, "银行卡号", "Bank cards"),
+  }[rule];
+}
 
 export function privacyCategoryLabel(
   locale: Locale,
@@ -210,28 +234,84 @@ export function PrivacySettingsSection({
                 />
               </SettingsFieldRow>
 
-              {(["secrets", "personal"] as const).map((category) => (
-                <SettingsFieldRow
-                  key={category}
-                  htmlFor={`privacy-${category}`}
-                  title={privacyCategoryLabel(locale, category)}
-                >
-                  <Switch
-                    id={`privacy-${category}`}
-                    checked={config.categories.includes(category)}
-                    onCheckedChange={(enabled) =>
-                      update({
-                        categories: enabled
-                          ? [...config.categories, category]
-                          : config.categories.filter(
-                              (entry) => entry !== category,
-                            ),
-                      })
-                    }
-                    disabled={!settings.isSettingsReady}
-                  />
-                </SettingsFieldRow>
-              ))}
+              {(["secrets", "personal"] as const).map((category) => {
+                const categoryEnabled = config.categories.includes(category);
+                const subRules = CATEGORY_BUILTIN_RULES[category];
+                return (
+                  <div key={category} className="space-y-2.5">
+                    <SettingsFieldRow
+                      htmlFor={`privacy-${category}`}
+                      title={privacyCategoryLabel(locale, category)}
+                    >
+                      <Switch
+                        id={`privacy-${category}`}
+                        checked={categoryEnabled}
+                        onCheckedChange={(enabled) => {
+                          const nextCategories = enabled
+                            ? [...config.categories, category]
+                            : config.categories.filter(
+                                (entry) => entry !== category,
+                              );
+                          const allDisabled = subRules.every((rule) =>
+                            config.disabled_rules.includes(rule),
+                          );
+                          update({
+                            categories: nextCategories,
+                            ...(enabled && allDisabled
+                              ? {
+                                  disabled_rules: config.disabled_rules.filter(
+                                    (rule) => !subRules.includes(rule),
+                                  ),
+                                }
+                              : {}),
+                          });
+                        }}
+                        disabled={!settings.isSettingsReady}
+                      />
+                    </SettingsFieldRow>
+                    <div
+                      className={cn(
+                        "grid grid-cols-2 gap-x-6 gap-y-2.5 rounded-xl bg-muted/50 px-3.5 py-3 sm:grid-cols-3",
+                        !categoryEnabled && "opacity-55",
+                      )}
+                    >
+                      {subRules.map((rule) => {
+                        const checked = !config.disabled_rules.includes(rule);
+                        return (
+                          <div
+                            key={rule}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <label
+                              htmlFor={`privacy-rule-${rule}`}
+                              className="cursor-pointer text-xs text-foreground"
+                            >
+                              {privacyBuiltinRuleLabel(locale, rule)}
+                            </label>
+                            <Switch
+                              id={`privacy-rule-${rule}`}
+                              size="sm"
+                              checked={checked}
+                              disabled={
+                                !settings.isSettingsReady || !categoryEnabled
+                              }
+                              onCheckedChange={(nextChecked) =>
+                                update({
+                                  disabled_rules: nextChecked
+                                    ? config.disabled_rules.filter(
+                                        (entry) => entry !== rule,
+                                      )
+                                    : [...config.disabled_rules, rule],
+                                })
+                              }
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </SettingsFieldList>
 
             <FieldGroup className="gap-5">

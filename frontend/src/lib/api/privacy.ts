@@ -2,9 +2,20 @@ import { ApiError, apiRequest, isRecord } from "./client";
 
 export type PrivacyAction = "mask" | "warn" | "block";
 export type PrivacyCategory = "secrets" | "personal" | "custom";
+export type PrivacyBuiltinRule =
+  | "api_keys"
+  | "private_keys"
+  | "jwt"
+  | "connection_urls"
+  | "kv_secrets"
+  | "email"
+  | "phone"
+  | "identity"
+  | "card";
 export type PrivacyConfig = {
   enabled: boolean;
   categories: ("secrets" | "personal")[];
+  disabled_rules: PrivacyBuiltinRule[];
   action: PrivacyAction;
   words: string[];
   regex_rules: { pattern: string }[];
@@ -22,10 +33,27 @@ export type PrivacyPreview = {
   blocked: boolean;
 };
 
+const BUILTIN_RULES = new Set<string>([
+  "api_keys",
+  "private_keys",
+  "jwt",
+  "connection_urls",
+  "kv_secrets",
+  "email",
+  "phone",
+  "identity",
+  "card",
+]);
+
+function isPrivacyBuiltinRule(value: unknown): value is PrivacyBuiltinRule {
+  return typeof value === "string" && BUILTIN_RULES.has(value);
+}
+
 export function defaultPrivacyConfig(): PrivacyConfig {
   return {
     enabled: false,
     categories: ["secrets", "personal"],
+    disabled_rules: [],
     action: "mask",
     words: [],
     regex_rules: [],
@@ -68,6 +96,9 @@ export function parsePrivacyConfig(raw: string | undefined): PrivacyConfig {
     !value.categories.every(
       (category) => category === "secrets" || category === "personal",
     ) ||
+    (value.disabled_rules !== undefined &&
+      (!Array.isArray(value.disabled_rules) ||
+        !value.disabled_rules.every(isPrivacyBuiltinRule))) ||
     !isStrings(value.words) ||
     !isStrings(value.exceptions) ||
     !Array.isArray(value.regex_rules) ||
@@ -82,6 +113,7 @@ export function parsePrivacyConfig(raw: string | undefined): PrivacyConfig {
     enabled: value.enabled,
     action: value.action,
     categories: value.categories,
+    disabled_rules: value.disabled_rules ?? [],
     words: value.words,
     exceptions: value.exceptions,
     regex_rules: value.regex_rules,

@@ -67,8 +67,6 @@ class PrivacyStreamRestorer:
             if identity[: len(prefix)] != prefix:
                 continue
             text = self.pending.pop(identity)
-            if len(text) >= len("[[LENS_"):
-                raise PrivacyError("Incomplete privacy placeholder in upstream stream")
             if identity[0] == "choice":
                 if identity[2] == "tool":
                     delta = {
@@ -142,7 +140,9 @@ class PrivacyStreamRestorer:
                     )
                     if isinstance(part.get("text"), str):
                         block = self.blocks.setdefault(identity, {})
-                        if bool(block.get("thought")) != bool(part.get("thought")):
+                        if part["text"] and bool(block.get("thought")) != bool(
+                            part.get("thought")
+                        ):
                             block = self.blocks[identity] = {}
                         block["text"] = block.get("text", "") + part["text"]
                         if len(block["text"]) > MAX_PRIVACY_TEXT_LENGTH:

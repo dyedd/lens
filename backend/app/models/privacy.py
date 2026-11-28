@@ -11,6 +11,17 @@ from .validation import StrictBaseModel
 
 PrivacyAction = Literal["mask", "warn", "block"]
 PrivacyCategory = Literal["secrets", "personal", "custom"]
+PrivacyBuiltinRule = Literal[
+    "api_keys",
+    "private_keys",
+    "jwt",
+    "connection_urls",
+    "kv_secrets",
+    "email",
+    "phone",
+    "identity",
+    "card",
+]
 PrivacyTerm = Annotated[str, Field(min_length=1, max_length=256)]
 REGEX_TIMEOUT_SECONDS = 0.025
 
@@ -38,10 +49,18 @@ class PrivacyConfig(StrictBaseModel):
     categories: list[Literal["secrets", "personal"]] = Field(
         default_factory=lambda: ["secrets", "personal"], max_length=2
     )
+    disabled_rules: list[PrivacyBuiltinRule] = Field(
+        default_factory=list, max_length=16
+    )
     action: PrivacyAction = "mask"
     words: list[PrivacyTerm] = Field(default_factory=list, max_length=100)
     regex_rules: list[PrivacyRegexRule] = Field(default_factory=list, max_length=20)
     exceptions: list[PrivacyTerm] = Field(default_factory=list, max_length=100)
+
+    @field_validator("categories", "disabled_rules")
+    @classmethod
+    def deduplicate_selections(cls, entries: list[str]) -> list[str]:
+        return list(dict.fromkeys(entries))
 
     @field_validator("words", "exceptions")
     @classmethod
@@ -58,7 +77,7 @@ class PrivacyHit(StrictBaseModel):
     placeholders: list[
         Annotated[
             str,
-            Field(pattern=r"^\[\[LENS_(?:SECRETS|PERSONAL|CUSTOM)_[0-9a-f]{32}\]\]$"),
+            Field(pattern=r"^\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]$"),
         ]
     ] = Field(default_factory=list, max_length=4096)
 
