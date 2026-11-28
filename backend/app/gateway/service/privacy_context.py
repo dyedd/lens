@@ -11,7 +11,7 @@ from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass, field
 from time import monotonic
-from typing import Any, cast
+from typing import Any
 
 from app.core.privacy_rules import (
     MAX_PRIVACY_MATCHES,
@@ -19,6 +19,9 @@ from app.core.privacy_rules import (
     PrivacyDetector,
     PrivacyError,
 )
+from app.gateway.converters.responses_common import is_reasoning_envelope
+from app.gateway.converters.signatures import FOREIGN_THINKING_SIGNATURE
+from app.gateway.converters.spoke_gemini import DUMMY_THOUGHT_SIGNATURE
 from app.models.privacy import PrivacyCategory, PrivacyConfig, PrivacyHit
 from app.models.protocols import ProtocolKind
 
@@ -33,14 +36,60 @@ HISTORY_MAX_ENTRIES = 256
 HISTORY_MAX_BYTES = 16_000_000
 HISTORY_TTL_SECONDS = 3600
 REQUEST_MAPPING_MAX_BYTES = 2_000_000
-PLACEHOLDER_CANDIDATE = re.compile(r"\[\[LENS_[A-Z_0-9a-f]*\]*")
+PLACEHOLDER_CANDIDATE = re.compile(r"\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]")
+_KIND_TO_CATEGORY: dict[str, PrivacyCategory] = {
+    "key": "secrets",
+    "jwt": "secrets",
+    "secret": "secrets",
+    "email": "personal",
+    "phone": "personal",
+    "id": "personal",
+    "card": "personal",
+    "custom": "custom",
+}
+_SIGNED_NODE_IGNORED_FIELDS = frozenset({"cache_control", "status", "index"})
+
+
+def _placeholder_kind(token: str) -> str:
+    return token.split(":", 2)[1]
+
+
+def _is_synthetic_signature(signature: str) -> bool:
+    return signature in {
+        FOREIGN_THINKING_SIGNATURE,
+        DUMMY_THOUGHT_SIGNATURE,
+    } or is_reasoning_envelope(signature)
+
+
+def _normalize_signed_node(node: dict[str, Any], *, drop_id: bool) -> dict[str, Any]:
+    normalized: dict[str, Any] = {}
+    for key, value in node.items():
+        if key in _SIGNED_NODE_IGNORED_FIELDS:
+            continue
+        if drop_id and key == "id":
+            continue
+        if key in {"text", "thinking"} and value == "":
+            continue
+        if key in {"summary", "content"} and (value is None or value == []):
+            continue
+        if key == "thought" and value is False:
+            continue
+        normalized[key] = value
+    return normalized
+
+
+def _signed_node_matches(node: dict[str, Any], candidate: dict[str, Any]) -> bool:
+    drop_id = not node.get("id") or not candidate.get("id")
+    return _normalize_signed_node(node, drop_id=drop_id) == _normalize_signed_node(
+        candidate, drop_id=drop_id
+    )
 
 
 @dataclass(slots=True)
 class PrivacyHistoryEntry:
     scope: str
     mapping: dict[str, str]
-    sealed: dict[str, tuple[dict[str, Any], dict[str, Any]]]
+    sealed: dict[str, tuple[dict[str, Any], ...]]
     created_at: float = field(default_factory=monotonic)
     size: int = 0
 
@@ -113,7 +162,7 @@ class PrivacyContext:
         self.session_id = session_id
         self.scope = session_id or secrets.token_hex(16)
         self.mapping: dict[str, str] = {}
-        self.sealed: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+        self.sealed: dict[str, tuple[dict[str, Any], ...]] = {}
         self.hits: dict[PrivacyCategory, set[str]] = {}
         self.mapping_bytes = 0
         if config.enabled and history is not None and session_id:
@@ -147,7 +196,9 @@ class PrivacyContext:
             references.extend(
                 ("signature", node[name])
                 for name in SIGNATURE_FIELDS
-                if isinstance(node.get(name), str) and node[name]
+                if isinstance(node.get(name), str)
+                and node[name]
+                and not _is_synthetic_signature(node[name])
             )
         for kind, reference in references:
             entry = (
@@ -184,7 +235,11 @@ class PrivacyContext:
                 text,
                 field_name=field_name,
                 known_values=(
-                    (original, cast(PrivacyCategory, token.split("_")[1].lower()))
+                    (
+                        original,
+                        _KIND_TO_CATEGORY.get(_placeholder_kind(token), "custom"),
+                        _placeholder_kind(token),
+                    )
                     for token, original in self.mapping.items()
                 ),
             )
@@ -204,13 +259,22 @@ class PrivacyContext:
                         self.gateway_key_id,
                         self.scope,
                         span.category,
+                        span.kind,
                         original,
                     ],
                     ensure_ascii=True,
                 ).encode(),
                 hashlib.sha256,
-            ).hexdigest()[:32]
-            placeholder = f"[[LENS_{span.category.upper()}_{digest}]]"
+            ).hexdigest()
+            digest_length = 10
+            placeholder = f"[[LENS:{span.kind}:{digest[:digest_length]}]]"
+            while (
+                placeholder in self.mapping
+                and self.mapping[placeholder] != original
+                and digest_length < 16
+            ):
+                digest_length += 2
+                placeholder = f"[[LENS:{span.kind}:{digest[:digest_length]}]]"
             if not log_only:
                 if placeholder not in self.mapping:
                     self.mapping_bytes += len(original.encode())
@@ -230,17 +294,31 @@ class PrivacyContext:
             text if not log_only and self.config.action == "warn" else "".join(pieces)
         )
 
-    def prepare(self, body: dict[str, Any], protocol: ProtocolKind) -> dict[str, Any]:
+    def prepare(
+        self,
+        body: dict[str, Any],
+        protocol: ProtocolKind,
+        *,
+        verify_signed: bool = True,
+    ) -> dict[str, Any]:
         if not self.config.enabled:
             return body
 
         def replay(node: dict[str, Any]) -> dict[str, Any]:
+            if not verify_signed:
+                return transform_content(node, protocol, self.mask_text)
             for name in SIGNATURE_FIELDS:
                 signature = node.get(name)
-                if not isinstance(signature, str) or not signature:
+                if (
+                    not isinstance(signature, str)
+                    or not signature
+                    or _is_synthetic_signature(signature)
+                ):
                     continue
                 stored = self.sealed.get(signature)
-                if stored is None or node not in stored:
+                if stored is None or not any(
+                    _signed_node_matches(node, candidate) for candidate in stored
+                ):
                     raise PrivacyError(
                         "Privacy signed content does not match its history"
                     )
@@ -249,7 +327,10 @@ class PrivacyContext:
                     raise PrivacyError(
                         "Privacy rules require changes to signed content; resend unsigned history"
                     )
-                return deepcopy(stored[0])
+                replayed = deepcopy(stored[0])
+                if "cache_control" in node and "cache_control" not in replayed:
+                    replayed["cache_control"] = deepcopy(node["cache_control"])
+                return replayed
             return node
 
         return transform_content(body, protocol, self.mask_text, replay)
@@ -283,7 +364,13 @@ class PrivacyContext:
             for name in SIGNATURE_FIELDS:
                 signature = node.get(name)
                 if isinstance(signature, str) and signature:
-                    self.sealed[signature] = (deepcopy(node), deepcopy(restored))
+                    variants = [deepcopy(node), deepcopy(restored)]
+                    existing = self.sealed.get(signature)
+                    if existing is not None:
+                        for variant in existing:
+                            if variant not in variants and len(variants) < 4:
+                                variants.append(deepcopy(variant))
+                    self.sealed[signature] = tuple(variants)
                     if (
                         len(self.sealed) > MAX_PRIVACY_MATCHES
                         or len(json.dumps(self.sealed, ensure_ascii=True))

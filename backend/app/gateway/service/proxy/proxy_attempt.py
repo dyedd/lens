@@ -257,7 +257,11 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
     if request.protocol in {ProtocolKind.OPENAI_EMBEDDING, ProtocolKind.RERANK}:
         upstream_body.pop("stream", None)
 
-    upstream_body = request.privacy.prepare(upstream_body, channel.protocol)
+    upstream_body = request.privacy.prepare(
+        upstream_body,
+        channel.protocol,
+        verify_signed=not needs_protocol_conversion(request.protocol, channel.protocol),
+    )
     try:
         upstream, body_bytes, upstream_request_content = prepare_upstream_request(
             channel,

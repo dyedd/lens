@@ -12,6 +12,7 @@ it("round trips privacy rules through automatic-save setting items", () => {
     enabled: true,
     action: "block",
     categories: ["secrets"],
+    disabled_rules: ["jwt"],
     words: ["internal"],
     regex_rules: [{ pattern: "customer-[0-9]+" }],
     exceptions: ["customer-42"],
