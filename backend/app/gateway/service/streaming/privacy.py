@@ -64,6 +64,7 @@ class PrivacyStreamRestorer:
 
     def complete(self, prefix: tuple[Any, ...] = ()) -> None:
         for identity in list(self.pending):
+            print(f"DEBUG: complete called. pending keys: {list(self.pending.keys())}")
             if identity[: len(prefix)] != prefix:
                 continue
             text = self.pending.pop(identity)
