@@ -7,7 +7,7 @@ from .cronjobs import validate_cronjob_schedule, validate_weekday_list
 from .gateway_keys import GatewayApiKeyBase
 from .model_groups import ModelGroup
 from .model_prices import ModelPriceItem
-from .privacy import PrivacyHit
+from .privacy import PrivacyHit, PrivacyStatus
 from .protocols import CronjobScheduleType, ProtocolKind, RequestLogLifecycleStatus
 from .settings import SettingItem
 from .sites import SiteConfig
@@ -134,6 +134,7 @@ class ConfigBackupRequestLogAttempt(StrictBaseModel):
     status_code: int | None = None
     success: bool
     duration_ms: int = 0
+    upstream_started: bool | None = None
     error_message: str | None = None
     reasoning_effort: str | None = None
 
@@ -170,6 +171,7 @@ class ConfigBackupRequestLog(StrictBaseModel):
     stats_archived: bool = False
     attribution_archived: bool = False
     privacy_summary: list[PrivacyHit] = Field(default_factory=list)
+    privacy_status: PrivacyStatus | None = None
     request_content: str | None = None
     response_content: str | None = None
     attempts: list[ConfigBackupRequestLogAttempt] = Field(default_factory=list)

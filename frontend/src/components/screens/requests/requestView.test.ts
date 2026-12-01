@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatErrorDisplay, formatErrorSummary } from "./requestView";
+import {
+  formatErrorDisplay,
+  formatErrorSummary,
+  privacyOutcomeLabel,
+} from "./requestView";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -40,4 +44,22 @@ describe("request error formatting", () => {
       "Connection timed out",
     );
   });
+});
+
+describe("privacy outcome labels", () => {
+  it.each([
+    ["detection_error", null, 0, "隐私检测失败"],
+    ["history_error", null, 0, "隐私历史校验失败"],
+    ["restoration_error", "mask", 1, "响应内容还原失败"],
+  ] as const)(
+    "shows %s",
+    (privacy_status, privacy_action, privacy_count, expected) => {
+      expect(
+        privacyOutcomeLabel(
+          { privacy_status, privacy_action, privacy_count },
+          "zh-CN",
+        ),
+      ).toBe(expected);
+    },
+  );
 });

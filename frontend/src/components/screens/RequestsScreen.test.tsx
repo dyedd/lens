@@ -5,11 +5,13 @@ import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/Tooltip";
 import { OVERVIEW_DAILY_QUERY_KEY } from "@/lib/api/overview";
 import type { RequestLogDetail } from "@/lib/api/requests";
 import { I18nProvider } from "@/lib/I18nContext";
 import { RequestsScreen } from "./RequestsScreen";
 import type { RequestLogDetailSheet } from "./requests/RequestLogDetailSheet";
+import { RequestOutcomeBadge } from "./requests/RequestSummaryFields";
 import type { RequestsOverview } from "./requests/RequestsOverview";
 
 vi.mock("./requests/RequestsOverview", () => ({
@@ -21,8 +23,35 @@ vi.mock("./requests/RequestsOverview", () => ({
       <button type="button" onClick={() => props.onStatusChange("failed")}>
         Failed requests
       </button>
-      <button type="button" onClick={() => props.onStatusChange("all")}>
+      <button type="button" onClick={() => props.onStatusChange("running")}>
+        Running requests
+      </button>
+      <button type="button" onClick={() => props.onClearModel()}>
+        Clear model
+      </button>
+      <button type="button" onClick={() => props.onPeriodChange("0")}>
+        Clear period
+      </button>
+      <button type="button" onClick={() => props.onAgentChange(null)}>
+        Clear client
+      </button>
+      <button type="button" onClick={() => props.onChannelChange("all")}>
+        Clear channel
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          props.onStatusChange("all");
+          props.onPrivacyChange("all");
+        }}
+      >
         All requests
+      </button>
+      <button
+        type="button"
+        onClick={() => props.onPrivacyChange("failed_masked")}
+      >
+        Failed masked requests
       </button>
       <button
         type="button"
@@ -60,6 +89,33 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("shows privacy blocks in the request outcome badge", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TooltipProvider>
+            <RequestOutcomeBadge
+              status="failed"
+              statusCode={400}
+              locale="zh-CN"
+              errorMessage="Request blocked by privacy rules"
+              privacyStatus="blocked"
+            />
+          </TooltipProvider>
+        </I18nProvider>,
+      );
+    });
+    expect(container.textContent).toContain("隐私已拦截");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("resets filtered pagination, refreshes cancellation, and invalidates cleared statistics", async () => {
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -90,6 +146,10 @@ it("resets filtered pagination, refreshes cancellation, and invalidates cleared 
     billing_mode: "free",
     billing_units: 0,
     attempt_count: 1,
+    privacy_action: null,
+    privacy_count: 0,
+    privacy_status: "disabled",
+    privacy_summary: [],
     created_at: "2026-11-23T00:00:00Z",
     attempts: [],
   };
@@ -160,7 +220,11 @@ it("resets filtered pagination, refreshes cancellation, and invalidates cleared 
       root.render(
         <QueryClientProvider client={queryClient}>
           <I18nProvider>
-            <MemoryRouter>
+            <MemoryRouter
+              initialEntries={[
+                "/requests?days=7&upstream_model=&agent=codex&status=running&channel=test-channel",
+              ]}
+            >
               <RequestsScreen />
             </MemoryRouter>
           </I18nProvider>
@@ -170,11 +234,39 @@ it("resets filtered pagination, refreshes cancellation, and invalidates cleared 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
+    expect(listRequests.at(-1)?.get("upstream_model")).toBe("");
+    expect(listRequests.at(-1)?.get("days")).toBe("7");
+    expect(listRequests.at(-1)?.get("agent")).toBe("codex");
+    expect(listRequests.at(-1)?.get("status")).toBe("running");
+    expect(listRequests.at(-1)?.get("channel")).toBe("test-channel");
     await click("Next page");
     expect(listRequests.at(-1)?.get("offset")).toBe("25");
     await click("Failed requests");
     expect(listRequests.at(-1)?.get("offset")).toBe("0");
     expect(listRequests.at(-1)?.get("status")).toBe("failed");
+    await click("Running requests");
+    expect(listRequests.at(-1)?.get("status")).toBe("running");
+    expect(listRequests.at(-1)?.get("offset")).toBe("0");
+    await click("Failed requests");
+    await click("Clear model");
+    expect(listRequests.at(-1)?.has("upstream_model")).toBe(false);
+    expect(listRequests.at(-1)?.get("days")).toBe("7");
+    expect(listRequests.at(-1)?.get("agent")).toBe("codex");
+    expect(listRequests.at(-1)?.get("status")).toBe("failed");
+    expect(listRequests.at(-1)?.get("channel")).toBe("test-channel");
+    await click("Clear period");
+    expect(listRequests.at(-1)?.has("days")).toBe(false);
+    expect(listRequests.at(-1)?.get("agent")).toBe("codex");
+    await click("Clear client");
+    expect(listRequests.at(-1)?.has("agent")).toBe(false);
+    expect(listRequests.at(-1)?.get("status")).toBe("failed");
+    await click("Clear channel");
+    expect(listRequests.at(-1)?.has("channel")).toBe(false);
+    expect(listRequests.at(-1)?.get("status")).toBe("failed");
+    await click("All requests");
+    expect(listRequests.at(-1)?.has("privacy")).toBe(false);
+    await click("Failed masked requests");
+    expect(listRequests.at(-1)?.get("privacy")).toBe("failed_masked");
     await click("All requests");
     await click("Open detail");
     expect(container.querySelector("output")?.textContent).toBe("streaming");

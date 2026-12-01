@@ -816,6 +816,17 @@ def test_session_recognizes_previously_detected_value(
         log = latest_log(client, admin_headers)
         assert original not in json.dumps(log)
         assert log["privacy_summary"][0]["action"] == action
+        assert log["privacy_status"] == ("blocked" if action == "block" else "checked")
+        if action == "block":
+            assert log["privacy_status"] == "blocked"
+            assert log["attempts"] == []
+            filtered = client.get(
+                "/api/admin/request-logs/page",
+                params={"privacy": "blocked"},
+                headers=admin_headers,
+            ).json()
+            assert filtered["total"] == 1
+            assert filtered["items"][0]["id"] == log["id"]
 
 
 @pytest.mark.parametrize("vendor_text", ["vendor-context", "vendor@example.test"])
@@ -1204,7 +1215,103 @@ def test_parameter_override_and_retry_mapping(
     assert SECRET in response.text
     log = latest_log(client, admin_headers)
     assert len(log["attempts"]) == 2
+    assert [attempt["upstream_started"] for attempt in log["attempts"]] == [
+        True,
+        True,
+    ]
     assert SECRET not in json.dumps(log) and EMAIL not in json.dumps(log)
+
+
+def test_privacy_block_during_failover_records_attempt_send_state(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site: Callable[..., dict[str, Any]],
+    create_model_group: Callable[..., dict[str, Any]],
+    create_gateway_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(client, admin_headers, action="block")
+    first_site = create_site(
+        valid_site_payload(
+            name="First site",
+            base_id="base-1",
+            credential_id="cred-1",
+            protocol_config_id="pc-1",
+            model_name="native-model",
+        )
+    )
+    second_payload = valid_site_payload(
+        name="Second site",
+        base_id="base-2",
+        credential_id="cred-2",
+        protocol_config_id="pc-2",
+        model_name="native-model",
+    )
+    second_payload["param_override"] = [
+        {
+            "path": "messages.0.content",
+            "action": "set",
+            "value": EMAIL,
+        }
+    ]
+    second_site = create_site(second_payload)
+    group = create_model_group(
+        name="public-model",
+        items=[
+            {
+                "channel_id": "pc-1_openai_chat",
+                "credential_id": "cred-1",
+                "model_name": "native-model",
+                "enabled": True,
+            },
+            {
+                "channel_id": "pc-2_openai_chat",
+                "credential_id": "cred-2",
+                "model_name": "native-model",
+                "enabled": True,
+            },
+        ],
+    )
+    assert first_site["id"] != second_site["id"]
+    update_group = client.put(
+        f"/api/admin/model-groups/{group['id']}",
+        headers=admin_headers,
+        json={"strategy": "failover"},
+    )
+    assert update_group.status_code == 200, update_group.text
+    calls = 0
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        assert EMAIL not in body_bytes.decode()
+        return httpx.Response(
+            429,
+            json={"error": {"message": "rate limited"}},
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    path, body = request_body("openai_chat", "safe text")
+    response = client.post(
+        path, headers=gateway_headers(create_gateway_key()), json=body
+    )
+    assert response.status_code == 400, response.text
+    assert calls == 1
+    log = latest_log(client, admin_headers)
+    assert log["lifecycle_status"] == "failed"
+    assert log["privacy_status"] == "blocked"
+    assert [attempt["upstream_started"] for attempt in log["attempts"]] == [
+        True,
+        False,
+    ]
+    assert EMAIL not in json.dumps(log)
 
 
 @pytest.mark.parametrize(

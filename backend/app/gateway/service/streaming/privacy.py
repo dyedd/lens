@@ -323,6 +323,7 @@ async def restore_privacy_stream(
             yield drain()
     except (PrivacyError, UnicodeError) as exc:
         capture.skip_route_failure = True
+        context.status = "restoration_error"
         raise PrivacyError("Privacy response stream could not be restored") from exc
     finally:
         restorer.pending.clear()

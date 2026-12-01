@@ -13,11 +13,13 @@ from app.models.privacy import (
     PrivacyBuiltinRule,
     PrivacyCategory,
     PrivacyConfig,
+    PrivacyStatus,
 )
 
 MAX_PRIVACY_TEXT_LENGTH = 2_000_000
 MAX_PRIVACY_MATCHES = 4096
 DETECTION_BUDGET_SECONDS = 0.5
+REQUEST_BLOCKED_MESSAGE = "Request blocked by privacy rules"
 PLACEHOLDER_PATTERN = regex.compile(r"\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]")
 SECRET_FIELD_PATTERN = regex.compile(
     r"(?i)^(?:[a-z0-9_.-]*[_.-]|(?-i:[a-z0-9]+(?=[A-Z])))?(?:api[_-]?key|access[_-]?(?:key|token)|"
@@ -97,6 +99,10 @@ _INVALID_CN_MOBILE_PREFIXES = {
 
 class PrivacyError(ValueError):
     """A privacy failure with a safe message suitable for client responses."""
+
+    def __init__(self, message: str, status: PrivacyStatus = "detection_error") -> None:
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True, slots=True)

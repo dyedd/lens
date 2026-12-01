@@ -24,6 +24,14 @@ class RequestLogStatusFilter(str, Enum):
     CANCELLED = "cancelled"
 
 
+class RequestLogPrivacyFilter(str, Enum):
+    HANDLED = "handled"
+    MASKED = "masked"
+    WARNED = "warned"
+    BLOCKED = "blocked"
+    FAILED_MASKED = "failed_masked"
+
+
 class RequestLogLifecycleStatus(str, Enum):
     CONNECTING = "connecting"
     STREAMING = "streaming"

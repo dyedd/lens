@@ -4,7 +4,7 @@ import type { ModelGroup } from "./groups";
 import type { ModelPriceItem } from "./modelPrices";
 import type { PrivacyHit } from "./privacy";
 import type { ProtocolKind } from "./protocols";
-import type { RequestLogLifecycleStatus } from "./requests";
+import type { RequestLogItem, RequestLogLifecycleStatus } from "./requests";
 import type { SettingItem } from "./settings";
 import type { Site } from "./sites";
 
@@ -79,6 +79,7 @@ export type ConfigBackupRequestLogAttempt = {
   status_code?: number | null;
   success: boolean;
   duration_ms: number;
+  upstream_started?: boolean | null;
   error_message?: string | null;
   reasoning_effort?: string | null;
 };
@@ -114,6 +115,7 @@ export type ConfigBackupRequestLog = {
   stats_archived: boolean;
   attribution_archived?: boolean;
   privacy_summary?: PrivacyHit[];
+  privacy_status?: RequestLogItem["privacy_status"];
   request_content?: string | null;
   response_content?: string | null;
   attempts: ConfigBackupRequestLogAttempt[];

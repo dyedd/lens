@@ -19,7 +19,6 @@ class RequestCancellation:
 
     @contextmanager
     def watch(self) -> Iterator[None]:
-        # 只中断上游传输和等待；日志写入在作用域外完成。
         if self.is_cancelled:
             raise RequestCancelledError()
         with anyio.CancelScope() as scope:

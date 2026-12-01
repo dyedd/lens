@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from .privacy import PrivacyHit
+from .privacy import PrivacyAction, PrivacyHit, PrivacyStatus
 from .protocols import ProtocolKind, RequestLogLifecycleStatus
 from .validation import StrictBaseModel
 
@@ -39,6 +39,7 @@ class RequestLogInput:
     request_content: str | None = None
     response_content: str | None = None
     privacy_summary: list[PrivacyHit] = field(default_factory=list)
+    privacy_status: PrivacyStatus | None = None
     attempts: list[dict[str, Any]] | None = None
     error_message: str | None = None
 
@@ -80,6 +81,9 @@ class RequestLogItem(StrictBaseModel):
     billing_mode: Literal["free", "tokens", "non_tokens"] = "tokens"
     billing_units: int = Field(default=0, ge=0)
     attempt_count: int = 0
+    privacy_action: PrivacyAction | None = None
+    privacy_count: int = Field(default=0, ge=0)
+    privacy_status: PrivacyStatus | None = None
     error_message: str | None = None
     created_at: str
 
@@ -95,6 +99,7 @@ class RequestLogAttempt(StrictBaseModel):
     status_code: int | None = None
     success: bool
     duration_ms: int = 0
+    upstream_started: bool | None = None
     error_message: str | None = None
     reasoning_effort: str | None = None
 

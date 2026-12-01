@@ -243,6 +243,7 @@ class RequestLogger:
         payload.response_content = self.privacy.clean_log(payload.response_content)
         payload.error_message = self.privacy.clean_log(payload.error_message)
         payload.privacy_summary = self.privacy.summary()
+        payload.privacy_status = self.privacy.status
         for attempt in payload.attempts or []:
             attempt["error_message"] = self.privacy.clean_log(
                 attempt.get("error_message")

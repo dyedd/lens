@@ -75,6 +75,7 @@ async def load_request_logs(session: AsyncSession) -> list[ConfigBackupRequestLo
                 attribution_archived=bool(row.attribution_archived),
                 request_content=row.request_content,
                 privacy_summary=json.loads(row.privacy_summary_json),
+                privacy_status=row.privacy_status,
                 response_content=row.response_content,
                 attempts=attempts,
             )
@@ -126,6 +127,7 @@ async def replace_request_logs(
                 privacy_summary_json=json.dumps(
                     [hit.model_dump(mode="json") for hit in item.privacy_summary]
                 ),
+                privacy_status=item.privacy_status,
                 response_content=item.response_content,
                 attempts_json=json.dumps(
                     [attempt.model_dump(mode="json") for attempt in item.attempts],

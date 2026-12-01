@@ -10,6 +10,14 @@ from pydantic import Field, field_validator
 from .validation import StrictBaseModel
 
 PrivacyAction = Literal["mask", "warn", "block"]
+PrivacyStatus = Literal[
+    "disabled",
+    "checked",
+    "blocked",
+    "detection_error",
+    "history_error",
+    "restoration_error",
+]
 PrivacyCategory = Literal["secrets", "personal", "custom"]
 PrivacyBuiltinRule = Literal[
     "api_keys",
@@ -77,7 +85,12 @@ class PrivacyHit(StrictBaseModel):
     placeholders: list[
         Annotated[
             str,
-            Field(pattern=r"^\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]$"),
+            Field(
+                pattern=(
+                    r"^(?:\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]|"
+                    r"\[\[LENS_(?:SECRETS|PERSONAL|CUSTOM)_[0-9a-f]{32}\]\])$"
+                )
+            ),
         ]
     ] = Field(default_factory=list, max_length=4096)
 

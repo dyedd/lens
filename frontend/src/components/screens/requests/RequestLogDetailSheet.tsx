@@ -31,8 +31,11 @@ import {
   formatInternalCredentialLabel,
   formatMoney,
   formatMs,
+  formatOutputTps,
   getDistinctUpstreamModelName,
   getRequestModelDisplayName,
+  privacyActionLabel,
+  privacyOutcomeLabel,
 } from "./requestView";
 
 function generateCurl(
@@ -137,12 +140,22 @@ function DetailBlock({
 /** Cooldown skip: routing rejected the target without an upstream call. */
 function isCooldownSkip(attempt: RequestLogAttempt) {
   return (
-    !attempt.success && attempt.status_code === 503 && attempt.duration_ms === 0
+    attempt.upstream_started !== true &&
+    !attempt.success &&
+    attempt.status_code === 503 &&
+    attempt.duration_ms === 0
   );
 }
 
-function attemptResultLabel(attempt: RequestLogAttempt, locale: Locale) {
+function attemptResultLabel(
+  attempt: RequestLogAttempt,
+  locale: Locale,
+  active: boolean,
+) {
+  if (active) return titleForLocale(locale, "进行中", "In progress");
   if (attempt.success) return titleForLocale(locale, "成功", "Success");
+  if (attempt.status_code === 499)
+    return titleForLocale(locale, "已取消", "Cancelled");
   if (isCooldownSkip(attempt)) {
     return titleForLocale(locale, "跳过", "Skipped");
   }
@@ -153,10 +166,12 @@ function AttemptGroup({
   attempt,
   index,
   locale,
+  active,
 }: {
   attempt: RequestLogAttempt;
   index: number;
   locale: Locale;
+  active: boolean;
 }) {
   const skipped = isCooldownSkip(attempt);
   const modelName = attempt.model_name?.trim();
@@ -171,8 +186,21 @@ function AttemptGroup({
           `尝试 ${index + 1}`,
           `Attempt ${index + 1}`,
         )}
-        value={attemptResultLabel(attempt, locale)}
+        value={attemptResultLabel(attempt, locale, active)}
       />
+      {attempt.upstream_started !== null &&
+      attempt.upstream_started !== undefined ? (
+        <DetailRow
+          label={titleForLocale(locale, "上游请求", "Upstream request")}
+          value={
+            attempt.upstream_started
+              ? titleForLocale(locale, "已尝试发送", "Send attempted")
+              : active
+                ? titleForLocale(locale, "尚未发送", "Not sent yet")
+                : titleForLocale(locale, "发送前终止", "Stopped before send")
+          }
+        />
+      ) : null}
       <DetailRow
         label={titleForLocale(locale, "渠道", "Channel")}
         value={attempt.channel_name || "-"}
@@ -322,26 +350,9 @@ export function RequestLogDetailSheet({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <SheetHeader>
-          <div className="flex items-center justify-between gap-3">
-            <SheetTitle>
-              {titleForLocale(locale, "请求日志详情", "Request log detail")}
-            </SheetTitle>
-            {record ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                className="h-7 gap-1 px-2 text-xs"
-                onClick={() => {
-                  const curl = generateCurl(record, detail?.request_content);
-                  void copyText(curl, locale);
-                }}
-              >
-                <Terminal className="size-3.5 stroke-1" />
-                {titleForLocale(locale, "复制 cURL", "Copy cURL")}
-              </Button>
-            ) : null}
-          </div>
+          <SheetTitle>
+            {titleForLocale(locale, "请求日志详情", "Request log detail")}
+          </SheetTitle>
           <SheetDescription className="truncate font-mono">
             {record
               ? `${modelName} · ${time}`
@@ -392,34 +403,42 @@ export function RequestLogDetailSheet({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
-                    {titleForLocale(locale, "耗时", "Latency")}
+                    {titleForLocale(locale, "请求模型", "Request model")}
                   </div>
-                  <div className="mt-1 truncate text-[13px] font-semibold tabular-nums text-card-foreground">
-                    {formatMs(record.latency_ms)}
+                  <div className="mt-1 truncate text-[13px] font-semibold text-card-foreground">
+                    {record.requested_group_name || modelName}
                   </div>
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
-                    {titleForLocale(locale, "费用", "Cost")}
+                    {titleForLocale(locale, "隐私处理", "Privacy")}
                   </div>
-                  <div className="mt-1 truncate text-[13px] font-semibold tabular-nums text-card-foreground">
-                    {formatMoney(record.total_cost_usd)}
+                  <div className="mt-1 truncate text-[13px] font-semibold text-card-foreground">
+                    {privacyOutcomeLabel(record, locale)}
                   </div>
                 </div>
               </div>
-              <Tabs defaultValue="summary" className="space-y-4">
-                <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
-                  <TabsTrigger value="summary">
-                    {titleForLocale(locale, "详情与路由", "Trace & Routing")}
+              <Tabs defaultValue="request" className="space-y-4">
+                <TabsList
+                  aria-label={titleForLocale(
+                    locale,
+                    "请求日志详情",
+                    "Request log details",
+                  )}
+                  className="w-full flex-nowrap justify-start overflow-x-auto sm:w-auto [&_[data-slot=tabs-trigger]]:flex-none"
+                >
+                  <TabsTrigger value="request">
+                    {titleForLocale(locale, "请求摘要", "Request")}
                   </TabsTrigger>
-                  {record.lifecycle_status === "failed" &&
-                  detail &&
-                  detail.attempts.length > 0 ? (
-                    <TabsTrigger value="attempts">
-                      {titleForLocale(locale, "尝试记录", "Attempts")} (
-                      {detail.attempts.length})
-                    </TabsTrigger>
-                  ) : null}
+                  <TabsTrigger value="routing">
+                    {titleForLocale(locale, "路由与尝试", "Routing & attempts")}
+                    {detail?.attempts.length
+                      ? ` (${detail.attempts.length})`
+                      : ""}
+                  </TabsTrigger>
+                  <TabsTrigger value="usage">
+                    {titleForLocale(locale, "用量与费用", "Usage & cost")}
+                  </TabsTrigger>
                   {relayLogBodyEnabled && (detail || (loading && !error)) ? (
                     <TabsTrigger value="payloads">
                       {titleForLocale(locale, "请求与响应体", "Payloads")}
@@ -427,55 +446,78 @@ export function RequestLogDetailSheet({
                   ) : null}
                 </TabsList>
 
-                <TabsContent value="summary" className="mt-0 space-y-4">
-                  {detail?.privacy_summary?.length ? (
+                <TabsContent value="request" className="mt-0 space-y-4">
+                  {detail ? (
                     <DetailBlock
                       title={titleForLocale(locale, "隐私处理", "Privacy")}
                     >
-                      {detail.privacy_summary.map((hit) => (
+                      {detail.privacy_summary.length ? (
+                        detail.privacy_summary.map((hit) => (
+                          <DetailRow
+                            key={hit.category}
+                            label={
+                              {
+                                secrets: titleForLocale(
+                                  locale,
+                                  "密钥与密码",
+                                  "Secrets",
+                                ),
+                                personal: titleForLocale(
+                                  locale,
+                                  "个人信息",
+                                  "Personal data",
+                                ),
+                                custom: titleForLocale(
+                                  locale,
+                                  "自定义",
+                                  "Custom",
+                                ),
+                              }[hit.category]
+                            }
+                            value={`${hit.count} ${titleForLocale(locale, "项", "items")} · ${privacyActionLabel(hit.action, locale)}`}
+                          />
+                        ))
+                      ) : (
                         <DetailRow
-                          key={hit.category}
-                          label={
-                            {
-                              secrets: titleForLocale(
-                                locale,
-                                "密钥与密码",
-                                "Secrets",
-                              ),
-                              personal: titleForLocale(
-                                locale,
-                                "个人信息",
-                                "Personal data",
-                              ),
-                              custom: titleForLocale(
-                                locale,
-                                "自定义",
-                                "Custom",
-                              ),
-                            }[hit.category]
-                          }
-                          value={`${hit.count} · ${{ mask: titleForLocale(locale, "替换", "Masked"), warn: titleForLocale(locale, "告警", "Warned"), block: titleForLocale(locale, "阻止", "Blocked") }[hit.action]}`}
+                          label={titleForLocale(locale, "状态", "Status")}
+                          value={privacyOutcomeLabel(detail, locale)}
                         />
-                      ))}
+                      )}
+                      {detail.privacy_status === "blocked" &&
+                      detail.attempts.every(
+                        (attempt) => attempt.upstream_started === false,
+                      ) ? (
+                        <DetailRow
+                          label={titleForLocale(
+                            locale,
+                            "上游发送",
+                            "Upstream send",
+                          )}
+                          value={titleForLocale(locale, "未发送", "Not sent")}
+                        />
+                      ) : detail.privacy_status === "blocked" &&
+                        detail.attempts.some(
+                          (attempt) => attempt.upstream_started === true,
+                        ) ? (
+                        <DetailRow
+                          label={titleForLocale(
+                            locale,
+                            "上游发送",
+                            "Upstream send",
+                          )}
+                          value={titleForLocale(
+                            locale,
+                            "拦截前已有发送尝试",
+                            "Send attempts occurred before the block",
+                          )}
+                        />
+                      ) : null}
                     </DetailBlock>
                   ) : null}
                   <DetailBlock
                     title={titleForLocale(locale, "请求", "Request")}
                   >
                     <DetailRow label="ID" value={record.id} mono />
-                    <DetailRow
-                      label={titleForLocale(locale, "时间", "Time")}
-                      value={time}
-                    />
-                    <DetailRow
-                      label={titleForLocale(locale, "状态", "Status")}
-                      value={statusLabel(record.lifecycle_status, locale)}
-                    />
-                    {record.lifecycle_status === "failed" &&
-                    record.status_code !== null &&
-                    record.status_code !== undefined ? (
-                      <DetailRow label="HTTP" value={record.status_code} mono />
-                    ) : null}
                     <DetailRow
                       label={titleForLocale(locale, "客户端", "Client")}
                       value={
@@ -499,17 +541,19 @@ export function RequestLogDetailSheet({
                       />
                     ) : null}
                   </DetailBlock>
+                </TabsContent>
 
+                <TabsContent value="routing" className="mt-0 space-y-4">
                   <DetailBlock
                     title={titleForLocale(locale, "模型路由", "Routing")}
                   >
                     <DetailRow
-                      label={titleForLocale(locale, "模型组", "Group")}
-                      value={
-                        record.reasoning_effort
-                          ? `${modelName} ${record.reasoning_effort}`
-                          : modelName
-                      }
+                      label={titleForLocale(
+                        locale,
+                        "执行模型组",
+                        "Resolved group",
+                      )}
+                      value={record.resolved_group_name || modelName}
                       mono
                     />
                     <DetailRow
@@ -557,8 +601,56 @@ export function RequestLogDetailSheet({
                     )}
                   </DetailBlock>
 
+                  {detail?.attempts.length ? (
+                    <DetailBlock
+                      title={titleForLocale(
+                        locale,
+                        "上游尝试",
+                        "Upstream attempts",
+                      )}
+                    >
+                      {detail.attempts.map((attempt, index) => (
+                        <AttemptGroup
+                          key={`${attempt.channel_id}-${index}`}
+                          attempt={attempt}
+                          index={index}
+                          locale={locale}
+                          active={
+                            index === detail.attempts.length - 1 &&
+                            !attempt.error_message &&
+                            ((record.lifecycle_status === "connecting" &&
+                              attempt.status_code == null) ||
+                              record.lifecycle_status === "streaming")
+                          }
+                        />
+                      ))}
+                    </DetailBlock>
+                  ) : null}
+                </TabsContent>
+
+                <TabsContent value="usage" className="mt-0 space-y-4">
                   <DetailBlock
-                    title={titleForLocale(locale, "用量计费", "Usage")}
+                    title={titleForLocale(locale, "耗时", "Latency")}
+                  >
+                    <DetailRow
+                      label={titleForLocale(locale, "首字", "First token")}
+                      value={
+                        record.billing_mode === "non_tokens"
+                          ? "-"
+                          : formatMs(record.first_token_latency_ms)
+                      }
+                    />
+                    <DetailRow
+                      label={titleForLocale(locale, "总耗时", "Total")}
+                      value={formatMs(record.latency_ms)}
+                    />
+                    <DetailRow
+                      label={titleForLocale(locale, "输出 TPS", "Output TPS")}
+                      value={formatOutputTps(record, record.latency_ms)}
+                    />
+                  </DetailBlock>
+                  <DetailBlock
+                    title={titleForLocale(locale, "用量计费", "Usage & cost")}
                   >
                     <DetailRow
                       label={titleForLocale(locale, "费用", "Cost")}
@@ -625,34 +717,31 @@ export function RequestLogDetailSheet({
                         />
                       </>
                     )}
-                    <DetailRow
-                      label={titleForLocale(locale, "耗时", "Latency")}
-                      value={formatMs(record.latency_ms)}
-                    />
                   </DetailBlock>
                 </TabsContent>
 
-                {record.lifecycle_status === "failed" &&
-                detail &&
-                detail.attempts.length > 0 ? (
-                  <TabsContent value="attempts" className="mt-0 space-y-4">
-                    <DetailBlock
-                      title={titleForLocale(locale, "尝试", "Attempts")}
-                    >
-                      {detail.attempts.map((attempt, index) => (
-                        <AttemptGroup
-                          key={`${attempt.channel_id}-${index}`}
-                          attempt={attempt}
-                          index={index}
-                          locale={locale}
-                        />
-                      ))}
-                    </DetailBlock>
-                  </TabsContent>
-                ) : null}
-
                 {relayLogBodyEnabled && (detail || (loading && !error)) ? (
                   <TabsContent value="payloads" className="mt-0 space-y-4">
+                    {record ? (
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-7 gap-1 px-2 text-xs"
+                          onClick={() => {
+                            const curl = generateCurl(
+                              record,
+                              detail?.request_content,
+                            );
+                            void copyText(curl, locale);
+                          }}
+                        >
+                          <Terminal className="size-3.5 stroke-1" />
+                          {titleForLocale(locale, "复制 cURL", "Copy cURL")}
+                        </Button>
+                      </div>
+                    ) : null}
                     <JsonSection
                       title={titleForLocale(locale, "请求正文", "Request")}
                       value={detail?.request_content ?? ""}
