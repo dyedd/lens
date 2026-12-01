@@ -11,6 +11,7 @@ import httpx
 import pytest
 from conftest import gateway_headers, run_async, seed_request_log, valid_site_payload
 
+from app.models.privacy import PrivacyHit
 from app.persistence.entities import RequestLogEntity
 
 
@@ -102,6 +103,10 @@ def test_cancel_request_stops_upstream_and_keeps_log(
         page = client.get("/api/admin/request-logs/page", headers=admin_headers).json()
         log = page["items"][0]
         assert log["can_cancel"] is True
+        active_detail = client.get(
+            f"/api/admin/request-logs/{log['id']}", headers=admin_headers
+        ).json()
+        assert active_detail["attempts"][0]["upstream_started"] is True
         other = client.post(
             "/v1/chat/completions",
             headers=gateway_headers(key),
@@ -132,6 +137,7 @@ def test_cancel_request_stops_upstream_and_keeps_log(
     assert detail["can_cancel"] is False
     assert detail["status_code"] == 499
     assert detail["attempts"][0]["success"] is False
+    assert detail["attempts"][0]["upstream_started"] is True
     assert detail["upstream_model_name"] == "gpt-4o"
     if phase == "streaming":
         assert detail["input_tokens"] == 3
@@ -386,6 +392,84 @@ def test_request_log_page_returns_seeded_logs(client, admin_headers, app_state) 
         assert filtered.status_code == 200, filtered.text
         assert filtered.json()["total"] == 1
         assert filtered.json()["items"][0]["id"] == log.id
+
+
+def test_request_log_privacy_filters_report_handling_and_block_results(
+    client, admin_headers, app_state
+) -> None:
+    masked_failure = seed_request_log(
+        app_state,
+        success=False,
+        status_code=429,
+        error_message="Rate limited",
+    )
+    warned_success = seed_request_log(app_state)
+    blocked_failure = seed_request_log(
+        app_state,
+        success=False,
+        status_code=400,
+        error_message="Request blocked by privacy rules",
+    )
+    legacy_block = seed_request_log(
+        app_state,
+        success=False,
+        status_code=400,
+        error_message="Request blocked by privacy rules",
+    )
+    legacy_non_block = seed_request_log(
+        app_state,
+        success=False,
+        status_code=400,
+        error_message="Request blocked by privacy rules",
+    )
+
+    async def add_privacy_summaries() -> None:
+        async with app_state.session_factory.begin() as session:
+            for log, action, status in (
+                (masked_failure, "mask", "checked"),
+                (warned_success, "warn", "checked"),
+                (blocked_failure, "block", "blocked"),
+                (legacy_block, "block", None),
+                (legacy_non_block, "mask", None),
+            ):
+                row = await session.get(RequestLogEntity, log.id)
+                row.privacy_summary_json = json.dumps(
+                    [
+                        PrivacyHit(
+                            category="personal",
+                            action=action,
+                            count=1,
+                            placeholders=["[[LENS:email:1234567890]]"],
+                        ).model_dump(mode="json")
+                    ]
+                )
+                row.privacy_status = status
+
+    run_async(add_privacy_summaries())
+
+    for filter_value, expected_ids in (
+        ("masked", {masked_failure.id, legacy_non_block.id}),
+        ("warned", {warned_success.id}),
+        ("blocked", {blocked_failure.id, legacy_block.id}),
+        ("failed_masked", {masked_failure.id, legacy_non_block.id}),
+    ):
+        response = client.get(
+            "/api/admin/request-logs/page",
+            params={"privacy": filter_value},
+            headers=admin_headers,
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["total"] == len(expected_ids)
+        assert {item["id"] for item in payload["items"]} == expected_ids
+        assert all(item["privacy_count"] == 1 for item in payload["items"])
+        if filter_value == "blocked":
+            assert all(item["privacy_status"] == "blocked" for item in payload["items"])
+    detail = client.get(
+        f"/api/admin/request-logs/{blocked_failure.id}", headers=admin_headers
+    ).json()
+    assert detail["privacy_status"] == "blocked"
+    assert detail["privacy_summary"][0]["action"] == "block"
 
 
 def test_request_log_page_filters_overview_period_model_channel_and_agent(

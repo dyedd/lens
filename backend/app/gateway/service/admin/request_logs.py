@@ -7,6 +7,7 @@ from fastapi import Depends, Query, Response
 from ....core.errors import ResourceConflictError
 from ....models.protocols import (
     ProtocolKind,
+    RequestLogPrivacyFilter,
     RequestLogSortMode,
     RequestLogStatusFilter,
 )
@@ -28,6 +29,7 @@ async def list_request_logs(
     channel: str | None = None,
     keyword: str | None = None,
     sort: RequestLogSortMode = RequestLogSortMode.LATEST,
+    privacy: RequestLogPrivacyFilter | None = None,
     _: Any = Depends(get_current_admin),
 ) -> RequestLogPage:
     """Return a filtered page of request logs."""
@@ -40,6 +42,7 @@ async def list_request_logs(
         gateway_key_id=gateway_key_id,
         model_prefix=model_prefix,
         status_filter=status_filter,
+        privacy_filter=privacy,
         protocol=protocol,
         channel=channel,
         keyword=keyword,

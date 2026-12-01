@@ -16,13 +16,14 @@ from typing import Any
 from app.core.privacy_rules import (
     MAX_PRIVACY_MATCHES,
     PLACEHOLDER_PATTERN,
+    REQUEST_BLOCKED_MESSAGE,
     PrivacyDetector,
     PrivacyError,
 )
 from app.gateway.converters.responses_common import is_reasoning_envelope
 from app.gateway.converters.signatures import FOREIGN_THINKING_SIGNATURE
 from app.gateway.converters.spoke_gemini import DUMMY_THOUGHT_SIGNATURE
-from app.models.privacy import PrivacyCategory, PrivacyConfig, PrivacyHit
+from app.models.privacy import PrivacyCategory, PrivacyConfig, PrivacyHit, PrivacyStatus
 from app.models.protocols import ProtocolKind
 
 from .privacy_content import (
@@ -129,12 +130,14 @@ class PrivacyHistory:
                 or sum(len(value.encode()) for value in entry.mapping.values())
                 > REQUEST_MAPPING_MAX_BYTES
             ):
-                raise PrivacyError("Privacy session mapping limit exceeded")
+                raise PrivacyError(
+                    "Privacy session mapping limit exceeded", "history_error"
+                )
         entry.size = len(
             json.dumps([identity, entry.mapping, entry.sealed], ensure_ascii=True)
         )
         if entry.size > HISTORY_MAX_BYTES:
-            raise PrivacyError("Privacy history limit exceeded")
+            raise PrivacyError("Privacy history limit exceeded", "history_error")
         previous = self.entries.pop(identity, None)
         self.size -= previous.size if previous is not None else 0
         self.entries[identity] = entry
@@ -155,6 +158,7 @@ class PrivacyContext:
         session_id: str | None = None,
     ) -> None:
         self.config = config.model_copy(deep=True)
+        self.status: PrivacyStatus | None = None if config.enabled else "disabled"
         self.detector = PrivacyDetector(self.config)
         self.secret_key = secret_key.encode()
         self.gateway_key_id = gateway_key_id
@@ -181,13 +185,13 @@ class PrivacyContext:
             or len(self.sealed) > MAX_PRIVACY_MATCHES
             or len(json.dumps(self.sealed, ensure_ascii=True)) > HISTORY_MAX_BYTES
         ):
-            raise PrivacyError("Privacy mapping limit exceeded")
+            raise PrivacyError("Privacy mapping limit exceeded", "history_error")
 
     def load_references(self, body: dict[str, Any]) -> None:
         if not self.config.enabled:
             return
         if self.session_id and len(self.session_id) > 256:
-            raise PrivacyError("Privacy session reference is too long")
+            raise PrivacyError("Privacy session reference is too long", "history_error")
         references: list[tuple[str, str]] = []
         previous = body.get("previous_response_id")
         if isinstance(previous, str) and previous:
@@ -208,10 +212,13 @@ class PrivacyContext:
             )
             if entry is None:
                 raise PrivacyError(
-                    "Privacy history is unavailable; resend complete unsigned history"
+                    "Privacy history is unavailable; resend complete unsigned history",
+                    "history_error",
                 )
             if self.session_id and entry.scope != self.scope:
-                raise PrivacyError("Privacy history belongs to another session")
+                raise PrivacyError(
+                    "Privacy history belongs to another session", "history_error"
+                )
             self._load(entry)
 
     def summary(self) -> list[PrivacyHit]:
@@ -289,7 +296,7 @@ class PrivacyContext:
             offset = span.end
         pieces.append(text[offset:])
         if not log_only and spans and self.config.action == "block":
-            raise PrivacyError("Request blocked by privacy rules")
+            raise PrivacyError(REQUEST_BLOCKED_MESSAGE, "blocked")
         return (
             text if not log_only and self.config.action == "warn" else "".join(pieces)
         )
@@ -320,12 +327,14 @@ class PrivacyContext:
                     _signed_node_matches(node, candidate) for candidate in stored
                 ):
                     raise PrivacyError(
-                        "Privacy signed content does not match its history"
+                        "Privacy signed content does not match its history",
+                        "history_error",
                     )
                 checked = transform_content(stored[0], protocol, self.mask_text)
                 if checked != stored[0]:
                     raise PrivacyError(
-                        "Privacy rules require changes to signed content; resend unsigned history"
+                        "Privacy rules require changes to signed content; resend unsigned history",
+                        "history_error",
                     )
                 replayed = deepcopy(stored[0])
                 if "cache_control" in node and "cache_control" not in replayed:
@@ -333,7 +342,9 @@ class PrivacyContext:
                 return replayed
             return node
 
-        return transform_content(body, protocol, self.mask_text, replay)
+        prepared = transform_content(body, protocol, self.mask_text, replay)
+        self.status = "checked"
+        return prepared
 
     def validate_restoration(self, text: str) -> None:
         for match in PLACEHOLDER_CANDIDATE.finditer(text):
@@ -345,7 +356,8 @@ class PrivacyContext:
                 for placeholder in self.mapping
             ):
                 raise PrivacyError(
-                    "Incomplete privacy placeholder in upstream response"
+                    "Incomplete privacy placeholder in upstream response",
+                    "restoration_error",
                 )
 
     def restore_text(self, text: str, field_name: str = "") -> str:
@@ -376,14 +388,22 @@ class PrivacyContext:
                         or len(json.dumps(self.sealed, ensure_ascii=True))
                         > HISTORY_MAX_BYTES
                     ):
-                        raise PrivacyError("Privacy signed history limit exceeded")
+                        raise PrivacyError(
+                            "Privacy signed history limit exceeded", "history_error"
+                        )
                     if self.history is not None:
                         self.history.put(
                             self.gateway_key_id, "signature", signature, self
                         )
             return restored
 
-        restored = transform_content(body, protocol, self.restore_text, remember)
+        try:
+            restored = transform_content(body, protocol, self.restore_text, remember)
+        except PrivacyError as exc:
+            if exc.status != "history_error":
+                exc.status = "restoration_error"
+                self.status = "restoration_error"
+            raise
         if self.history is not None:
             response_id = body.get("id") if isinstance(body, dict) else None
             if (

@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
-from sqlalchemy import Select, String, cast, func, literal, or_, select
+from sqlalchemy import Select, String, and_, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
 
 from app.core.errors import ResourceNotFoundError
 from app.core.model_endpoints import credential_ids_for_url
 from app.core.model_name_parser import clean_reasoning_effort
+from app.core.privacy_rules import REQUEST_BLOCKED_MESSAGE
 from app.core.time_zone import load_time_zone
 from app.models.health import (
     HealthBucket,
@@ -21,9 +21,11 @@ from app.models.health import (
     HealthSummary,
     health_tier,
 )
+from app.models.privacy import PrivacyHit
 from app.models.protocols import (
     ProtocolKind,
     RequestLogLifecycleStatus,
+    RequestLogPrivacyFilter,
     RequestLogSortMode,
     RequestLogStatusFilter,
 )
@@ -56,6 +58,7 @@ from .types import (
 )
 
 _ATTEMPTS = TypeAdapter(list[dict[str, Any]])
+_PRIVACY_HITS = TypeAdapter(list[PrivacyHit])
 _HEALTH_SUMMARY_BUCKET_COUNT = 60
 
 REQUEST_LOG_STATS_COLUMNS = (
@@ -140,6 +143,21 @@ def to_request_log(
     reasoning_effort = extract_reasoning_effort(
         entity.request_content
     ) or clean_reasoning_effort(primary.get("reasoning_effort"))
+    privacy_summary = load_json_column(
+        entity.privacy_summary_json, _PRIVACY_HITS, "privacy_summary_json"
+    )
+    privacy_action = (
+        privacy_summary[0].action
+        if privacy_summary
+        and all(hit.action == privacy_summary[0].action for hit in privacy_summary)
+        else None
+    )
+    privacy_status = entity.privacy_status or (
+        "blocked"
+        if entity.error_message == REQUEST_BLOCKED_MESSAGE
+        and any(hit.action == "block" for hit in privacy_summary)
+        else None
+    )
     return RequestLogItem(
         id=entity.id,
         protocol=entity.protocol,
@@ -184,6 +202,9 @@ def to_request_log(
         billing_mode=entity.billing_mode,
         billing_units=entity.billing_units,
         attempt_count=len(attempts),
+        privacy_action=privacy_action,
+        privacy_count=sum(hit.count for hit in privacy_summary),
+        privacy_status=privacy_status,
         error_message=entity.error_message,
         created_at=entity.created_at.replace(tzinfo=UTC).isoformat(),
     )
@@ -231,7 +252,9 @@ def to_request_log_detail(
         ).model_dump(),
         request_content=entity.request_content,
         response_content=entity.response_content,
-        privacy_summary=json.loads(entity.privacy_summary_json),
+        privacy_summary=load_json_column(
+            entity.privacy_summary_json, _PRIVACY_HITS, "privacy_summary_json"
+        ),
         attempts=[
             to_request_log_attempt(item, resolved_metadata, resolved_counts)
             for item in parse_attempts_json(entity.attempts_json)
@@ -367,6 +390,7 @@ def apply_request_log_filters(
     gateway_key_id: str | None = None,
     model_prefix: str | None = None,
     status_filter: RequestLogStatusFilter | None = None,
+    privacy_filter: RequestLogPrivacyFilter | None = None,
     protocol: ProtocolKind | None = None,
     channel: str | None = None,
     keyword: str | None = None,
@@ -393,6 +417,40 @@ def apply_request_log_filters(
     elif status_filter == RequestLogStatusFilter.RUNNING:
         stmt = stmt.where(
             RequestLogEntity.lifecycle_status.in_(REQUEST_LOG_RUNNING_STATUSES)
+        )
+    if privacy_filter == RequestLogPrivacyFilter.HANDLED:
+        stmt = stmt.where(
+            or_(
+                RequestLogEntity.privacy_summary_json != "[]",
+                and_(
+                    RequestLogEntity.privacy_status.is_not(None),
+                    RequestLogEntity.privacy_status != "disabled",
+                ),
+            )
+        )
+    elif privacy_filter == RequestLogPrivacyFilter.MASKED:
+        stmt = stmt.where(
+            RequestLogEntity.privacy_summary_json.like('%"action": "mask"%')
+        )
+    elif privacy_filter == RequestLogPrivacyFilter.WARNED:
+        stmt = stmt.where(
+            RequestLogEntity.privacy_summary_json.like('%"action": "warn"%')
+        )
+    elif privacy_filter == RequestLogPrivacyFilter.BLOCKED:
+        stmt = stmt.where(
+            or_(
+                RequestLogEntity.privacy_status == "blocked",
+                and_(
+                    RequestLogEntity.privacy_status.is_(None),
+                    RequestLogEntity.error_message == REQUEST_BLOCKED_MESSAGE,
+                    RequestLogEntity.privacy_summary_json.like('%"action": "block"%'),
+                ),
+            )
+        )
+    elif privacy_filter == RequestLogPrivacyFilter.FAILED_MASKED:
+        stmt = stmt.where(
+            RequestLogEntity.lifecycle_status == RequestLogLifecycleStatus.FAILED.value,
+            RequestLogEntity.privacy_summary_json.like('%"action": "mask"%'),
         )
     if protocol is not None:
         stmt = stmt.where(RequestLogEntity.protocol == protocol.value)
@@ -727,6 +785,7 @@ class RequestLogQueries:
         gateway_key_id: str | None = None,
         model_prefix: str | None = None,
         status_filter: RequestLogStatusFilter | None = None,
+        privacy_filter: RequestLogPrivacyFilter | None = None,
         protocol: ProtocolKind | None = None,
         channel: str | None = None,
         keyword: str | None = None,
@@ -745,6 +804,7 @@ class RequestLogQueries:
             upstream_model=upstream_model,
             agent=agent,
             status_filter=status_filter,
+            privacy_filter=privacy_filter,
             protocol=protocol,
             keyword=keyword,
         )

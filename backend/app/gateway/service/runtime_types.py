@@ -72,6 +72,7 @@ class AttemptLog:
     status_code: int | None
     success: bool
     duration_ms: int
+    upstream_started: bool = False
     error_message: str | None = None
     reasoning_effort: str | None = None
 
@@ -164,6 +165,7 @@ def attempt_logs_to_dicts(attempts: list[AttemptLog]) -> list[dict[str, Any]]:
             "status_code": attempt.status_code,
             "success": attempt.success,
             "duration_ms": attempt.duration_ms,
+            "upstream_started": attempt.upstream_started,
             "error_message": attempt.error_message,
         }
         if attempt.reasoning_effort is not None:

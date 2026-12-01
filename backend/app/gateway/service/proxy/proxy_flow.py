@@ -678,8 +678,11 @@ async def proxy_protocol(
             is_stream_body=is_stream_body,
         )
     except PrivacyError as exc:
+        privacy.status = exc.status
         await log_ctx.record_failure(
-            status_code=400, error_message=str(exc), is_stream=is_stream_body
+            status_code=400,
+            error_message=str(exc),
+            is_stream=is_stream_body,
         )
         return protocol_error_response(
             protocol=protocol,

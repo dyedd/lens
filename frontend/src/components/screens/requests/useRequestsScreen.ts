@@ -24,9 +24,13 @@ import {
 
 import {
   filterOptionsWithSelected,
+  isRequestLogAgent,
+  isTimeRange,
   type PAGE_SIZE_OPTIONS,
+  type PrivacyFilter,
   parseRelayLogBodyEnabled,
   REQUEST_LOG_DETAIL_GC_TIME,
+  type RequestLogAgent,
   type SortMode,
   type StatusFilter,
 } from "./requestView";
@@ -39,32 +43,37 @@ export function useRequestsScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedStatus = searchParams.get("status");
   const requestedChannel = searchParams.get("channel");
-  const days = ["-1", "7", "30"].includes(searchParams.get("days") ?? "")
-    ? searchParams.get("days")!
-    : "0";
-  const upstreamModel = searchParams.get("upstream_model");
+  const requestedDays = searchParams.get("days");
+  const period = isTimeRange(requestedDays) ? requestedDays : "0";
+  const model = searchParams.get("upstream_model");
   const requestedAgent = searchParams.get("agent");
-  const [period, setPeriod] = useState(days);
-  const [model, setModel] = useState(upstreamModel);
-  const [agent, setAgent] = useState(requestedAgent);
+  const agent = isRequestLogAgent(requestedAgent) ? requestedAgent : null;
   const [detailId, setDetailId] = useState<number | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [page, setPage] = useState(0);
+  const queryString = searchParams.toString();
+  const [pagination, setPagination] = useState({ queryString, page: 0 });
+  const page = pagination.queryString === queryString ? pagination.page : 0;
+  function setPage(value: number) {
+    setPagination({ queryString, page: value });
+  }
   const [pageSize, setPageSize] =
     useState<(typeof PAGE_SIZE_OPTIONS)[number]>(25);
   const [selectedModelPrefix, setSelectedModelPrefix] =
     useState<SelectedModelPrefix>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(
-    requestedStatus === "failed" || requestedStatus === "success"
+  const statusFilter: StatusFilter =
+    requestedStatus === "running" ||
+    requestedStatus === "cancelled" ||
+    requestedStatus === "failed" ||
+    requestedStatus === "success"
       ? requestedStatus
-      : "all",
-  );
+      : "all";
   const [protocolFilter, setProtocolFilter] = useState<"all" | ProtocolKind>(
     "all",
   );
-  const [channelFilter, setChannelFilter] = useState(requestedChannel ?? "all");
+  const channelFilter = requestedChannel || "all";
   const [selectedGatewayKeyId, setSelectedGatewayKeyId] = useState("all");
   const [sortMode, setSortMode] = useState<SortMode>("latest");
+  const [privacyFilter, setPrivacyFilter] = useState<PrivacyFilter>("all");
   const [keyword, setKeyword] = useState("");
   const [clearingLogs, setClearingLogs] = useState(false);
   const deferredKeyword = useDeferredValue(keyword.trim());
@@ -81,6 +90,7 @@ export function useRequestsScreen() {
     if (selectedModelPrefix !== "all")
       params.set("model_prefix", selectedModelPrefix);
     if (status) params.set("status", status);
+    if (privacyFilter !== "all") params.set("privacy", privacyFilter);
     if (protocol) params.set("protocol", protocol);
     if (channel) params.set("channel", channel);
     if (gatewayKeyId) params.set("gateway_key_id", gatewayKeyId);
@@ -96,6 +106,7 @@ export function useRequestsScreen() {
     gatewayKeyId,
     page,
     pageSize,
+    privacyFilter,
     protocol,
     selectedModelPrefix,
     sortMode,
@@ -109,6 +120,7 @@ export function useRequestsScreen() {
       "request-logs",
       page,
       pageSize,
+      privacyFilter,
       selectedModelPrefix,
       status,
       protocol,
@@ -193,6 +205,7 @@ export function useRequestsScreen() {
     selectedModelPrefix !== "all",
     statusFilter !== "all",
     protocolFilter !== "all",
+    privacyFilter !== "all",
     channelFilter !== "all",
     gatewayKeyId !== null,
     period !== "0",
@@ -200,24 +213,13 @@ export function useRequestsScreen() {
     agent !== null,
   ].filter(Boolean).length;
   useEffect(() => {
-    setPeriod(days);
-    setModel(upstreamModel);
-    setAgent(requestedAgent);
-    setStatusFilter(
-      requestedStatus === "failed" || requestedStatus === "success"
-        ? requestedStatus
-        : "all",
-    );
-    setChannelFilter(requestedChannel ?? "all");
-    setPage(0);
-  }, [days, upstreamModel, requestedStatus, requestedChannel, requestedAgent]);
-  useEffect(() => {
     if (selectedModelPrefix !== effectiveModelPrefix)
       setSelectedModelPrefix(effectiveModelPrefix);
   }, [effectiveModelPrefix, selectedModelPrefix]);
   useEffect(() => {
-    if (page > 0 && page >= totalPages) setPage(Math.max(0, totalPages - 1));
-  }, [page, totalPages]);
+    if (page >= totalPages)
+      setPagination({ queryString, page: totalPages - 1 });
+  }, [page, totalPages, queryString]);
   useEffect(() => {
     if (!logsQuery.isError) return;
     toast.error(
@@ -259,15 +261,21 @@ export function useRequestsScreen() {
     callback();
     setPage(0);
   }
+  function updateQueryFilter(
+    key: "days" | "upstream_model" | "agent" | "status" | "channel",
+    value: string | null,
+  ) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (value === null) nextParams.delete(key);
+    else nextParams.set(key, value);
+    setPagination({ queryString: nextParams.toString(), page: 0 });
+    setSearchParams(nextParams, { replace: true });
+  }
   function resetFilters() {
     setSelectedModelPrefix("all");
-    setStatusFilter("all");
     setProtocolFilter("all");
-    setChannelFilter("all");
+    setPrivacyFilter("all");
     setSelectedGatewayKeyId("all");
-    setPeriod("0");
-    setModel(null);
-    setAgent(null);
     setSearchParams({}, { replace: true });
     setPage(0);
   }
@@ -330,6 +338,7 @@ export function useRequestsScreen() {
     agent,
     period,
     model,
+    clearModel: () => updateQueryFilter("upstream_model", null),
     changePageSize,
     channelFilter,
     channelOptions,
@@ -347,19 +356,27 @@ export function useRequestsScreen() {
     page,
     pageSize,
     protocolFilter,
+    privacyFilter,
     refreshLogs,
     relayLogBodyEnabled,
     resetFilters,
     selectedGatewayKeyId,
-    setChannelFilter,
+    setChannelFilter: (value: string) =>
+      updateQueryFilter("channel", value === "all" ? null : value),
     setDetailId,
     setKeyword,
     setPage,
     setProtocolFilter,
+    setAgent: (value: RequestLogAgent | null) =>
+      updateQueryFilter("agent", value),
+    setPeriod: (value: string) =>
+      updateQueryFilter("days", value === "0" ? null : value),
+    setPrivacyFilter,
     setSelectedGatewayKeyId,
     setSelectedModelPrefix,
     setSortMode,
-    setStatusFilter,
+    setStatusFilter: (value: StatusFilter) =>
+      updateQueryFilter("status", value === "all" ? null : value),
     showBackToTop,
     scrollBackToTop,
     sortMode,

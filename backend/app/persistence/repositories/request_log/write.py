@@ -254,6 +254,7 @@ def _apply_request_log_fields(
     entity.privacy_summary_json = json.dumps(
         [hit.model_dump(mode="json") for hit in payload.privacy_summary]
     )
+    entity.privacy_status = payload.privacy_status
     entity.request_content = payload.request_content
     entity.response_content = payload.response_content
     entity.attempts_json = json.dumps(payload.attempts or [], ensure_ascii=True)

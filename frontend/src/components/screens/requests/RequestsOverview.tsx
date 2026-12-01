@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -41,11 +42,19 @@ import type { Locale } from "@/lib/I18nContext";
 import { titleForLocale } from "@/lib/I18nContext";
 import type { ModelPrefixOption, SelectedModelPrefix } from "@/lib/modelPrefix";
 import { protocolOptions } from "@/lib/protocols";
+import {
+  TIME_RANGE_OPTIONS,
+  type TimeRange,
+} from "../overview/overviewMetrics";
 import { RequestsTable } from "./RequestsTable";
 import {
   channelFilterOptionLabel,
   gatewayKeyFilterOptionLabel,
+  isPrivacyFilter,
+  isRequestLogAgent,
   PAGE_SIZE_OPTIONS,
+  type PrivacyFilter,
+  type RequestLogAgent,
   type SortMode,
   type StatusFilter,
 } from "./requestView";
@@ -58,6 +67,10 @@ type Props = {
   keyword: string;
   statusFilter: StatusFilter;
   protocolFilter: "all" | ProtocolKind;
+  privacyFilter: PrivacyFilter;
+  period: TimeRange;
+  model: string | null;
+  agent: RequestLogAgent | null;
   channelFilter: string;
   channelOptions: RequestLogFilterOption[];
   selectedGatewayKeyId: string;
@@ -76,6 +89,10 @@ type Props = {
   onKeywordChange: (value: string) => void;
   onStatusChange: (value: StatusFilter) => void;
   onProtocolChange: (value: "all" | ProtocolKind) => void;
+  onPrivacyChange: (value: PrivacyFilter) => void;
+  onPeriodChange: (value: TimeRange) => void;
+  onAgentChange: (value: RequestLogAgent | null) => void;
+  onClearModel: () => void;
   onChannelChange: (value: string) => void;
   onGatewayKeyChange: (value: string) => void;
   onModelPrefixChange: (value: SelectedModelPrefix) => void;
@@ -99,6 +116,10 @@ export function RequestsOverview({
   keyword,
   statusFilter,
   protocolFilter,
+  privacyFilter,
+  period,
+  model,
+  agent,
   channelFilter,
   channelOptions,
   selectedGatewayKeyId,
@@ -117,6 +138,10 @@ export function RequestsOverview({
   onKeywordChange,
   onStatusChange,
   onProtocolChange,
+  onPrivacyChange,
+  onPeriodChange,
+  onAgentChange,
+  onClearModel,
   onChannelChange,
   onGatewayKeyChange,
   onModelPrefixChange,
@@ -168,9 +193,48 @@ export function RequestsOverview({
 
   const secondaryFilterCount =
     Number(protocolFilter !== "all") +
+    Number(privacyFilter !== "all") +
+    Number(period !== "0") +
+    Number(model !== null) +
+    Number(agent !== null) +
     Number(channelFilter !== "all") +
     Number(showGatewayKeyFilter && selectedGatewayKeyId !== "all") +
     Number(effectiveModelPrefix !== "all");
+  const overviewFilters = [
+    period !== "0"
+      ? {
+          id: "period",
+          label:
+            TIME_RANGE_OPTIONS.find((option) => option.value === period)?.[
+              locale === "zh-CN" ? "zhLabel" : "enLabel"
+            ] ?? period,
+          clear: () => onPeriodChange("0"),
+        }
+      : null,
+    model !== null
+      ? {
+          id: "model",
+          label: model
+            ? `${titleForLocale(locale, "模型", "Model")}: ${model}`
+            : titleForLocale(locale, "未知模型", "Unknown model"),
+          clear: onClearModel,
+        }
+      : null,
+    agent
+      ? {
+          id: "agent",
+          label: `${titleForLocale(locale, "客户端", "Client")}: ${
+            {
+              codex: "Codex",
+              claude_code: "Claude Code",
+              other: titleForLocale(locale, "其他", "Other"),
+              unknown: titleForLocale(locale, "未知", "Unknown"),
+            }[agent]
+          }`,
+          clear: () => onAgentChange(null),
+        }
+      : null,
+  ].filter((filter) => filter !== null);
 
   return (
     <div className="space-y-4 pb-10">
@@ -254,8 +318,36 @@ export function RequestsOverview({
                 ) : null}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[260px] p-2">
+            <PopoverContent
+              align="start"
+              className="max-h-[80vh] w-[260px] overflow-y-auto p-2"
+            >
               <div className="space-y-2">
+                <div className="space-y-1">
+                  <p className="px-1 text-xs text-muted-foreground">
+                    {titleForLocale(locale, "时间范围", "Period")}
+                  </p>
+                  <Select
+                    value={period}
+                    onValueChange={(value) => {
+                      const option = TIME_RANGE_OPTIONS.find(
+                        (candidate) => candidate.value === value,
+                      );
+                      if (option) onPeriodChange(option.value);
+                    }}
+                  >
+                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIME_RANGE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {locale === "zh-CN" ? option.zhLabel : option.enLabel}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="space-y-1">
                   <p className="px-1 text-xs text-muted-foreground">
                     {titleForLocale(locale, "协议", "Protocol")}
@@ -278,6 +370,79 @@ export function RequestsOverview({
                           {option.label}
                         </SelectItem>
                       ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <p className="px-1 text-xs text-muted-foreground">
+                    {titleForLocale(locale, "隐私处理", "Privacy")}
+                  </p>
+                  <Select
+                    value={privacyFilter}
+                    onValueChange={(value) => {
+                      if (isPrivacyFilter(value)) onPrivacyChange(value);
+                    }}
+                  >
+                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">
+                        {titleForLocale(locale, "全部", "All")}
+                      </SelectItem>
+                      <SelectItem value="handled">
+                        {titleForLocale(locale, "有处理记录", "Handled")}
+                      </SelectItem>
+                      <SelectItem value="blocked">
+                        {titleForLocale(locale, "已拦截", "Blocked")}
+                      </SelectItem>
+                      <SelectItem value="masked">
+                        {titleForLocale(locale, "已脱敏", "Masked")}
+                      </SelectItem>
+                      <SelectItem value="failed_masked">
+                        {titleForLocale(
+                          locale,
+                          "失败且已脱敏",
+                          "Failed and masked",
+                        )}
+                      </SelectItem>
+                      <SelectItem value="warned">
+                        {titleForLocale(locale, "仅告警", "Warned")}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <p className="px-1 text-xs text-muted-foreground">
+                    {titleForLocale(locale, "客户端", "Client")}
+                  </p>
+                  <Select
+                    value={agent ?? "all"}
+                    onValueChange={(value) =>
+                      onAgentChange(
+                        value === "all"
+                          ? null
+                          : isRequestLogAgent(value)
+                            ? value
+                            : null,
+                      )
+                    }
+                  >
+                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">
+                        {titleForLocale(locale, "全部客户端", "All clients")}
+                      </SelectItem>
+                      <SelectItem value="codex">Codex</SelectItem>
+                      <SelectItem value="claude_code">Claude Code</SelectItem>
+                      <SelectItem value="other">
+                        {titleForLocale(locale, "其他", "Other")}
+                      </SelectItem>
+                      <SelectItem value="unknown">
+                        {titleForLocale(locale, "未知", "Unknown")}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -428,6 +593,30 @@ export function RequestsOverview({
           />
         </div>
       </section>
+
+      {overviewFilters.length > 0 ? (
+        <ul className="flex list-none flex-wrap items-center gap-1.5">
+          {overviewFilters.map((filter) => (
+            <li key={filter.id}>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="h-7 gap-1.5 px-2 text-xs font-normal"
+                aria-label={titleForLocale(
+                  locale,
+                  `移除${filter.label}`,
+                  `Remove ${filter.label}`,
+                )}
+                onClick={filter.clear}
+              >
+                <span className="max-w-56 truncate">{filter.label}</span>
+                <X className="size-3" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <RequestsTable
         locale={locale}

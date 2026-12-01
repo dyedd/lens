@@ -30,6 +30,10 @@ export function RequestsScreen() {
         keyword={screen.keyword}
         statusFilter={screen.statusFilter}
         protocolFilter={screen.protocolFilter}
+        privacyFilter={screen.privacyFilter}
+        period={screen.period}
+        model={screen.model}
+        agent={screen.agent}
         channelFilter={screen.channelFilter}
         channelOptions={screen.channelOptions}
         selectedGatewayKeyId={screen.selectedGatewayKeyId}
@@ -51,15 +55,17 @@ export function RequestsScreen() {
         onKeywordChange={(value) =>
           screen.updateFilter(() => screen.setKeyword(value))
         }
-        onStatusChange={(value) =>
-          screen.updateFilter(() => screen.setStatusFilter(value))
-        }
+        onStatusChange={screen.setStatusFilter}
         onProtocolChange={(value) =>
           screen.updateFilter(() => screen.setProtocolFilter(value))
         }
-        onChannelChange={(value) =>
-          screen.updateFilter(() => screen.setChannelFilter(value))
+        onPrivacyChange={(value) =>
+          screen.updateFilter(() => screen.setPrivacyFilter(value))
         }
+        onPeriodChange={screen.setPeriod}
+        onAgentChange={screen.setAgent}
+        onClearModel={screen.clearModel}
+        onChannelChange={screen.setChannelFilter}
         onGatewayKeyChange={(value) =>
           screen.updateFilter(() => screen.setSelectedGatewayKeyId(value))
         }

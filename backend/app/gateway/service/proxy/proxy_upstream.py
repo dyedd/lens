@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
@@ -49,6 +49,7 @@ from ..request_support import (
     request_body_too_large_message,
 )
 from ..runtime_types import (
+    AttemptLog,
     GatewayTimeoutError,
     RequestDeadline,
     UpstreamRequestError,
@@ -96,6 +97,8 @@ class UpstreamExecutionRequest:
     body_bytes: bytes
     response_context: UpstreamResponseContext
     global_proxy_url: str | None
+    attempt: AttemptLog
+    record_connecting: Callable[[], Awaitable[None]]
 
 
 def _image_count(body: dict[str, Any], payload: Any) -> int:
@@ -578,18 +581,30 @@ async def _send_channel_request(
     request: UpstreamExecutionRequest,
 ) -> tuple[httpx.Response, float]:
     context = request.response_context
-    stream_started_at = perf_counter()
-    async with gateway_timeout_scope(
-        context.deadline.first_token_remaining_seconds(),
-        timeout_message=context.deadline.timeout_message(kind="first_token"),
-    ):
-        response = await _send_upstream(
-            client,
-            request.upstream,
-            stream=bool(context.body.get("stream")),
-            body_bytes=request.body_bytes,
-        )
-    return response, stream_started_at
+    timeout_message = context.deadline.timeout_message(kind="first_token")
+    if context.deadline.is_first_token_expired():
+        raise GatewayTimeoutError(timeout_message)
+    send_started = False
+    request.attempt.upstream_started = True
+    try:
+        with anyio.CancelScope(shield=True):
+            await request.record_connecting()
+        await anyio.lowlevel.checkpoint_if_cancelled()
+        async with gateway_timeout_scope(
+            context.deadline.first_token_remaining_seconds(),
+            timeout_message=timeout_message,
+        ):
+            stream_started_at = perf_counter()
+            send_started = True
+            response = await _send_upstream(
+                client,
+                request.upstream,
+                stream=bool(context.body.get("stream")),
+                body_bytes=request.body_bytes,
+            )
+        return response, stream_started_at
+    finally:
+        request.attempt.upstream_started = send_started
 
 
 async def _build_channel_result(

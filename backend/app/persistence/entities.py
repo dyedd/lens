@@ -338,6 +338,7 @@ class RequestLogEntity(Base):
     privacy_summary_json: Mapped[str] = mapped_column(
         Text, nullable=False, default="[]", server_default="[]"
     )
+    privacy_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     request_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     response_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     attempts_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")

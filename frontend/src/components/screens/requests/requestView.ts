@@ -4,7 +4,11 @@ import type {
 } from "@/lib/api/requests";
 import type { SettingItem } from "@/lib/api/settings";
 import { formatCredentialDisplayName } from "@/lib/credentialLabels";
-import { titleForLocale } from "@/lib/I18nContext";
+import { type Locale, titleForLocale } from "@/lib/I18nContext";
+import {
+  TIME_RANGE_OPTIONS,
+  type TimeRange,
+} from "../overview/overviewMetrics";
 
 export const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 export const REQUEST_LOG_DETAIL_GC_TIME = 60_000;
@@ -18,6 +22,88 @@ export type StatusFilter =
   | "failed"
   | "cancelled";
 export type SortMode = "latest" | "cost" | "latency" | "tokens";
+export type PrivacyFilter =
+  | "all"
+  | "handled"
+  | "masked"
+  | "warned"
+  | "blocked"
+  | "failed_masked";
+export type RequestLogAgent = "codex" | "claude_code" | "other" | "unknown";
+
+export function privacyActionLabel(
+  action: RequestLogItem["privacy_action"],
+  locale: Locale,
+) {
+  switch (action) {
+    case "mask":
+      return titleForLocale(locale, "已脱敏", "Masked");
+    case "warn":
+      return titleForLocale(locale, "仅告警", "Warned");
+    case "block":
+      return titleForLocale(locale, "拦截策略命中", "Block rule matched");
+    default:
+      return titleForLocale(locale, "命中", "Matched");
+  }
+}
+
+export function privacyOutcomeLabel(
+  item: Pick<
+    RequestLogItem,
+    "privacy_status" | "privacy_action" | "privacy_count"
+  >,
+  locale: Locale,
+) {
+  if (item.privacy_status === "blocked")
+    return titleForLocale(locale, "已拦截", "Blocked");
+  if (item.privacy_status === "detection_error")
+    return titleForLocale(locale, "隐私检测失败", "Privacy detection failed");
+  if (item.privacy_status === "history_error")
+    return titleForLocale(
+      locale,
+      "隐私历史校验失败",
+      "Privacy history check failed",
+    );
+  if (item.privacy_status === "restoration_error")
+    return titleForLocale(
+      locale,
+      "响应内容还原失败",
+      "Response restoration failed",
+    );
+  if (item.privacy_status === "disabled")
+    return titleForLocale(locale, "规则未启用", "Rules disabled");
+  if (item.privacy_count > 0)
+    return privacyActionLabel(item.privacy_action, locale);
+  if (item.privacy_status === "checked")
+    return titleForLocale(locale, "无命中", "No matches");
+  return titleForLocale(locale, "无处理记录", "No privacy record");
+}
+
+export function isPrivacyFilter(value: string): value is PrivacyFilter {
+  return (
+    value === "all" ||
+    value === "handled" ||
+    value === "masked" ||
+    value === "warned" ||
+    value === "blocked" ||
+    value === "failed_masked"
+  );
+}
+
+export function isTimeRange(value: string | null): value is TimeRange {
+  return TIME_RANGE_OPTIONS.some((option) => option.value === value);
+}
+
+export function isRequestLogAgent(
+  value: string | null,
+): value is RequestLogAgent {
+  return (
+    value === "codex" ||
+    value === "claude_code" ||
+    value === "other" ||
+    value === "unknown"
+  );
+}
 
 /** Read whether relay body logging is enabled from settings. */
 export function parseRelayLogBodyEnabled(settings: SettingItem[] | undefined) {
@@ -32,6 +118,34 @@ export function formatMs(value: number | null | undefined) {
   if (value === null || value === undefined) return "-";
   if (value < 1000) return `${value} ms`;
   return `${(value / 1000).toFixed(2)} s`;
+}
+
+export function formatOutputTps(
+  item: Pick<
+    RequestLogItem,
+    | "billing_mode"
+    | "lifecycle_status"
+    | "is_stream"
+    | "first_token_latency_ms"
+    | "output_tokens"
+  >,
+  elapsedMs: number,
+) {
+  if (
+    item.billing_mode === "non_tokens" ||
+    item.lifecycle_status === "connecting" ||
+    item.lifecycle_status === "streaming" ||
+    item.output_tokens <= 0 ||
+    (item.is_stream && item.first_token_latency_ms <= 0)
+  ) {
+    return "-";
+  }
+  const outputMs = item.is_stream
+    ? elapsedMs - item.first_token_latency_ms
+    : elapsedMs;
+  return outputMs > 0
+    ? `${((item.output_tokens * 1000) / outputMs).toFixed(1)} tok/s`
+    : "-";
 }
 
 export function formatMoney(value: number | null | undefined) {

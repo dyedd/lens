@@ -14,11 +14,13 @@ export function RequestOutcomeBadge({
   statusCode,
   locale,
   errorMessage,
+  privacyStatus,
 }: {
   status: RequestLogItem["lifecycle_status"];
   statusCode: number | null | undefined;
   locale: "zh-CN" | "en-US";
   errorMessage?: string | null;
+  privacyStatus: RequestLogItem["privacy_status"];
 }) {
   const labelMap: Record<RequestLogItem["lifecycle_status"], [string, string]> =
     {
@@ -28,13 +30,17 @@ export function RequestOutcomeBadge({
       failed: ["失败", "Failed"],
       cancelled: ["已取消", "Cancelled"],
     };
-  const label = titleForLocale(locale, ...labelMap[status]);
+  const label =
+    privacyStatus === "blocked"
+      ? titleForLocale(locale, "隐私已拦截", "Privacy blocked")
+      : titleForLocale(locale, ...labelMap[status]);
   const content = (
     <Badge
       variant="secondary"
       className="h-5 px-1.5 text-xs font-normal text-muted-foreground"
     >
       {label}
+      {status === "failed" && statusCode != null ? ` · ${statusCode}` : ""}
     </Badge>
   );
   if (status !== "failed") return content;

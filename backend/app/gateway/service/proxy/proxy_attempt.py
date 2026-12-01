@@ -9,6 +9,7 @@ from fastapi import HTTPException, Response
 from starlette.background import BackgroundTask
 
 from app.core.model_name_parser import extract_request_reasoning_effort
+from app.core.privacy_rules import PrivacyError
 
 from ....core.errors import RequestCancelledError
 from ....core.upstream_rules import (
@@ -322,14 +323,6 @@ async def _send_attempt(
     channel = prepared.channel
     request.privacy.remember_session()
     run.attempt.reasoning_effort = prepared.reasoning_effort
-    await run.log_ctx.record_connecting(
-        is_stream=bool(prepared.upstream_body.get("stream")),
-        upstream_model_name=target.model_name,
-        channel=channel,
-        user_agent=run.effective_user_agent,
-        rate_multiplier=target.rate_multiplier,
-        request_content=prepared.request_content,
-    )
     try:
         response_context = UpstreamResponseContext(
             channel=channel,
@@ -343,6 +336,17 @@ async def _send_attempt(
             tool_mapping=prepared.tool_mapping,
             privacy=request.privacy,
         )
+
+        async def record_connecting() -> None:
+            await run.log_ctx.record_connecting(
+                is_stream=bool(prepared.upstream_body.get("stream")),
+                upstream_model_name=target.model_name,
+                channel=channel,
+                user_agent=run.effective_user_agent,
+                rate_multiplier=target.rate_multiplier,
+                request_content=prepared.request_content,
+            )
+
         with run.log_ctx.cancellation.watch():
             return await execute_upstream_request(
                 UpstreamExecutionRequest(
@@ -350,6 +354,8 @@ async def _send_attempt(
                     body_bytes=prepared.body_bytes,
                     response_context=response_context,
                     global_proxy_url=str(request.runtime["proxy_url"]),
+                    attempt=run.attempt,
+                    record_connecting=record_connecting,
                 ),
             )
     except RequestCancelledError as exc:
@@ -476,10 +482,16 @@ async def execute_target_attempt(
         effective_user_agent=request.upstream_user_agent,
         was_probe=was_probe,
     )
-    prepared = await _prepare_attempt(run)
-    if not isinstance(prepared, _PreparedAttempt):
-        return prepared
-    result = await _send_attempt(run, prepared)
+    try:
+        prepared = await _prepare_attempt(run)
+        if not isinstance(prepared, _PreparedAttempt):
+            return prepared
+        result = await _send_attempt(run, prepared)
+    except PrivacyError as exc:
+        attempt.error_message = str(exc)
+        attempt.duration_ms = elapsed_ms(attempt_started_at)
+        log_ctx.last_channel = channel
+        raise
     if not isinstance(result, UpstreamResult):
         return result
     return await _finish_attempt(run, prepared, result)

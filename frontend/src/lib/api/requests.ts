@@ -1,5 +1,10 @@
 import { ApiError, apiRequest, isRecord } from "./client";
-import { isPrivacyHit, type PrivacyHit } from "./privacy";
+import {
+  isPrivacyAction,
+  isPrivacyHit,
+  type PrivacyAction,
+  type PrivacyHit,
+} from "./privacy";
 import { isProtocolKind, type ProtocolKind } from "./protocols";
 
 export type RequestLogLifecycleStatus =
@@ -19,6 +24,7 @@ export type RequestLogAttempt = {
   status_code?: number | null;
   success: boolean;
   duration_ms: number;
+  upstream_started?: boolean | null;
   error_message?: string | null;
   reasoning_effort?: string | null;
 };
@@ -59,11 +65,21 @@ export type RequestLogItem = {
   billing_mode: "free" | "tokens" | "non_tokens";
   billing_units: number;
   attempt_count: number;
+  privacy_action: PrivacyAction | null;
+  privacy_count: number;
+  privacy_status:
+    | "disabled"
+    | "checked"
+    | "blocked"
+    | "detection_error"
+    | "history_error"
+    | "restoration_error"
+    | null;
   error_message?: string | null;
   created_at: string;
 };
 export type RequestLogDetail = RequestLogItem & {
-  privacy_summary?: PrivacyHit[];
+  privacy_summary: PrivacyHit[];
   request_content?: string | null;
   response_content?: string | null;
   attempts: RequestLogAttempt[];
@@ -101,6 +117,15 @@ function isRequestLogItem(value: unknown): value is RequestLogItem {
     typeof value.created_at === "string" &&
     typeof value.success === "boolean" &&
     typeof value.can_cancel === "boolean" &&
+    (value.privacy_action === null || isPrivacyAction(value.privacy_action)) &&
+    Number.isFinite(value.privacy_count) &&
+    (value.privacy_status === null ||
+      value.privacy_status === "disabled" ||
+      value.privacy_status === "checked" ||
+      value.privacy_status === "blocked" ||
+      value.privacy_status === "detection_error" ||
+      value.privacy_status === "history_error" ||
+      value.privacy_status === "restoration_error") &&
     typeof value.is_stream === "boolean" &&
     typeof value.channel_has_multiple_credentials === "boolean" &&
     typeof value.gateway_has_multiple_keys === "boolean" &&
@@ -146,6 +171,8 @@ function isRequestLogAttempt(value: unknown): value is RequestLogAttempt {
     Number.isFinite(value.credential_number) &&
     Number.isFinite(value.duration_ms) &&
     (value.status_code == null || Number.isFinite(value.status_code)) &&
+    (value.upstream_started == null ||
+      typeof value.upstream_started === "boolean") &&
     isOptionalString(value.credential_id) &&
     isOptionalString(value.model_name) &&
     isOptionalString(value.error_message) &&
@@ -184,11 +211,10 @@ function isRequestLogDetail(value: unknown): value is RequestLogDetail {
     isRecord(value) &&
     Array.isArray(value.attempts) &&
     value.attempts.every(isRequestLogAttempt) &&
+    Array.isArray(value.privacy_summary) &&
+    value.privacy_summary.every(isPrivacyHit) &&
     isOptionalString(value.request_content) &&
     isOptionalString(value.response_content) &&
-    (value.privacy_summary === undefined ||
-      (Array.isArray(value.privacy_summary) &&
-        value.privacy_summary.every(isPrivacyHit))) &&
     isRequestLogItem(value)
   );
 }
