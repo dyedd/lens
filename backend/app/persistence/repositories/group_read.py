@@ -283,6 +283,8 @@ async def hydrate_groups(
     session: AsyncSession,
     entities: list[ModelGroupEntity],
     channels: list[ChannelConfig],
+    *,
+    include_route_groups: bool = False,
 ) -> list[ModelGroupView]:
     if not entities:
         return []
@@ -330,7 +332,7 @@ async def hydrate_groups(
             route_name_by_id.get(item.route_group_id, ""),
         )
         for item in entities
-        if item.id in requested_ids
+        if include_route_groups or item.id in requested_ids
     ]
 
 

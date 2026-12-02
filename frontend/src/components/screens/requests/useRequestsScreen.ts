@@ -13,7 +13,11 @@ import { useAppTimeZone } from "@/hooks/useAppTimeZone";
 import { apiFetch, getApiErrorMessage } from "@/lib/api/client";
 import { OVERVIEW_DAILY_QUERY_KEY } from "@/lib/api/overview";
 import type { ProtocolKind } from "@/lib/api/protocols";
-import { requestLogDetail, requestLogPage } from "@/lib/api/requests";
+import {
+  requestLogDetail,
+  requestLogFilterOptions,
+  requestLogPage,
+} from "@/lib/api/requests";
 import { requestSettings } from "@/lib/api/settings";
 import { titleForLocale, useI18n } from "@/lib/I18nContext";
 import {
@@ -76,17 +80,15 @@ export function useRequestsScreen() {
   const [privacyFilter, setPrivacyFilter] = useState<PrivacyFilter>("all");
   const [keyword, setKeyword] = useState("");
   const [clearingLogs, setClearingLogs] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const deferredKeyword = useDeferredValue(keyword.trim());
   const gatewayKeyId =
     selectedGatewayKeyId === "all" ? null : selectedGatewayKeyId;
   const status = statusFilter === "all" ? null : statusFilter;
   const protocol = protocolFilter === "all" ? null : protocolFilter;
   const channel = channelFilter === "all" ? null : channelFilter;
-  const requestLogsQuery = useMemo(() => {
-    const params = new URLSearchParams({
-      limit: String(pageSize),
-      offset: String(page * pageSize),
-    });
+  const filterParams = useMemo(() => {
+    const params = new URLSearchParams();
     if (selectedModelPrefix !== "all")
       params.set("model_prefix", selectedModelPrefix);
     if (status) params.set("status", status);
@@ -95,7 +97,6 @@ export function useRequestsScreen() {
     if (channel) params.set("channel", channel);
     if (gatewayKeyId) params.set("gateway_key_id", gatewayKeyId);
     if (deferredKeyword) params.set("keyword", deferredKeyword);
-    if (sortMode !== "latest") params.set("sort", sortMode);
     if (period !== "0") params.set("days", period);
     if (model !== null) params.set("upstream_model", model);
     if (agent !== null) params.set("agent", agent);
@@ -104,12 +105,9 @@ export function useRequestsScreen() {
     channel,
     deferredKeyword,
     gatewayKeyId,
-    page,
-    pageSize,
     privacyFilter,
     protocol,
     selectedModelPrefix,
-    sortMode,
     status,
     period,
     model,
@@ -118,21 +116,19 @@ export function useRequestsScreen() {
   const logsQuery = useQuery({
     queryKey: [
       "request-logs",
+      filterParams.toString(),
       page,
       pageSize,
-      privacyFilter,
-      selectedModelPrefix,
-      status,
-      protocol,
-      channel,
-      gatewayKeyId,
-      deferredKeyword,
       sortMode,
-      period,
-      model,
-      agent,
     ],
-    queryFn: () => requestLogPage(requestLogsQuery),
+    queryFn: () => {
+      const params = new URLSearchParams(filterParams);
+      params.set("limit", String(pageSize));
+      params.set("offset", String(page * pageSize));
+      params.set("include_filter_options", "false");
+      if (sortMode !== "latest") params.set("sort", sortMode);
+      return requestLogPage(params);
+    },
     placeholderData: keepPreviousData,
     refetchInterval: (query) =>
       page === 0 ||
@@ -143,6 +139,12 @@ export function useRequestsScreen() {
       )
         ? 5000
         : false,
+  });
+  const filterOptions = useQuery({
+    queryKey: ["request-log-filter-options", filterParams.toString()],
+    queryFn: () => requestLogFilterOptions(filterParams),
+    enabled: filtersOpen || selectedModelPrefix !== "all",
+    staleTime: 30_000,
   });
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -184,20 +186,21 @@ export function useRequestsScreen() {
       ]),
   });
   const modelPrefixOptions = useMemo(
-    () => buildModelPrefixOptions(logsQuery.data?.model_names ?? [], locale),
-    [logsQuery.data?.model_names, locale],
+    () =>
+      buildModelPrefixOptions(filterOptions.data?.model_names ?? [], locale),
+    [filterOptions.data?.model_names, locale],
   );
-  const effectiveModelPrefix = resolveEffectiveModelPrefix(
-    modelPrefixOptions,
-    selectedModelPrefix,
-  );
+  const effectiveModelPrefix = filterOptions.data
+    ? resolveEffectiveModelPrefix(modelPrefixOptions, selectedModelPrefix)
+    : selectedModelPrefix;
   const channelOptions = useMemo(
-    () => filterOptionsWithSelected(logsQuery.data?.channels, channel),
-    [channel, logsQuery.data?.channels],
+    () => filterOptionsWithSelected(filterOptions.data?.channels, channel),
+    [channel, filterOptions.data?.channels],
   );
   const gatewayKeyOptions = useMemo(
-    () => filterOptionsWithSelected(logsQuery.data?.gateway_keys, gatewayKeyId),
-    [gatewayKeyId, logsQuery.data?.gateway_keys],
+    () =>
+      filterOptionsWithSelected(filterOptions.data?.gateway_keys, gatewayKeyId),
+    [filterOptions.data?.gateway_keys, gatewayKeyId],
   );
   const total = logsQuery.data?.total ?? 0;
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
@@ -237,6 +240,20 @@ export function useRequestsScreen() {
       },
     );
   }, [locale, logsQuery.error, logsQuery.isError]);
+  useEffect(() => {
+    if (!filterOptions.error) return;
+    toast.error(
+      titleForLocale(
+        locale,
+        "筛选选项加载失败",
+        "Failed to load request filters",
+      ),
+      {
+        id: "request-log-filters-load-error",
+        description: filterOptions.error.message,
+      },
+    );
+  }, [filterOptions.error, locale]);
   useEffect(() => {
     const scroller = document.getElementById("dashboard-content");
     if (!(scroller instanceof HTMLElement)) return;
@@ -286,6 +303,9 @@ export function useRequestsScreen() {
   async function refreshLogs() {
     await Promise.all([
       logsQuery.refetch(),
+      queryClient.invalidateQueries({
+        queryKey: ["request-log-filter-options"],
+      }),
       detailId !== null ? detailQuery.refetch() : Promise.resolve(),
     ]);
   }
@@ -308,6 +328,7 @@ export function useRequestsScreen() {
       await Promise.all(
         [
           ["request-logs"],
+          ["request-log-filter-options"],
           ["overview-summary"],
           OVERVIEW_DAILY_QUERY_KEY,
           ["overview-attribution"],
@@ -346,6 +367,7 @@ export function useRequestsScreen() {
     clearingLogs,
     detailId,
     detailQuery,
+    setFiltersOpen,
     effectiveModelPrefix,
     gatewayKeyId,
     gatewayKeyOptions,

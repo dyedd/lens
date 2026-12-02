@@ -46,6 +46,7 @@ from ..gateway.service.admin.request_logs import (
     cancel_request,
     clear_request_logs,
     get_request_log_detail,
+    list_request_log_filter_options,
     list_request_logs,
 )
 from ..gateway.service.admin.routing import get_router_snapshot
@@ -122,7 +123,11 @@ from ..models.overview import (
     OverviewModelAnalytics,
     OverviewSummary,
 )
-from ..models.request_logs import RequestLogDetail, RequestLogPage
+from ..models.request_logs import (
+    RequestLogDetail,
+    RequestLogFilterOptions,
+    RequestLogPage,
+)
 from ..models.settings import SettingItem
 from ..models.site_import import SiteBatchImportResult
 from ..models.site_model_test import (
@@ -316,6 +321,12 @@ def register_overview(app: APIRouter) -> None:
 
 
 def register_request_logs(app: APIRouter) -> None:
+    app.add_api_route(
+        "/api/admin/request-logs/filter-options",
+        list_request_log_filter_options,
+        methods=["GET"],
+        response_model=RequestLogFilterOptions,
+    )
     app.add_api_route(
         "/api/admin/request-logs/{log_id}/cancel",
         cancel_request,

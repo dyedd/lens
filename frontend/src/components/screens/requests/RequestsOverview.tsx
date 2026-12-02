@@ -98,6 +98,7 @@ type Props = {
   onModelPrefixChange: (value: SelectedModelPrefix) => void;
   onSortChange: (value: SortMode) => void;
   onReset: () => void;
+  onFiltersOpenChange: (open: boolean) => void;
   onRefresh: () => void;
   onClear: () => void;
   onPageChange: (page: number) => void;
@@ -147,6 +148,7 @@ export function RequestsOverview({
   onModelPrefixChange,
   onSortChange,
   onReset,
+  onFiltersOpenChange,
   onRefresh,
   onClear,
   onPageChange,
@@ -300,7 +302,7 @@ export function RequestsOverview({
             ]}
           />
 
-          <Popover>
+          <Popover onOpenChange={onFiltersOpenChange}>
             <PopoverTrigger asChild>
               <Button
                 type="button"

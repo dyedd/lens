@@ -20,6 +20,15 @@ vi.mock("./requests/RequestsOverview", () => ({
       <button type="button" onClick={() => props.onPageChange(props.page + 1)}>
         Next page
       </button>
+      <button type="button" onClick={() => props.onFiltersOpenChange(true)}>
+        Open filters
+      </button>
+      <button type="button" onClick={() => props.onFiltersOpenChange(false)}>
+        Close filters
+      </button>
+      <button type="button" onClick={props.onRefresh}>
+        Refresh logs
+      </button>
       <button type="button" onClick={() => props.onStatusChange("failed")}>
         Failed requests
       </button>
@@ -154,6 +163,7 @@ it("resets filtered pagination, refreshes cancellation, and invalidates cleared 
     attempts: [],
   };
   const listRequests: URLSearchParams[] = [];
+  const filterOptionRequests: URLSearchParams[] = [];
   let detailRequests = 0;
   let cleared = false;
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
@@ -175,6 +185,10 @@ it("resets filtered pagination, refreshes cancellation, and invalidates cleared 
       expect(init?.method).toBe("DELETE");
       cleared = true;
       return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/api/admin/request-logs/filter-options") {
+      filterOptionRequests.push(url.searchParams);
+      return Response.json({ channels: [], gateway_keys: [], model_names: [] });
     }
     if (url.pathname === "/api/admin/request-logs/page") {
       listRequests.push(url.searchParams);
@@ -239,11 +253,31 @@ it("resets filtered pagination, refreshes cancellation, and invalidates cleared 
     expect(listRequests.at(-1)?.get("agent")).toBe("codex");
     expect(listRequests.at(-1)?.get("status")).toBe("running");
     expect(listRequests.at(-1)?.get("channel")).toBe("test-channel");
+    expect(filterOptionRequests).toHaveLength(0);
+    await click("Refresh logs");
+    expect(filterOptionRequests).toHaveLength(0);
+    await click("Open filters");
+    expect(filterOptionRequests).toHaveLength(1);
     await click("Next page");
     expect(listRequests.at(-1)?.get("offset")).toBe("25");
+    expect(filterOptionRequests).toHaveLength(1);
+    const listCountBeforePolling = listRequests.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(listRequests.length).toBeGreaterThan(listCountBeforePolling);
+    expect(filterOptionRequests).toHaveLength(1);
+    await click("Refresh logs");
+    expect(filterOptionRequests).toHaveLength(2);
+    await click("Close filters");
+    await click("Refresh logs");
+    expect(filterOptionRequests).toHaveLength(2);
+    await click("Open filters");
+    expect(filterOptionRequests).toHaveLength(3);
     await click("Failed requests");
     expect(listRequests.at(-1)?.get("offset")).toBe("0");
     expect(listRequests.at(-1)?.get("status")).toBe("failed");
+    expect(filterOptionRequests.at(-1)?.get("status")).toBe("failed");
     await click("Running requests");
     expect(listRequests.at(-1)?.get("status")).toBe("running");
     expect(listRequests.at(-1)?.get("offset")).toBe("0");
@@ -276,8 +310,17 @@ it("resets filtered pagination, refreshes cancellation, and invalidates cleared 
     expect(listRequests.length).toBeGreaterThan(listCount);
     expect(detailRequests).toBeGreaterThan(detailCount);
     expect(container.querySelector("output")?.textContent).toBe("cancelled");
+    const filterRequestsBeforeClear = filterOptionRequests.length;
     await click("Clear logs");
     expect(cleared).toBe(true);
+    expect(filterOptionRequests.length).toBeGreaterThan(
+      filterRequestsBeforeClear,
+    );
+    expect(
+      listRequests.every(
+        (params) => params.get("include_filter_options") === "false",
+      ),
+    ).toBe(true);
     expect(container.querySelector("output")).toBeNull();
     for (const key of dailyKeys) {
       expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);

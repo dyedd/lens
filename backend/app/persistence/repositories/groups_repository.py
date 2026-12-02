@@ -117,39 +117,33 @@ class ModelGroupRepository:
             hydrated = await hydrate_groups(session, [entity], effective_channels)
             return hydrated[0]
 
-    async def find_group_by_name(
+    async def resolve_groups_for_routing(
         self,
-        protocol: str,
-        name: str | None,
         *,
-        channels: list[ChannelConfig] | None = None,
-    ) -> ModelGroupView | None:
-        """Return the model group named exactly as requested for one protocol."""
-        trimmed_name = (name or "").strip()
-        if not trimmed_name:
-            return None
-
-        effective_channels = (
-            channels
-            if channels is not None
-            else await self._channel_store.list_channels()
-        )
+        group_id: str | None,
+        name: str,
+        channels: list[ChannelConfig],
+    ) -> tuple[ModelGroupView, ModelGroupView | None] | None:
+        """Load the requested group and its execution group in one session."""
         async with self._session_factory() as session:
-            result = await session.execute(
-                select(ModelGroupEntity)
-                .where(ModelGroupEntity.name == trimmed_name)
-                .limit(1)
+            if group_id is not None:
+                entity = await session.get(ModelGroupEntity, group_id)
+                if entity is None:
+                    raise ResourceNotFoundError(group_id)
+            else:
+                entity = await session.scalar(
+                    select(ModelGroupEntity).where(
+                        ModelGroupEntity.name == name.strip()
+                    )
+                )
+                if entity is None:
+                    return None
+            groups = await hydrate_groups(
+                session, [entity], channels, include_route_groups=True
             )
-            entity = result.scalar_one_or_none()
-            if entity is None:
-                return None
-            hydrated = await hydrate_groups(session, [entity], effective_channels)
-            group = hydrated[0]
-        return (
-            group
-            if protocol in {item.value for item in group.client_protocols}
-            else None
-        )
+        matched = groups[0]
+        target_id = matched.route_group_id or matched.id
+        return matched, next((group for group in groups if group.id == target_id), None)
 
     async def list_group_candidates(
         self, payload: ModelGroupCandidatesRequest

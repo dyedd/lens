@@ -95,6 +95,10 @@ export type RequestLogPage = {
   gateway_has_multiple_keys: boolean;
   model_names: string[];
 };
+export type RequestLogFilterOptions = Pick<
+  RequestLogPage,
+  "channels" | "gateway_keys" | "model_names"
+>;
 
 function isOptionalString(value: unknown) {
   return value == null || typeof value === "string";
@@ -188,6 +192,20 @@ function isFilterOption(value: unknown): value is RequestLogFilterOption {
   );
 }
 
+function isRequestLogFilterOptions(
+  value: unknown,
+): value is RequestLogFilterOptions {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.channels) &&
+    value.channels.every(isFilterOption) &&
+    Array.isArray(value.gateway_keys) &&
+    value.gateway_keys.every(isFilterOption) &&
+    Array.isArray(value.model_names) &&
+    value.model_names.every((name) => typeof name === "string")
+  );
+}
+
 function isRequestLogPage(value: unknown): value is RequestLogPage {
   return (
     isRecord(value) &&
@@ -196,13 +214,8 @@ function isRequestLogPage(value: unknown): value is RequestLogPage {
     Number.isFinite(value.total) &&
     Number.isFinite(value.limit) &&
     Number.isFinite(value.offset) &&
-    Array.isArray(value.channels) &&
-    value.channels.every(isFilterOption) &&
-    Array.isArray(value.gateway_keys) &&
-    value.gateway_keys.every(isFilterOption) &&
     typeof value.gateway_has_multiple_keys === "boolean" &&
-    Array.isArray(value.model_names) &&
-    value.model_names.every((name) => typeof name === "string")
+    isRequestLogFilterOptions(value)
   );
 }
 
@@ -227,6 +240,18 @@ export async function requestLogPage(
   );
   if (!isRequestLogPage(value)) {
     throw new ApiError("Invalid request log page response from API", 200);
+  }
+  return value;
+}
+
+export async function requestLogFilterOptions(
+  params: URLSearchParams,
+): Promise<RequestLogFilterOptions> {
+  const value = await apiRequest<unknown>(
+    `/admin/request-logs/filter-options?${params.toString()}`,
+  );
+  if (!isRequestLogFilterOptions(value)) {
+    throw new ApiError("Invalid request log filter options from API", 200);
   }
   return value;
 }

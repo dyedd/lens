@@ -1,16 +1,4 @@
-"""Protocol conversion dispatch.
-
-Every convertible protocol contributes two spoke functions: a parser that
-reads its own wire payload into the unified protocol (``unified.py``,
-``unified_response.py``, ``unified_stream.py``) and a builder that writes the
-unified value back out. Any client/upstream pair is therefore served by
-composing one parser with one builder, so adding a protocol costs two
-functions instead of converters for every existing pair.
-
-Same-protocol requests and responses never reach this module: the caller
-forwards them byte-for-byte, which keeps prompt caching, provider built-in
-tools and server-side state (``previous_response_id``) intact.
-"""
+"""Dispatch request, response and stream conversions between gateway protocols."""
 
 import json
 from collections.abc import AsyncIterator, Callable, Mapping
@@ -60,12 +48,13 @@ class Spoke:
 
 
 def _spokes() -> dict[ProtocolKind, Spoke]:
-    """Build the protocol registry at import time as the converter composition root."""
     from .spoke_anthropic import (
         build_anthropic_request,
         build_anthropic_response,
         parse_anthropic_request,
         parse_anthropic_response,
+    )
+    from .spoke_anthropic_stream import (
         parse_anthropic_stream,
         serialize_anthropic_stream,
     )
@@ -89,6 +78,8 @@ def _spokes() -> dict[ProtocolKind, Spoke]:
         build_responses_response,
         parse_responses_request,
         parse_responses_response,
+    )
+    from .spoke_responses_stream import (
         parse_responses_stream,
         serialize_responses_stream,
     )
@@ -184,8 +175,7 @@ def convert_request(
     result = spoke_for(channel_protocol).build_request(request)
     if target_model:
         result["model"] = target_model
-    # Upstream transport reads this flag to pick the streaming endpoint, so it
-    # holds for every target protocol; Gemini drops it from the final payload.
+    # note (Codex): Gemini selects the streaming endpoint before removing this field from the payload.
     if request.stream:
         result["stream"] = True
     return ConvertedRequest(body=result, tool_mapping=tool_mapping)
@@ -194,13 +184,7 @@ def convert_request(
 def strip_foreign_reasoning(
     body: dict[str, Any], protocol: ProtocolKind, target_model: str
 ) -> dict[str, Any]:
-    """Drop sealed reasoning the target cannot read.
-
-    A same-protocol request is forwarded untouched, but its history can still
-    hold state another protocol or provider sealed: a Lens envelope written on
-    an earlier hop, or a blob sealed with another provider's key. Replaying
-    either makes the upstream reject the whole request, so it is removed here.
-    """
+    """Remove sealed reasoning that the target cannot replay."""
     if protocol is ProtocolKind.ANTHROPIC:
         return _strip_anthropic_thinking(body, target_model)
     if protocol is ProtocolKind.OPENAI_RESPONSES:

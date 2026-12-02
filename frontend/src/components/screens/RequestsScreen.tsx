@@ -76,6 +76,7 @@ export function RequestsScreen() {
           screen.updateFilter(() => screen.setSortMode(value))
         }
         onReset={screen.resetFilters}
+        onFiltersOpenChange={screen.setFiltersOpen}
         onRefresh={() => void screen.refreshLogs()}
         onClear={() => void screen.clearRequestLogs()}
         onPageChange={screen.setPage}
