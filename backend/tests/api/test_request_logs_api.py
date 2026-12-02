@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from threading import Event
 from time import monotonic, sleep
+from unittest.mock import patch
 
 import anyio
 import httpx
@@ -245,6 +246,51 @@ def test_request_health_summarizes_success_and_failure(
     assert sum(bucket["success_count"] for bucket in item["buckets"]) == 1
 
 
+def test_health_counts_requests_at_utc_bucket_boundaries(
+    client, admin_headers, app_state, create_site_group_and_key
+) -> None:
+    _, group, _ = create_site_group_and_key()
+    start = datetime(2026, 12, 2, 8, 30, 45, 654321, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    minute = timedelta(minutes=1)
+    tick = timedelta(microseconds=1)
+    timestamps = [
+        start - tick,
+        start,
+        start + minute - tick,
+        start + minute,
+        end - tick,
+        end,
+    ]
+    log_ids = [
+        seed_request_log(app_state, success=i % 2 == 0).id
+        for i in range(len(timestamps))
+    ]
+
+    async def set_times() -> None:
+        async with app_state.session_factory.begin() as session:
+            for log_id, timestamp in zip(log_ids, timestamps, strict=True):
+                row = await session.get(RequestLogEntity, log_id)
+                row.created_at = timestamp.replace(tzinfo=None)
+
+    run_async(set_times())
+    with patch("app.persistence.repositories.request_log.health.datetime") as clock:
+        clock.now.return_value = end
+        response = client.get(
+            "/api/admin/model-health",
+            headers=admin_headers,
+            params={"hours": 1, "query": group["name"]},
+        )
+    assert response.status_code == 200, response.text
+    buckets = response.json()["items"][0]["buckets"]
+    assert [(b["total_count"], b["success_count"]) for b in buckets] == [
+        (2, 1),
+        (1, 0),
+        *[(0, 0)] * 57,
+        (1, 1),
+    ]
+
+
 @pytest.mark.parametrize("mode", ["model", "channel"])
 @pytest.mark.parametrize("scope", ["key", "model", "channel"])
 def test_health_cooldown_reset_restores_selected_routes(
@@ -392,6 +438,45 @@ def test_request_log_page_returns_seeded_logs(client, admin_headers, app_state) 
         assert filtered.status_code == 200, filtered.text
         assert filtered.json()["total"] == 1
         assert filtered.json()["items"][0]["id"] == log.id
+
+
+def test_request_log_filter_options_exclude_their_own_dimension(
+    client, admin_headers, app_state
+) -> None:
+    for channel, key, model in [
+        ("a", "key-a", "gpt-4o"),
+        ("b", "key-a", "gpt-4o"),
+        ("a", "key-b", "gpt-4o"),
+        ("a", "key-a", "claude-sonnet"),
+    ]:
+        seed_request_log(
+            app_state,
+            channel_id=channel,
+            gateway_key_id=key,
+            requested_group_name=model,
+            resolved_group_name=model,
+        )
+    filters = {"channel": "a", "gateway_key_id": "key-a", "model_prefix": "gpt"}
+    options = client.get(
+        "/api/admin/request-logs/filter-options", headers=admin_headers, params=filters
+    )
+    assert options.status_code == 200, options.text
+    payload = options.json()
+    assert {item["id"] for item in payload["channels"]} == {"a", "b"}
+    assert {item["id"] for item in payload["gateway_keys"]} == {"key-a", "key-b"}
+    assert payload["model_names"] == ["claude-sonnet", "gpt-4o"]
+    page = client.get(
+        "/api/admin/request-logs/page", headers=admin_headers, params=filters
+    ).json()
+    assert {key: page[key] for key in payload} == payload
+    lean = client.get(
+        "/api/admin/request-logs/page",
+        headers=admin_headers,
+        params={**filters, "include_filter_options": False},
+    ).json()
+    assert lean["items"] == page["items"]
+    assert lean["total"] == page["total"] == 1
+    assert all(lean[key] == [] for key in payload)
 
 
 def test_request_log_privacy_filters_report_handling_and_block_results(

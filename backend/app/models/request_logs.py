@@ -4,7 +4,12 @@ from typing import Any, Literal
 from pydantic import Field
 
 from .privacy import PrivacyAction, PrivacyHit, PrivacyStatus
-from .protocols import ProtocolKind, RequestLogLifecycleStatus
+from .protocols import (
+    ProtocolKind,
+    RequestLogLifecycleStatus,
+    RequestLogPrivacyFilter,
+    RequestLogStatusFilter,
+)
 from .validation import StrictBaseModel
 
 
@@ -116,12 +121,28 @@ class RequestLogFilterOption(StrictBaseModel):
     label: str
 
 
-class RequestLogPage(StrictBaseModel):
+class RequestLogFilters(StrictBaseModel):
+    days: int = Field(default=0, ge=-1)
+    upstream_model: str | None = None
+    agent: Literal["codex", "claude_code", "other", "unknown"] | None = None
+    gateway_key_id: str | None = None
+    model_prefix: str | None = None
+    status: RequestLogStatusFilter | None = None
+    protocol: ProtocolKind | None = None
+    channel: str | None = None
+    keyword: str | None = None
+    privacy: RequestLogPrivacyFilter | None = None
+
+
+class RequestLogFilterOptions(StrictBaseModel):
+    channels: list[RequestLogFilterOption] = Field(default_factory=list)
+    gateway_keys: list[RequestLogFilterOption] = Field(default_factory=list)
+    model_names: list[str] = Field(default_factory=list)
+
+
+class RequestLogPage(RequestLogFilterOptions):
     items: list[RequestLogItem] = Field(default_factory=list)
     total: int = 0
     limit: int = 0
     offset: int = 0
-    channels: list[RequestLogFilterOption] = Field(default_factory=list)
-    gateway_keys: list[RequestLogFilterOption] = Field(default_factory=list)
     gateway_has_multiple_keys: bool = False
-    model_names: list[str] = Field(default_factory=list)

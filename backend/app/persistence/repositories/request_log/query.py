@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -15,15 +14,9 @@ from app.core.model_endpoints import credential_ids_for_url
 from app.core.model_name_parser import clean_reasoning_effort
 from app.core.privacy_rules import REQUEST_BLOCKED_MESSAGE
 from app.core.time_zone import load_time_zone
-from app.models.health import (
-    HealthBucket,
-    HealthItem,
-    HealthSummary,
-    health_tier,
-)
+from app.models.health import HealthSummary
 from app.models.privacy import PrivacyHit
 from app.models.protocols import (
-    ProtocolKind,
     RequestLogLifecycleStatus,
     RequestLogPrivacyFilter,
     RequestLogSortMode,
@@ -33,22 +26,22 @@ from app.models.request_logs import (
     RequestLogAttempt,
     RequestLogDetail,
     RequestLogFilterOption,
+    RequestLogFilterOptions,
+    RequestLogFilters,
     RequestLogItem,
     RequestLogPage,
 )
 from app.persistence.entities import (
     GatewayApiKeyEntity,
-    ModelGroupEntity,
     RequestLogEntity,
     SiteCredentialEntity,
-    SiteEntity,
     SiteProtocolConfigEntity,
 )
 from app.persistence.json_columns import load_base_url_ids, load_json_column
 
 from .agents import user_agent_sql_expression
+from .health import list_model_health as read_model_health
 from .types import (
-    REQUEST_LOG_HEALTH_STATUSES,
     REQUEST_LOG_MODEL_FAMILY_PREFIXES,
     REQUEST_LOG_RUNNING_STATUSES,
     GatewayKeyPort,
@@ -59,7 +52,6 @@ from .types import (
 
 _ATTEMPTS = TypeAdapter(list[dict[str, Any]])
 _PRIVACY_HITS = TypeAdapter(list[PrivacyHit])
-_HEALTH_SUMMARY_BUCKET_COUNT = 60
 
 REQUEST_LOG_STATS_COLUMNS = (
     RequestLogEntity.created_at,
@@ -383,42 +375,38 @@ def apply_gateway_key_filter(stmt: Any, *, gateway_key_id: str | None = None) ->
 
 
 def apply_request_log_filters(
-    stmt: Any,
-    *,
-    days: int,
+    stmt: Select,
+    filters: RequestLogFilters,
     time_zone: ZoneInfo,
-    gateway_key_id: str | None = None,
-    model_prefix: str | None = None,
-    status_filter: RequestLogStatusFilter | None = None,
-    privacy_filter: RequestLogPrivacyFilter | None = None,
-    protocol: ProtocolKind | None = None,
-    channel: str | None = None,
-    keyword: str | None = None,
-    upstream_model: str | None = None,
-    agent: str | None = None,
-) -> Any:
-    stmt = apply_request_log_window(stmt, days=days, time_zone=time_zone)
-    stmt = apply_gateway_key_filter(stmt, gateway_key_id=gateway_key_id)
-    stmt = apply_request_log_model_prefix_filter(stmt, model_prefix=model_prefix)
-    if status_filter == RequestLogStatusFilter.SUCCESS:
+    *,
+    exclude: Literal["channel", "model_prefix", "gateway_key_id"] | None = None,
+) -> Select:
+    stmt = apply_request_log_window(stmt, days=filters.days, time_zone=time_zone)
+    if exclude != "gateway_key_id":
+        stmt = apply_gateway_key_filter(stmt, gateway_key_id=filters.gateway_key_id)
+    if exclude != "model_prefix":
+        stmt = apply_request_log_model_prefix_filter(
+            stmt, model_prefix=filters.model_prefix
+        )
+    if filters.status == RequestLogStatusFilter.SUCCESS:
         stmt = stmt.where(
             RequestLogEntity.lifecycle_status
             == RequestLogLifecycleStatus.SUCCEEDED.value
         )
-    elif status_filter == RequestLogStatusFilter.FAILED:
+    elif filters.status == RequestLogStatusFilter.FAILED:
         stmt = stmt.where(
             RequestLogEntity.lifecycle_status == RequestLogLifecycleStatus.FAILED.value
         )
-    elif status_filter == RequestLogStatusFilter.CANCELLED:
+    elif filters.status == RequestLogStatusFilter.CANCELLED:
         stmt = stmt.where(
             RequestLogEntity.lifecycle_status
             == RequestLogLifecycleStatus.CANCELLED.value
         )
-    elif status_filter == RequestLogStatusFilter.RUNNING:
+    elif filters.status == RequestLogStatusFilter.RUNNING:
         stmt = stmt.where(
             RequestLogEntity.lifecycle_status.in_(REQUEST_LOG_RUNNING_STATUSES)
         )
-    if privacy_filter == RequestLogPrivacyFilter.HANDLED:
+    if filters.privacy == RequestLogPrivacyFilter.HANDLED:
         stmt = stmt.where(
             or_(
                 RequestLogEntity.privacy_summary_json != "[]",
@@ -428,15 +416,15 @@ def apply_request_log_filters(
                 ),
             )
         )
-    elif privacy_filter == RequestLogPrivacyFilter.MASKED:
+    elif filters.privacy == RequestLogPrivacyFilter.MASKED:
         stmt = stmt.where(
             RequestLogEntity.privacy_summary_json.like('%"action": "mask"%')
         )
-    elif privacy_filter == RequestLogPrivacyFilter.WARNED:
+    elif filters.privacy == RequestLogPrivacyFilter.WARNED:
         stmt = stmt.where(
             RequestLogEntity.privacy_summary_json.like('%"action": "warn"%')
         )
-    elif privacy_filter == RequestLogPrivacyFilter.BLOCKED:
+    elif filters.privacy == RequestLogPrivacyFilter.BLOCKED:
         stmt = stmt.where(
             or_(
                 RequestLogEntity.privacy_status == "blocked",
@@ -447,27 +435,28 @@ def apply_request_log_filters(
                 ),
             )
         )
-    elif privacy_filter == RequestLogPrivacyFilter.FAILED_MASKED:
+    elif filters.privacy == RequestLogPrivacyFilter.FAILED_MASKED:
         stmt = stmt.where(
             RequestLogEntity.lifecycle_status == RequestLogLifecycleStatus.FAILED.value,
             RequestLogEntity.privacy_summary_json.like('%"action": "mask"%'),
         )
-    if protocol is not None:
-        stmt = stmt.where(RequestLogEntity.protocol == protocol.value)
-    trimmed_channel = (channel or "").strip()
+    if filters.protocol is not None:
+        stmt = stmt.where(RequestLogEntity.protocol == filters.protocol.value)
+    trimmed_channel = (filters.channel or "").strip() if exclude != "channel" else ""
     if trimmed_channel == "n/a":
         stmt = stmt.where(RequestLogEntity.channel_id.is_(None))
     elif trimmed_channel:
         stmt = stmt.where(RequestLogEntity.channel_id == trimmed_channel)
-    if upstream_model is not None:
+    if filters.upstream_model is not None:
         stmt = stmt.where(
-            func.coalesce(RequestLogEntity.upstream_model_name, "") == upstream_model
+            func.coalesce(RequestLogEntity.upstream_model_name, "")
+            == filters.upstream_model
         )
-    if agent is not None:
+    if filters.agent is not None:
         stmt = stmt.where(
-            user_agent_sql_expression(RequestLogEntity.user_agent) == agent
+            user_agent_sql_expression(RequestLogEntity.user_agent) == filters.agent
         )
-    return apply_request_log_keyword_filter(stmt, keyword=keyword)
+    return apply_request_log_keyword_filter(stmt, keyword=filters.keyword)
 
 
 def apply_request_log_sort(
@@ -646,278 +635,150 @@ class RequestLogQueries:
         limit: int = 24,
         offset: int = 0,
     ) -> HealthSummary:
-        """Return a paged request-health summary grouped by model or site."""
-        bucket_count = _HEALTH_SUMMARY_BUCKET_COUNT
-        bucket_seconds = hours * 3600 // bucket_count
-        ended_at = datetime.now(UTC)
-        started_at = ended_at - timedelta(hours=hours)
-        bucket_ranges = [
-            (
-                started_at + timedelta(seconds=bucket_seconds * index),
-                started_at + timedelta(seconds=bucket_seconds * (index + 1)),
-            )
-            for index in range(bucket_count)
-        ]
-        trimmed_query = query.strip()
-        bounded_limit = min(max(limit, 1), 100)
-        bounded_offset = max(offset, 0)
         async with self.session_factory() as session:
-            if mode == "model":
-                item_name = ModelGroupEntity.name
-                log_key = RequestLogEntity.resolved_group_name
-                item_stmt = select(
-                    ModelGroupEntity.id.label("id"),
-                    item_name.label("key"),
-                    item_name.label("name"),
-                ).where(ModelGroupEntity.route_group_id == "")
-                request_logs_stmt = select(
-                    log_key.label("key"),
-                    RequestLogEntity.lifecycle_status,
-                    RequestLogEntity.created_at,
-                )
-            else:
-                item_name = SiteEntity.name
-                log_key = SiteProtocolConfigEntity.site_id
-                item_stmt = select(
-                    SiteEntity.id.label("id"),
-                    SiteEntity.id.label("key"),
-                    item_name.label("name"),
-                ).where(SiteEntity.enabled == 1)
-                request_logs_stmt = select(
-                    log_key.label("key"),
-                    RequestLogEntity.lifecycle_status,
-                    RequestLogEntity.created_at,
-                ).join(
-                    SiteProtocolConfigEntity,
-                    SiteProtocolConfigEntity.id == RequestLogEntity.protocol_config_id,
-                )
-            if trimmed_query:
-                item_stmt = item_stmt.where(item_name.ilike(f"%{trimmed_query}%"))
-            item_rows = await session.execute(
-                item_stmt.order_by(func.lower(item_name), item_name)
-                .offset(bounded_offset)
-                .limit(bounded_limit + 1)
+            return await read_model_health(
+                session, hours=hours, mode=mode, query=query, limit=limit, offset=offset
             )
-            rows = item_rows.all()
-            has_next_page = len(rows) > bounded_limit
-            rows = rows[:bounded_limit]
-            ids_by_key = {str(row.key).strip(): row.id for row in rows}
-            items_by_key = {
-                str(row.key).strip(): str(row.name).strip()
-                for row in rows
-                if str(row.key).strip() and str(row.name).strip()
-            }
-            bucket_counts = {
-                key: [
-                    {"success_count": 0, "total_count": 0} for _ in range(bucket_count)
-                ]
-                for key in items_by_key
-            }
-            if items_by_key:
-                request_logs_stmt = request_logs_stmt.where(
-                    RequestLogEntity.lifecycle_status.in_(REQUEST_LOG_HEALTH_STATUSES),
-                    RequestLogEntity.created_at >= started_at.replace(tzinfo=None),
-                    RequestLogEntity.created_at < ended_at.replace(tzinfo=None),
-                    log_key.in_(items_by_key),
-                )
-                request_rows = await session.execute(request_logs_stmt)
-                for row in request_rows.all():
-                    key = str(row.key).strip()
-                    counts = bucket_counts.get(key)
-                    if counts is None or row.created_at is None:
-                        continue
-                    created_at = row.created_at
-                    if created_at.tzinfo is None:
-                        created_at = created_at.replace(tzinfo=UTC)
-                    else:
-                        created_at = created_at.astimezone(UTC)
-                    bucket_index = int(
-                        (created_at - started_at).total_seconds() // bucket_seconds
-                    )
-                    if bucket_index < 0 or bucket_index >= bucket_count:
-                        continue
-                    counts[bucket_index]["total_count"] += 1
-                    if (
-                        row.lifecycle_status
-                        == RequestLogLifecycleStatus.SUCCEEDED.value
-                    ):
-                        counts[bucket_index]["success_count"] += 1
-        return HealthSummary(
-            started_at=started_at.isoformat(),
-            ended_at=ended_at.isoformat(),
-            next_offset=bounded_offset + bounded_limit if has_next_page else None,
-            items=[
-                HealthItem(
-                    id=ids_by_key[key],
-                    name=items_by_key[key],
-                    success_count=sum(item["success_count"] for item in counts),
-                    total_count=sum(item["total_count"] for item in counts),
-                    tier=health_tier(
-                        sum(item["total_count"] for item in counts),
-                        sum(item["success_count"] for item in counts),
-                    ),
-                    buckets=[
-                        HealthBucket(
-                            started_at=start.isoformat(),
-                            ended_at=end.isoformat(),
-                            success_count=counts[index]["success_count"],
-                            total_count=counts[index]["total_count"],
-                            tier=health_tier(
-                                counts[index]["total_count"],
-                                counts[index]["success_count"],
-                            ),
-                        )
-                        for index, (start, end) in enumerate(bucket_ranges)
-                    ],
-                )
-                for key, counts in sorted(
-                    bucket_counts.items(),
-                    key=lambda item: items_by_key[item[0]].casefold(),
-                )
-            ],
+
+    async def _load_filter_options(
+        self,
+        session: AsyncSession,
+        filters: RequestLogFilters,
+        time_zone: ZoneInfo,
+    ) -> RequestLogFilterOptions:
+        channel_label_expr = func.coalesce(
+            func.nullif(func.trim(RequestLogEntity.channel_name), ""),
+            RequestLogEntity.channel_id,
+            literal("n/a"),
+        )
+        channel_stmt = (
+            select(RequestLogEntity.channel_id, channel_label_expr.label("label"))
+            .select_from(RequestLogEntity)
+            .distinct()
+        )
+        channel_stmt = apply_request_log_filters(
+            channel_stmt, filters, time_zone, exclude="channel"
+        )
+        gateway_key_stmt = (
+            select(RequestLogEntity.gateway_key_id)
+            .select_from(RequestLogEntity)
+            .distinct()
+        )
+        gateway_key_stmt = apply_request_log_filters(
+            gateway_key_stmt, filters, time_zone, exclude="gateway_key_id"
+        )
+        model_name_stmt = (
+            select(
+                RequestLogEntity.resolved_group_name,
+                RequestLogEntity.requested_group_name,
+                RequestLogEntity.upstream_model_name,
+            )
+            .select_from(RequestLogEntity)
+            .distinct()
+        )
+        model_name_stmt = apply_request_log_filters(
+            model_name_stmt, filters, time_zone, exclude="model_prefix"
+        )
+        channel_result = await session.execute(channel_stmt)
+        gateway_key_result = await session.execute(gateway_key_stmt)
+        model_name_result = await session.execute(model_name_stmt)
+        channel_options_by_id: dict[str, str] = {}
+        for channel_id, label in channel_result.all():
+            option_id = str(channel_id) if channel_id is not None else "n/a"
+            channel_options_by_id[option_id] = str(label or option_id)
+        channels = [
+            RequestLogFilterOption(id=option_id, label=label)
+            for option_id, label in sorted(
+                channel_options_by_id.items(),
+                key=lambda item: (item[1].lower(), item[0]),
+            )
+        ]
+        gateway_key_options_by_id = {
+            str(value) if value is not None else "n/a"
+            for value in gateway_key_result.scalars().all()
+        }
+        gateway_key_ids = sorted(
+            key_id for key_id in gateway_key_options_by_id if key_id != "n/a"
+        )
+        gateway_key_remarks = await self.gateway_key_repo.remarks_by_id(
+            session, gateway_key_ids
+        )
+        gateway_key_labels = {
+            key_id: "n/a"
+            if key_id == "n/a"
+            else gateway_key_remarks.get(key_id) or key_id
+            for key_id in gateway_key_options_by_id
+        }
+        gateway_keys = [
+            RequestLogFilterOption(id=key_id, label=label)
+            for key_id, label in sorted(
+                gateway_key_labels.items(),
+                key=lambda item: (item[1].lower(), item[0]),
+            )
+        ]
+        model_name_values = set()
+        for row in model_name_result.all():
+            for value in row:
+                if value is None:
+                    continue
+                trimmed_value = str(value).strip()
+                if trimmed_value:
+                    model_name_values.add(trimmed_value)
+        model_names = sorted(model_name_values)
+        return RequestLogFilterOptions(
+            channels=channels,
+            gateway_keys=gateway_keys,
+            model_names=model_names,
         )
 
-    async def list_request_log_page(
-        self,
-        limit: int = 100,
-        days: int = 0,
-        offset: int = 0,
-        gateway_key_id: str | None = None,
-        model_prefix: str | None = None,
-        status_filter: RequestLogStatusFilter | None = None,
-        privacy_filter: RequestLogPrivacyFilter | None = None,
-        protocol: ProtocolKind | None = None,
-        channel: str | None = None,
-        keyword: str | None = None,
-        sort: RequestLogSortMode = RequestLogSortMode.LATEST,
-        upstream_model: str | None = None,
-        agent: str | None = None,
-    ) -> RequestLogPage:
-        """Return a filtered page of request logs and filter options."""
+    async def list_request_log_filter_options(
+        self, filters: RequestLogFilters
+    ) -> RequestLogFilterOptions:
         time_zone = load_time_zone(
             (await self.settings_repo.get_runtime_settings())["time_zone"]
         )
-        apply_shared_filters = partial(
-            apply_request_log_filters,
-            days=days,
-            time_zone=time_zone,
-            upstream_model=upstream_model,
-            agent=agent,
-            status_filter=status_filter,
-            privacy_filter=privacy_filter,
-            protocol=protocol,
-            keyword=keyword,
+        async with self.session_factory() as session:
+            return await self._load_filter_options(session, filters, time_zone)
+
+    async def list_request_log_page(
+        self,
+        *,
+        filters: RequestLogFilters | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        sort: RequestLogSortMode = RequestLogSortMode.LATEST,
+        include_filter_options: bool = True,
+    ) -> RequestLogPage:
+        filters = filters or RequestLogFilters()
+        time_zone = load_time_zone(
+            (await self.settings_repo.get_runtime_settings())["time_zone"]
+        )
+        items_stmt = apply_request_log_filters(
+            select(RequestLogEntity).options(
+                defer(RequestLogEntity.response_content, raiseload=True)
+            ),
+            filters,
+            time_zone,
+        )
+        items_stmt = (
+            apply_request_log_sort(items_stmt, sort=sort)
+            .offset(max(offset, 0))
+            .limit(max(limit, 0))
+        )
+        total_stmt = apply_request_log_filters(
+            select(func.count()).select_from(RequestLogEntity), filters, time_zone
         )
         async with self.session_factory() as session:
-            items_stmt = select(RequestLogEntity).options(
-                defer(RequestLogEntity.response_content, raiseload=True)
-            )
-            items_stmt = apply_shared_filters(
-                items_stmt,
-                gateway_key_id=gateway_key_id,
-                model_prefix=model_prefix,
-                channel=channel,
-            )
-            items_stmt = apply_request_log_sort(items_stmt, sort=sort)
-            items_stmt = items_stmt.offset(max(offset, 0)).limit(max(limit, 0))
-            total_stmt = select(func.count()).select_from(RequestLogEntity)
-            total_stmt = apply_shared_filters(
-                total_stmt,
-                gateway_key_id=gateway_key_id,
-                model_prefix=model_prefix,
-                channel=channel,
-            )
-            channel_label_expr = func.coalesce(
-                func.nullif(func.trim(RequestLogEntity.channel_name), ""),
-                RequestLogEntity.channel_id,
-                literal("n/a"),
-            )
-            channel_stmt = (
-                select(RequestLogEntity.channel_id, channel_label_expr.label("label"))
-                .select_from(RequestLogEntity)
-                .distinct()
-            )
-            channel_stmt = apply_shared_filters(
-                channel_stmt,
-                gateway_key_id=gateway_key_id,
-                model_prefix=model_prefix,
-            )
-            gateway_key_stmt = (
-                select(RequestLogEntity.gateway_key_id)
-                .select_from(RequestLogEntity)
-                .distinct()
-            )
-            gateway_key_stmt = apply_shared_filters(
-                gateway_key_stmt,
-                model_prefix=model_prefix,
-                channel=channel,
-            )
-            model_name_stmt = (
-                select(
-                    RequestLogEntity.resolved_group_name,
-                    RequestLogEntity.requested_group_name,
-                    RequestLogEntity.upstream_model_name,
-                )
-                .select_from(RequestLogEntity)
-                .distinct()
-            )
-            model_name_stmt = apply_shared_filters(
-                model_name_stmt,
-                gateway_key_id=gateway_key_id,
-                channel=channel,
-            )
-            items_result = await session.execute(items_stmt)
+            entities = (await session.scalars(items_stmt)).all()
             total = await session.scalar(total_stmt)
-            channel_result = await session.execute(channel_stmt)
-            gateway_key_result = await session.execute(gateway_key_stmt)
-            model_name_result = await session.execute(model_name_stmt)
-            entities = items_result.scalars().all()
-            channel_options_by_id: dict[str, str] = {}
-            for channel_id, label in channel_result.all():
-                option_id = str(channel_id) if channel_id is not None else "n/a"
-                channel_options_by_id[option_id] = str(label or option_id)
-            channels = [
-                RequestLogFilterOption(id=option_id, label=label)
-                for option_id, label in sorted(
-                    channel_options_by_id.items(),
-                    key=lambda item: (item[1].lower(), item[0]),
-                )
-            ]
-            gateway_key_options_by_id = {
-                str(value) if value is not None else "n/a"
-                for value in gateway_key_result.scalars().all()
-            }
-            gateway_key_ids = sorted(
-                key_id for key_id in gateway_key_options_by_id if key_id != "n/a"
-            )
-            gateway_key_remarks = await self.gateway_key_repo.remarks_by_id(
-                session, gateway_key_ids
+            options = (
+                await self._load_filter_options(session, filters, time_zone)
+                if include_filter_options
+                else RequestLogFilterOptions()
             )
             gateway_has_multiple_keys = await self.hydrator.gateway_has_multiple_keys(
                 session
             )
-            gateway_key_labels = {
-                key_id: "n/a"
-                if key_id == "n/a"
-                else gateway_key_remarks.get(key_id) or key_id
-                for key_id in gateway_key_options_by_id
-            }
-            gateway_keys = [
-                RequestLogFilterOption(id=key_id, label=label)
-                for key_id, label in sorted(
-                    gateway_key_labels.items(),
-                    key=lambda item: (item[1].lower(), item[0]),
-                )
-            ]
-            model_name_values = set()
-            for row in model_name_result.all():
-                for value in row:
-                    if value is None:
-                        continue
-                    trimmed_value = str(value).strip()
-                    if trimmed_value:
-                        model_name_values.add(trimmed_value)
-            model_names = sorted(model_name_values)
             return RequestLogPage(
                 items=await self.hydrator.hydrate_request_logs(
                     session,
@@ -927,10 +788,10 @@ class RequestLogQueries:
                 total=int(total),
                 limit=max(limit, 0),
                 offset=max(offset, 0),
-                channels=channels,
-                gateway_keys=gateway_keys,
+                channels=options.channels,
+                gateway_keys=options.gateway_keys,
+                model_names=options.model_names,
                 gateway_has_multiple_keys=gateway_has_multiple_keys,
-                model_names=model_names,
             )
 
     async def get_request_log(self, log_id: int) -> RequestLogDetail:

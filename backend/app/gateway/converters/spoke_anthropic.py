@@ -1,31 +1,16 @@
-"""Anthropic Messages spoke: wire payloads <-> unified request.
-
-Building covers the upstream direction (any chat-style client reaching an
-Anthropic channel); parsing covers the same wire shapes coming back from an
-Anthropic upstream. Reasoning state uses the existing Lens envelope
-(``responses_common``) so Responses-origin thinking survives a round trip and
-Anthropic-origin thinking is never rewritten.
-"""
+"""Convert Anthropic Messages request and response bodies."""
 
 from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import AsyncIterator, Iterator, Mapping
-from contextlib import aclosing
+from collections.abc import Mapping
 from typing import Any
 
 from ...models.protocols import ProtocolKind
 from . import cache, capabilities, repair
 from .responses_common import is_reasoning_envelope
 from .signatures import FOREIGN_THINKING_SIGNATURE
-from .sse import (
-    anthropic_block_delta,
-    anthropic_block_start,
-    anthropic_block_stop,
-    format_sse_event,
-    parse_sse_json_stream,
-)
 from .unified import (
     AudioPart,
     Citation,
@@ -52,21 +37,6 @@ from .unified import (
     UnifiedRequest,
 )
 from .unified_response import FinishReason, UnifiedResponse, Usage
-from .unified_stream import (
-    BlockKind,
-    BlockStart,
-    BlockStop,
-    CitationDelta,
-    ReasoningDelta,
-    RefusalDelta,
-    ServerToolStatusDelta,
-    SignatureDelta,
-    StreamEvent,
-    StreamFinish,
-    StreamStart,
-    TextDelta,
-    ToolCallArgsDelta,
-)
 from .validation import required_string
 
 _ORIGIN = ProtocolKind.ANTHROPIC
@@ -75,8 +45,6 @@ DEFAULT_MAX_TOKENS = 4096
 
 def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
     """Build an Anthropic Messages request body from the unified request."""
-    # Breakpoints must be normalised and trimmed before anything is rendered,
-    # because rendering copies each part's ``cache_control`` into the block.
     for message in request.messages:
         cache.sink_message_breakpoint(message)
     cache.apply_cache_budget(request)
@@ -94,8 +62,6 @@ def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
             messages.append({"role": "user", "content": pending_results})
             pending_results = []
         if message.role == MessageRole.SYSTEM:
-            # Anthropic only accepts system content at the top level, so a
-            # mid-conversation system turn keeps its place as a reminder.
             text = "\n".join(
                 part.text for part in message.parts if isinstance(part, TextPart)
             )
@@ -384,7 +350,6 @@ def _anthropic_message(value: Any) -> list[Message]:
 def _attach_server_result(
     parts: list[ServerToolPart], block: Mapping[str, Any], block_type: str
 ) -> None:
-    """Fold a provider tool's result block onto the call it answers."""
     call_id = _text(block.get("tool_use_id"))
     output: list[ContentPart] = []
     content = block.get("content")
@@ -415,8 +380,6 @@ def _attach_server_result(
             part.output = output
             part.status = "failed" if block.get("is_error") is True else "completed"
             return
-    # A result whose call scrolled out of history still has to survive, so it
-    # becomes a standalone server-tool part rather than vanishing.
     parts.append(
         ServerToolPart(
             kind=_anthropic_server_tool_kind(block_type.replace("_tool_result", "")),
@@ -514,11 +477,7 @@ def _anthropic_media(block: Mapping[str, Any]) -> ContentPart:
 
 
 def _anthropic_tool_result(block: Mapping[str, Any]) -> ToolResultPart:
-    """Parse a tool result, keeping media beside the text.
-
-    Anthropic lets a tool return images and documents inline; flattening them to
-    text loses them entirely on the way to a target that accepts them too.
-    """
+    """Anthropic tool results can include inline images and documents."""
     content = block.get("content")
     texts: list[str] = []
     parts: list[ContentPart] = []
@@ -557,11 +516,6 @@ def _anthropic_tool_result(block: Mapping[str, Any]) -> ToolResultPart:
 def _anthropic_tools(
     value: Any,
 ) -> tuple[list[ToolDefinition], list[ServerToolDefinition]]:
-    """Split Anthropic tools into client-declared and provider-executed ones.
-
-    A dated ``type`` (``web_search_20250305``) marks a tool Anthropic runs
-    itself; everything else is a client tool the model calls back through.
-    """
     if value is None:
         return [], []
     if not isinstance(value, list):
@@ -665,8 +619,7 @@ def build_anthropic_response(response: UnifiedResponse) -> dict[str, Any]:
                     ]
                 content.append(block)
         elif isinstance(part, Refusal):
-            # Anthropic has no refusal block, so the text carries the refusal
-            # rather than dropping it from the answer.
+            # note (Codex): Anthropic Messages has no separate refusal content block.
             content.append({"type": "text", "text": part.text})
         elif isinstance(part, ToolCallPart):
             content.append(_tool_call_to_anthropic(part))
@@ -759,8 +712,7 @@ def _parts_to_anthropic_content(
             _attach_cache(block, part.cache_control)
             media_blocks.append(block)
         elif isinstance(part, AudioPart):
-            # Anthropic has no audio block, so the part leaves its turn rather
-            # than failing a request that is otherwise sendable.
+            # note (Codex): Anthropic Messages input has no audio content block.
             dropped = True
             if drops is not None:
                 drops.drop("audio")
@@ -778,15 +730,12 @@ def _parts_to_anthropic_content(
         elif isinstance(part, Refusal):
             text_blocks.append({"type": "text", "text": part.text})
 
-    # Anthropic requires thinking first in an assistant turn, and tool results
-    # first in a user turn.
+    # note (Codex): Anthropic requires tool results to precede other content in a user turn.
     blocks = (
         [*thinking_blocks, *text_blocks, *media_blocks, *server_blocks, *call_blocks]
         if role is MessageRole.ASSISTANT
         else [*result_blocks, *server_blocks, *text_blocks, *media_blocks]
     )
-    # Collapse to a bare string only for an untouched all-text turn, so a turn
-    # that lost a part keeps the block form its client sent.
     if not dropped and all(
         block.get("type") == "text" and "cache_control" not in block for block in blocks
     ):
@@ -800,10 +749,8 @@ def _attach_cache(block: dict[str, Any], cache_control: dict[str, Any] | None) -
 
 
 def _server_tool_to_anthropic(part: ServerToolPart) -> list[dict[str, Any]]:
-    """Render a provider tool call and its result as Anthropic server blocks."""
     kind = part.kind.value
     if not part.call_id:
-        # A result whose call is gone still has to be readable somewhere.
         text = _server_output_text(part)
         return [{"type": "text", "text": text}] if text else []
     name = part.name or kind
@@ -990,7 +937,6 @@ def _tool_to_anthropic(tool: ToolDefinition) -> dict[str, Any]:
 
 
 def _server_tool_to_anthropic_definition(tool: ServerToolDefinition) -> dict[str, Any]:
-    """Declare a provider-executed tool the way Anthropic expects it."""
     result: dict[str, Any] = {
         "type": _anthropic_server_type(tool.kind),
         "name": tool.name or _anthropic_server_type(tool.kind),
@@ -1255,362 +1201,6 @@ def _anthropic_reasoning_intent(body: Mapping[str, Any]) -> ReasoningIntent | No
     if intent.effort is None and intent.enabled is None:
         return None
     return intent
-
-
-async def parse_anthropic_stream(
-    raw_iterator: AsyncIterator[bytes],
-) -> AsyncIterator[StreamEvent]:
-    """Parse an Anthropic SSE stream into unified stream events."""
-    state = _AnthropicParseState()
-    async with aclosing(parse_sse_json_stream(raw_iterator)) as payloads:
-        async for payload in payloads:
-            if payload.get("type") == "message_stop":
-                break
-            for event in state.update(payload):
-                yield event
-        else:
-            raise ValueError("Anthropic stream ended before message_stop")
-    yield state.finish()
-
-
-class _AnthropicParseState:
-    """Tracks Anthropic content blocks and maps them onto unified blocks."""
-
-    def __init__(self) -> None:
-
-        self._block_kind = BlockKind
-        self.message_id = ""
-        self.model = ""
-        self.started = False
-        self.block_index: dict[int, int] = {}
-        self.next_index = 0
-        self.stop_reason: Any = None
-        self.usage = Usage()
-
-    def update(self, payload: Mapping[str, Any]) -> list[StreamEvent]:
-
-        event_type = payload.get("type")
-        events: list[StreamEvent] = []
-        if event_type == "message_start":
-            message = payload.get("message")
-            if isinstance(message, Mapping):
-                self.message_id = _text(message.get("id"))
-                self.model = _text(message.get("model"))
-                usage = message.get("usage")
-                if isinstance(usage, Mapping):
-                    self.usage = _merge_usage(self.usage, _anthropic_usage(usage))
-            if not self.started:
-                self.started = True
-                events.append(StreamStart(id=self.message_id, model=self.model))
-            return events
-        if event_type == "content_block_start":
-            index = _event_index(payload, "index")
-            block = payload.get("content_block")
-            if not isinstance(block, Mapping):
-                raise ValueError("Anthropic content_block_start must contain a block")
-            block_type = block.get("type")
-            unified_index = self._allocate(index)
-            if block_type == "text":
-                events.append(
-                    BlockStart(index=unified_index, kind=self._block_kind.TEXT)
-                )
-            elif block_type == "thinking":
-                events.append(
-                    BlockStart(index=unified_index, kind=self._block_kind.REASONING)
-                )
-            elif block_type == "redacted_thinking":
-                events.append(
-                    BlockStart(index=unified_index, kind=self._block_kind.REASONING)
-                )
-                data = _text(block.get("data"))
-                if data:
-                    events.append(SignatureDelta(index=unified_index, opaque=data))
-            elif block_type == "tool_use":
-                events.append(
-                    BlockStart(
-                        index=unified_index,
-                        kind=self._block_kind.TOOL_CALL,
-                        call_id=_text(block.get("id")),
-                        name=_text(block.get("name")),
-                    )
-                )
-            return events
-        if event_type == "content_block_delta":
-            index = _event_index(payload, "index")
-            delta = payload.get("delta")
-            if not isinstance(delta, Mapping):
-                raise ValueError("Anthropic content_block_delta must contain a delta")
-            unified_index = self.block_index.get(index)
-            if unified_index is None:
-                raise ValueError("Anthropic delta arrived before content_block_start")
-            delta_type = delta.get("type")
-            if delta_type == "text_delta":
-                events.append(
-                    TextDelta(index=unified_index, text=_text(delta.get("text")))
-                )
-            elif delta_type == "thinking_delta":
-                events.append(
-                    ReasoningDelta(
-                        index=unified_index, text=_text(delta.get("thinking"))
-                    )
-                )
-            elif delta_type == "signature_delta":
-                events.append(
-                    SignatureDelta(
-                        index=unified_index, opaque=_text(delta.get("signature"))
-                    )
-                )
-            elif delta_type == "input_json_delta":
-                events.append(
-                    ToolCallArgsDelta(
-                        index=unified_index, arguments=_text(delta.get("partial_json"))
-                    )
-                )
-            return events
-        if event_type == "content_block_stop":
-            index = _event_index(payload, "index")
-            unified_index = self.block_index.get(index)
-            if unified_index is None:
-                raise ValueError(
-                    "Anthropic block stop arrived before content_block_start"
-                )
-            return [BlockStop(index=unified_index)]
-        if event_type == "error":
-            error = payload.get("error")
-            message = _text(error.get("message")) if isinstance(error, Mapping) else ""
-            detail = _text(error.get("type")) if isinstance(error, Mapping) else ""
-            label = f"{detail}: {message}" if detail and message else message or detail
-            raise ValueError(f"Anthropic upstream error: {label or 'unknown error'}")
-        if event_type == "message_delta":
-            delta = payload.get("delta")
-            if isinstance(delta, Mapping) and delta.get("stop_reason"):
-                self.stop_reason = delta.get("stop_reason")
-            usage = payload.get("usage")
-            if isinstance(usage, Mapping):
-                self.usage = _merge_usage(self.usage, _anthropic_usage(usage))
-            return events
-        return events
-
-    def _allocate(self, index: int) -> int:
-        unified_index = self.next_index
-        self.next_index += 1
-        self.block_index[index] = unified_index
-        return unified_index
-
-    def finish(self) -> StreamFinish:
-        if not self.started:
-            raise ValueError("Anthropic stream ended before message_start")
-        return StreamFinish(
-            reason=_anthropic_finish_reason(self.stop_reason), usage=self.usage
-        )
-
-
-def serialize_anthropic_stream(
-    events: AsyncIterator[Any],
-    original_model: str,
-) -> AsyncIterator[bytes]:
-    """Serialize unified stream events into an Anthropic SSE stream."""
-    return _anthropic_serializer(events, original_model)
-
-
-async def _anthropic_serializer(
-    events: AsyncIterator[Any],
-    original_model: str,
-) -> AsyncIterator[bytes]:
-    kind_by_index: dict[int, BlockKind] = {}
-    started = False
-    message_id = f"msg_{uuid.uuid4().hex[:24]}"
-    model = original_model
-    open_blocks: set[int] = set()
-    signed_blocks: set[int] = set()
-
-    def message_start() -> bytes:
-        return format_sse_event(
-            "message_start",
-            {
-                "type": "message_start",
-                "message": {
-                    "id": message_id,
-                    "type": "message",
-                    "role": "assistant",
-                    "model": model,
-                    "content": [],
-                    "stop_reason": None,
-                    "stop_sequence": None,
-                    "usage": {"input_tokens": 0, "output_tokens": 0},
-                },
-            },
-        )
-
-    def block_stop_frames(index: int) -> Iterator[bytes]:
-        if (
-            kind_by_index.get(index) == BlockKind.REASONING
-            and index not in signed_blocks
-        ):
-            yield anthropic_block_delta(
-                index,
-                {"type": "signature_delta", "signature": FOREIGN_THINKING_SIGNATURE},
-            )
-        yield anthropic_block_stop(index)
-
-    async for event in events:
-        if isinstance(event, StreamStart):
-            message_id = event.id or message_id
-            model = event.model or model
-            if not started:
-                started = True
-                yield message_start()
-                yield format_sse_event("ping", {"type": "ping"})
-            continue
-        if isinstance(event, BlockStart):
-            if not started:
-                started = True
-                yield message_start()
-                yield format_sse_event("ping", {"type": "ping"})
-            kind_by_index[event.index] = event.kind
-            open_blocks.add(event.index)
-            if event.kind == BlockKind.TEXT:
-                yield anthropic_block_start(event.index, {"type": "text", "text": ""})
-            elif event.kind == BlockKind.REASONING:
-                yield anthropic_block_start(
-                    event.index, {"type": "thinking", "thinking": ""}
-                )
-            elif event.kind == BlockKind.REFUSAL:
-                # Anthropic has no refusal block; the text still reaches the
-                # client as ordinary text.
-                yield anthropic_block_start(event.index, {"type": "text", "text": ""})
-            elif event.kind == BlockKind.SERVER_TOOL:
-                yield anthropic_block_start(
-                    event.index,
-                    {
-                        "type": "server_tool_use",
-                        "id": event.call_id,
-                        "name": event.name,
-                        "input": {},
-                    },
-                )
-            else:
-                yield anthropic_block_start(
-                    event.index,
-                    {
-                        "type": "tool_use",
-                        "id": event.call_id,
-                        "name": event.name,
-                        "input": {},
-                    },
-                )
-            continue
-        if isinstance(event, TextDelta):
-            yield anthropic_block_delta(
-                event.index, {"type": "text_delta", "text": event.text}
-            )
-            continue
-        if isinstance(event, RefusalDelta):
-            if event.index not in open_blocks:
-                open_blocks.add(event.index)
-                yield anthropic_block_start(event.index, {"type": "text", "text": ""})
-            yield anthropic_block_delta(
-                event.index, {"type": "text_delta", "text": event.text}
-            )
-            continue
-        if isinstance(event, CitationDelta):
-            yield anthropic_block_delta(
-                event.index,
-                {
-                    "type": "citations_delta",
-                    "citation": _citation_to_anthropic(event.citation),
-                },
-            )
-            continue
-        if isinstance(event, ServerToolStatusDelta):
-            # Anthropic reports server-tool progress by closing the block, so a
-            # completed status becomes the block stop it would have sent.
-            if event.status in {"completed", "failed"} and event.index in open_blocks:
-                open_blocks.remove(event.index)
-                yield anthropic_block_stop(event.index)
-            continue
-        if isinstance(event, ReasoningDelta):
-            if event.index not in open_blocks and event.text:
-                yield anthropic_block_start(
-                    event.index, {"type": "thinking", "thinking": ""}
-                )
-                open_blocks.add(event.index)
-            yield anthropic_block_delta(
-                event.index, {"type": "thinking_delta", "thinking": event.text}
-            )
-            continue
-        if isinstance(event, SignatureDelta):
-            if kind_by_index.get(
-                event.index
-            ) == BlockKind.REASONING and is_reasoning_envelope(event.opaque):
-                signed_blocks.add(event.index)
-                yield anthropic_block_delta(
-                    event.index, {"type": "signature_delta", "signature": event.opaque}
-                )
-            continue
-        if isinstance(event, ToolCallArgsDelta):
-            yield anthropic_block_delta(
-                event.index,
-                {"type": "input_json_delta", "partial_json": event.arguments},
-            )
-            continue
-        if isinstance(event, BlockStop):
-            open_blocks.discard(event.index)
-            for frame in block_stop_frames(event.index):
-                yield frame
-            continue
-        if isinstance(event, StreamFinish):
-            if not started:
-                started = True
-                yield message_start()
-                yield format_sse_event("ping", {"type": "ping"})
-            for index in sorted(open_blocks):
-                for frame in block_stop_frames(index):
-                    yield frame
-            open_blocks.clear()
-            has_tools = any(
-                kind in {BlockKind.TOOL_CALL, BlockKind.SERVER_TOOL}
-                for kind in kind_by_index.values()
-            )
-            yield format_sse_event(
-                "message_delta",
-                {
-                    "type": "message_delta",
-                    "delta": {
-                        "stop_reason": _anthropic_stop_reason(
-                            event.reason, has_tools=has_tools
-                        ),
-                        "stop_sequence": None,
-                    },
-                    "usage": {
-                        **_anthropic_usage_wire(event.usage),
-                        "output_tokens": event.usage.output_tokens,
-                    },
-                },
-            )
-            yield format_sse_event("message_stop", {"type": "message_stop"})
-            return
-    for index in sorted(open_blocks):
-        yield anthropic_block_stop(index)
-
-
-def _event_index(payload: Mapping[str, Any], key: str) -> int:
-    value = payload.get(key)
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"Anthropic event must contain {key}")
-    return value
-
-
-def _merge_usage(first: Usage, second: Usage) -> Usage:
-    return Usage(
-        input_tokens=second.input_tokens or first.input_tokens,
-        output_tokens=second.output_tokens or first.output_tokens,
-        cached_input_tokens=second.cached_input_tokens or first.cached_input_tokens,
-        cache_creation_input_tokens=(
-            second.cache_creation_input_tokens or first.cache_creation_input_tokens
-        ),
-        reasoning_tokens=second.reasoning_tokens or first.reasoning_tokens,
-    )
 
 
 def _text(value: Any) -> str:

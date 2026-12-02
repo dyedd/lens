@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ....core.errors import ResourceNotFoundError, RoutingError
+from ....core.errors import RoutingError
 from ....core.model_name_parser import ParsedModelName
 from ....models.channels import ChannelConfig
 from ....models.model_groups import ModelGroupItemState
@@ -21,35 +21,26 @@ async def resolve_routing_plan(
     group_id: str | None = None,
     requested_group_name: str | None = None,
 ) -> RoutingPlan:
-    matched_group = (
-        await group_repo.get_group(group_id, channels=channels)
-        if group_id is not None
-        else await group_repo.find_group_by_name(
-            protocol.value, requested_model, channels=channels
-        )
+    groups = await group_repo.resolve_groups_for_routing(
+        group_id=group_id, name=requested_model, channels=channels
     )
-    if matched_group is None or protocol not in matched_group.client_protocols:
+    if groups is None:
+        raise RoutingError(f"No model group matched {requested_model}")
+    matched_group, resolved_group = groups
+    if protocol not in matched_group.client_protocols:
+        raise RoutingError(f"No model group matched {requested_model}")
+    if resolved_group is None:
+        raise RoutingError(
+            f"Route target model group not found: {matched_group.route_group_id}"
+        )
+    if resolved_group.route_group_id.strip():
+        raise RoutingError(
+            f"Route target must be an execution group: {resolved_group.name}"
+        )
+    if protocol not in resolved_group.client_protocols:
         raise RoutingError(f"No model group matched {requested_model}")
 
-    resolved_group = matched_group
-    if matched_group.route_group_id.strip():
-        try:
-            resolved_group = await group_repo.get_group(
-                matched_group.route_group_id, channels=channels
-            )
-        except ResourceNotFoundError as exc:
-            raise RoutingError(
-                f"Route target model group not found: {matched_group.route_group_id}"
-            ) from exc
-        if resolved_group.route_group_id.strip():
-            raise RoutingError(
-                f"Route target must be an execution group: {resolved_group.name}"
-            )
-        if protocol not in resolved_group.client_protocols:
-            raise RoutingError(f"No model group matched {requested_model}")
-
     channel_map = {channel.id: channel for channel in channels}
-    # The group default only covers members without a channel model value.
     group_context_window = resolved_group.context_window
     route_targets: list[RouteTarget] = []
     for item in resolved_group.items:
