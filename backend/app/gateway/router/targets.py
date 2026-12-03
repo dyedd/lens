@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from ...core.model_group_status import (
+    ChannelSnapshot,
     build_model_group_channel_lookups,
     evaluate_model_group_item,
 )
@@ -128,7 +129,7 @@ def _expand_target_credentials(target: RouteTarget) -> list[RouteTarget]:
 
 
 def build_route_targets(
-    channels: list[ChannelConfig],
+    channels: list[ChannelConfig] | ChannelSnapshot,
     protocol: ProtocolKind,
     requested_model: str | None,
     allowed_channel_ids: set[str] | None,
@@ -136,7 +137,11 @@ def build_route_targets(
     route_targets: list[RouteTarget] | None,
 ) -> list[RouteTarget]:
     if route_targets is not None:
-        channel_lookups = build_model_group_channel_lookups(channels)
+        channel_lookups = (
+            channels.by_id
+            if isinstance(channels, ChannelSnapshot)
+            else build_model_group_channel_lookups(channels)
+        )
         active: list[RouteTarget] = []
         for target in route_targets:
             if target.credential_id and target.model_name:
@@ -168,7 +173,10 @@ def build_route_targets(
         return active
 
     active: list[RouteTarget] = []
-    for channel in sorted(channels, key=lambda item: item.name):
+    for channel in sorted(
+        channels.channels if isinstance(channels, ChannelSnapshot) else channels,
+        key=lambda item: item.name,
+    ):
         if channel.status != ChannelStatus.ENABLED or not can_reach_protocol(
             channel.protocol, protocol
         ):

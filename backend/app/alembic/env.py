@@ -6,6 +6,8 @@ from logging.config import fileConfig
 from alembic import context
 from alembic.runtime.migration import MigrationContext, MigrationStep
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.sqltypes import DATETIME
 
 from app.alembic.group_rule_bridge import preserve_group_rules, restore_group_rules
 from app.core.config import settings
@@ -18,6 +20,11 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = entities.Base.metadata
+
+
+@compiles(DATETIME, "postgresql")
+def _compile_postgresql_datetime(type_: DATETIME, compiler, **kwargs):
+    return compiler.visit_datetime(type_, **kwargs)
 
 
 def get_database_url() -> str:

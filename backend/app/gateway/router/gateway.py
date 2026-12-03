@@ -5,6 +5,7 @@ from threading import Lock
 from time import monotonic
 
 from ...core.cooldown_rules import CompiledCooldownDetectionRule
+from ...core.model_group_status import ChannelSnapshot
 from ...models.channels import ChannelConfig
 from ...models.protocols import ProtocolKind, RoutingStrategy
 from ...models.routing import RouterSnapshot
@@ -60,7 +61,7 @@ class GatewayRouter:
 
     def select(
         self,
-        channels: list[ChannelConfig],
+        channels: list[ChannelConfig] | ChannelSnapshot,
         protocol: ProtocolKind,
         *,
         requested_model: str | None = None,

@@ -131,7 +131,24 @@ async def record_stream_request_log(
         parsed = stream_capture_usage(capture)
     body_incomplete = response_truncated or _is_stream_body_cut_short(capture)
     distilled_content = response_raw_content
-    if response_raw_content and not body_incomplete:
+    if (
+        log_ctx.privacy is not None
+        and log_ctx.privacy.config.enabled
+        and response_raw_content
+    ):
+        distilled_content = (
+            "[privacy incomplete stream content omitted]"
+            if body_incomplete
+            or outcome.lifecycle_status != RequestLogLifecycleStatus.SUCCEEDED
+            or (capture is not None and not capture.protocol_completed)
+            else clean_privacy_stream_log(
+                response_raw_content,
+                response_protocol,
+                log_ctx.privacy,
+                ndjson=response_format == "ndjson",
+            )
+        )
+    elif response_raw_content and not body_incomplete:
         if (
             outcome.lifecycle_status == RequestLogLifecycleStatus.SUCCEEDED
             and response_format != "ndjson"
@@ -152,23 +169,6 @@ async def record_stream_request_log(
             )
             if payloads:
                 distilled_content = dump_log_json(payloads) or response_raw_content
-    if (
-        log_ctx.privacy is not None
-        and log_ctx.privacy.config.enabled
-        and response_raw_content
-    ):
-        distilled_content = (
-            "[privacy incomplete stream content omitted]"
-            if body_incomplete
-            or outcome.lifecycle_status != RequestLogLifecycleStatus.SUCCEEDED
-            or (capture is not None and not capture.protocol_completed)
-            else clean_privacy_stream_log(
-                response_raw_content,
-                response_protocol,
-                log_ctx.privacy,
-                ndjson=response_format == "ndjson",
-            )
-        )
     first_token_latency_ms = (
         capture.first_token_latency_ms
         if capture is not None

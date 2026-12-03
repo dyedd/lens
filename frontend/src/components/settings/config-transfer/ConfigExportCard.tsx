@@ -26,6 +26,7 @@ export function ConfigExportCard({ locale }: { locale: Locale }) {
         shouldIncludeLogs,
         shouldIncludeGatewayApiKeys,
       });
+      if (!result) return;
       toast.success(
         titleForLocale(
           locale,

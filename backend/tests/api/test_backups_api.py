@@ -4,6 +4,7 @@ import json
 
 import pytest
 from conftest import run_async, seed_request_log, valid_site_payload
+from sqlalchemy import select
 
 from app.persistence.entities import (
     GatewayApiKeyEntity,
@@ -49,6 +50,56 @@ def test_backup_preserves_deleted_group_placement_decisions(
     assert [item["model_name"] for item in pending["items"]] == ["gpt-4o"]
     restored = client.get("/api/admin/backups/export", headers=admin_headers).json()
     assert restored["model_group_auto_create_exclusions"] == ["gpt-4o"]
+
+
+def test_streaming_backup_import_rolls_back_after_late_invalid_log(
+    client, admin_headers, app_state, create_site
+) -> None:
+    site = create_site(valid_site_payload())
+    existing_log = seed_request_log(app_state)
+    backup = {
+        "request_logs": [
+            {
+                "protocol": "openai_chat",
+                "success": True,
+                "created_at": "2026-01-01T00:00:00Z",
+            }
+            for _ in range(16)
+        ],
+        "exported_at": "2026-01-01T00:00:00Z",
+        "lens_version": "test",
+        "include_request_logs": True,
+        "sites": [],
+    }
+    backup["request_logs"].append(
+        {
+            "protocol": "openai_chat",
+            "success": True,
+            "created_at": "invalid timestamp",
+        }
+    )
+
+    response = client.post(
+        "/api/admin/backups/import",
+        headers=admin_headers,
+        files={"file": ("invalid-tail.json", json.dumps(backup), "application/json")},
+    )
+
+    assert response.status_code == 400, response.text
+    assert [
+        item["id"]
+        for item in client.get("/api/admin/sites", headers=admin_headers).json()
+    ] == [site["id"]]
+    assert run_async(_request_log_ids(app_state)) == [existing_log.id]
+
+
+async def _request_log_ids(app_state) -> list[int]:
+    async with app_state.session_factory() as session:
+        return list(
+            await session.scalars(
+                select(RequestLogEntity.id).order_by(RequestLogEntity.id)
+            )
+        )
 
 
 def test_legacy_backup_combines_regex_flags(client, admin_headers) -> None:
@@ -147,6 +198,7 @@ def test_legacy_auto_backup_restores_concrete_protocols_and_references(
             "protocol": "openai_chat",
             "channel_id": "pc-1_auto",
             "success": True,
+            "request_content": "legacy-" + "x" * 90_000,
             "created_at": "2026-01-01T00:00:00",
             "attempts": [
                 {
@@ -157,10 +209,17 @@ def test_legacy_auto_backup_restores_concrete_protocols_and_references(
             ],
         }
     ]
+    backup = {"request_logs": backup.pop("request_logs"), **backup}
     restored = client.post(
         "/api/admin/backups/import",
         headers=admin_headers,
-        files={"file": ("legacy.json", json.dumps(backup), "application/json")},
+        files={
+            "file": (
+                "legacy.json",
+                json.dumps(backup).encode("utf-16"),
+                "application/json",
+            )
+        },
     )
     assert restored.status_code == 200, restored.text
     exported = client.get(
@@ -173,6 +232,7 @@ def test_legacy_auto_backup_restores_concrete_protocols_and_references(
     assert len(exported["groups"][0]["items"]) == 1
     assert exported["groups"][0]["items"][0]["channel_id"] == f"pc-1_{protocol}"
     assert exported["request_logs"][0]["channel_id"] == f"pc-1_{protocol}"
+    assert exported["request_logs"][0]["request_content"] == "legacy-" + "x" * 90_000
     assert (
         exported["request_logs"][0]["attempts"][0]["channel_id"] == f"pc-1_{protocol}"
     )

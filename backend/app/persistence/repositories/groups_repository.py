@@ -20,6 +20,7 @@ from app.core.model_group_matching import (
     combine_model_group_patterns,
     compile_model_group_pattern,
 )
+from app.core.model_group_status import ChannelSnapshot
 from app.models.channels import ChannelConfig
 from app.models.model_groups import (
     ModelGroupCandidatesRequest,
@@ -125,7 +126,7 @@ class ModelGroupRepository:
         *,
         group_id: str | None,
         name: str,
-        channels: list[ChannelConfig],
+        channels: ChannelSnapshot,
     ) -> tuple[ModelGroupView, ModelGroupView | None] | None:
         """Load the requested group and its execution group in one session."""
         async with self._session_factory() as session:
