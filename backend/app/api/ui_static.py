@@ -24,7 +24,6 @@ class _ImmutableStaticFiles(StaticFiles):
 
 
 def register(app: FastAPI, static_dir_value: str = "") -> None:
-    """Serve the built UI from the default or explicitly configured directory."""
     static_dir_value = static_dir_value.strip()
     if not static_dir_value:
         _register_vite_bundle(app, FRONTEND_DIR)

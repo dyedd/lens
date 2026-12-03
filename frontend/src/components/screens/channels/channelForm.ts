@@ -8,7 +8,6 @@ import type {
   FormState,
 } from "./channelTypes";
 
-/** Resolves the active base URL value for a protocol configuration. */
 export function activeBaseUrlValue(
   form: Pick<FormState, "base_urls">,
   protocolConfig: Pick<FormProtocolConfig, "base_url_id">,
@@ -24,7 +23,6 @@ export function activeBaseUrlValue(
   );
 }
 
-/** Converts the editor header JSON into upstream header rules. */
 export function formHeaders(
   form: Pick<FormState, "headersJson">,
 ): HeaderRule[] {
@@ -35,7 +33,6 @@ export function canonicalizeCredentialIds(values: string[]) {
   return Array.from(new Set(values.map((item) => item.trim()).filter(Boolean)));
 }
 
-/** Returns the unique selected credential IDs for a protocol configuration. */
 export function protocolConfigSelectedCredentialIds(
   protocolConfig: Pick<FormProtocolConfig, "credential_ids">,
 ) {
@@ -55,7 +52,6 @@ export function activeSelectedCredentialIds(
   });
 }
 
-/** Creates a client-side identifier for unsaved channel entities. */
 export function createLocalId(prefix: string) {
   if (
     typeof crypto !== "undefined" &&
@@ -82,7 +78,6 @@ function emptyCredential(): FormCredential {
   };
 }
 
-/** Splits a bulk key draft into unique API keys. */
 function parseApiKeyLines(value: string) {
   const keys: string[] = [];
   for (const line of value.split(/\r?\n/)) {
@@ -108,7 +103,6 @@ function appendApiKeyLines(credentials: FormCredential[], lines: string) {
   return added.length ? [...credentials, ...added] : credentials;
 }
 
-/** 将输入草稿加入统一的 Key 列表。 */
 export function addApiKeyDraft(form: FormState): {
   form: FormState;
   added: number;
@@ -123,7 +117,6 @@ export function addApiKeyDraft(form: FormState): {
   };
 }
 
-/** Moves every visible key draft into the list. */
 export function acceptApiKeyDrafts(form: FormState): FormState {
   return addApiKeyDraft(form).form;
 }
@@ -144,7 +137,6 @@ export function persistedCredentialId(id: string) {
   return isPendingCredentialId(id) ? id.slice("pending-".length) : id;
 }
 
-/** Creates a new protocol configuration with editor defaults. */
 export const emptyProtocolConfig = (
   baseUrlId = "",
   credentialIds: string[] = [],
@@ -156,7 +148,6 @@ export const emptyProtocolConfig = (
   models: [],
 });
 
-/** Creates a channel editor form with one Chat Completions endpoint. */
 export const emptyForm = (): FormState => {
   const baseUrlId = createLocalId("baseurl");
   return {
@@ -180,7 +171,6 @@ export const emptyForm = (): FormState => {
   };
 };
 
-/** Counts protocol configurations bound to unavailable base URLs. */
 export function invalidProtocolBaseUrlCount(form: FormState) {
   const baseUrlIds = new Set(
     form.base_urls.filter((item) => item.url.trim()).map((item) => item.id),
@@ -192,7 +182,6 @@ export function invalidProtocolBaseUrlCount(form: FormState) {
   ).length;
 }
 
-/** Counts form models that have no selected protocol. */
 export function invalidModelProtocolCount(form: FormState) {
   return form.protocolConfigs.reduce((total, protocolConfig) => {
     return (

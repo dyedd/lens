@@ -8,9 +8,7 @@ from app.core.errors import InvalidInputError
 from app.core.model_group_matching import combine_model_group_patterns
 from app.models.backups import ConfigBackupDump
 
-# Group fields older backups still carry but current groups no longer use.
 _LEGACY_GROUP_KEYS = ("match_models", "source_tags", "new_member_position", "origin")
-# Retired site and site-model fields still present in older backups.
 _LEGACY_SITE_KEYS = (
     "model_sync_enabled",
     "model_name_prefixes",
@@ -213,7 +211,6 @@ def _migrate_legacy_channel_reference(
 
 
 def parse_dump(payload: bytes) -> ConfigBackupDump:
-    """Parse and validate a serialized configuration backup."""
     try:
         data = _migrate_legacy_group_fields(json.loads(payload))
         data = _migrate_legacy_sites(data)

@@ -71,7 +71,6 @@ class ChannelStore:
         self._channels_lock = asyncio.Lock()
 
     async def delete_site(self, site_id: str) -> None:
-        """Delete a site and its dependent channel data."""
         async with self._session_factory() as session:
             site = await session.get(SiteEntity, site_id)
             if site is None:
@@ -102,7 +101,6 @@ class ChannelStore:
     def fetch_models_preview(
         self, payload: SiteModelFetchRequest
     ) -> list[dict[str, str]]:
-        """Validate model discovery credentials and return preview entries."""
         credentials = [
             SiteCredential(
                 id=item.id or str(uuid.uuid4()),
@@ -183,21 +181,15 @@ class ChannelStore:
                     f"{protocol_config_id}: {credential_id}"
                 )
 
-            config_rows = (
-                (
-                    await session.execute(
-                        select(SiteDiscoveredModelEntity).where(
-                            SiteDiscoveredModelEntity.protocol_config_id
-                            == protocol_config_id
-                        )
+            credential_models = (
+                await session.scalars(
+                    select(SiteDiscoveredModelEntity).where(
+                        SiteDiscoveredModelEntity.protocol_config_id
+                        == protocol_config_id,
+                        SiteDiscoveredModelEntity.credential_id == credential_id,
                     )
                 )
-                .scalars()
-                .all()
-            )
-            credential_models = [
-                row for row in config_rows if row.credential_id == credential_id
-            ]
+            ).all()
             removed: set[str] = set()
             has_context_changes = False
             for row in credential_models:
@@ -221,29 +213,30 @@ class ChannelStore:
             SettingEntity.key == SETTING_CHANNEL_CONFIG_REVISION
         )
         async with self._session_factory() as session:
-            revision = await session.scalar(revision_query)
-        if self._channels is not None and revision == self._channels_revision:
+            snapshot_revision = await session.scalar(revision_query)
+        if self._channels is not None and snapshot_revision == self._channels_revision:
             return list(self._channels)
         async with self._channels_lock:
             async with self._session_factory() as session:
-                revision = await session.scalar(revision_query)
-                while self._channels is None or revision != self._channels_revision:
+                snapshot_revision = await session.scalar(revision_query)
+                while (
+                    self._channels is None
+                    or snapshot_revision != self._channels_revision
+                ):
                     sites = await load_sites(session)
-                    latest_revision = await session.scalar(revision_query)
-                    if revision != latest_revision:
-                        # 重读期间发生提交时，丢弃可能混合了两个版本的配置。
+                    latest_snapshot_revision = await session.scalar(revision_query)
+                    if snapshot_revision != latest_snapshot_revision:
                         session.expunge_all()
-                        revision = latest_revision
+                        snapshot_revision = latest_snapshot_revision
                         continue
                     self._channels = sorted(
                         (channel for site in sites for channel in flatten_site(site)),
                         key=lambda item: (item.name.lower(), item.id),
                     )
-                    self._channels_revision = revision
+                    self._channels_revision = snapshot_revision
         return list(self._channels)
 
     async def list_sites(self, tag: str | None = None) -> list[SiteConfig]:
-        """Return all configured sites."""
         async with self._session_factory() as session:
             sites = await load_sites(session)
         trimmed_tag = tag.strip() if tag else ""
@@ -252,7 +245,6 @@ class ChannelStore:
         return [site for site in sites if trimmed_tag in site.tags]
 
     async def get_site(self, site_id: str) -> SiteConfig:
-        """Return a site by identifier or raise when it does not exist."""
         async with self._session_factory() as session:
             return await self.get_site_in_session(session, site_id)
 
@@ -266,7 +258,6 @@ class ChannelStore:
         return sites[0]
 
     async def create_site(self, payload: SiteCreate) -> SiteConfig:
-        """Create and return a site from the supplied configuration."""
         async with self._session_factory() as session:
             site_id = str(uuid.uuid4())
             await self.save_site_in_session(session, site_id, payload, creating=True)
@@ -339,7 +330,6 @@ class ChannelStore:
         return build_site_batch_import_result(batch.item_results)
 
     async def update_site(self, site_id: str, payload: SiteUpdate) -> SiteConfig:
-        """Replace and return an existing site configuration."""
         async with self._session_factory() as session:
             await self.save_site_in_session(session, site_id, payload, creating=False)
             await session.commit()
@@ -348,7 +338,6 @@ class ChannelStore:
     async def update_site_enabled(
         self, site_id: str, payload: SiteEnabledUpdate
     ) -> SiteConfig:
-        """Update and return a site's master enabled state."""
         async with self._session_factory() as session:
             site = await session.get(SiteEntity, site_id)
             if site is None:

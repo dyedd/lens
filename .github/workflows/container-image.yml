@@ -1,6 +1,5 @@
 name: Container image
 
-# 供 CI 与自动发版复用的镜像流程：按平台在原生 runner 上构建，再合并成多架构 manifest。
 on:
   workflow_call:
     inputs:
@@ -168,7 +167,6 @@ jobs:
           versions_file="$(mktemp)"
           trap 'rm -f "$versions_file"' EXIT
 
-          # 发布版本带有 latest/版本标签，不在纯 sha 候选中；按创建时间倒序清理纯 sha 版本。
           gh api --paginate \
             "/users/${OWNER}/packages/container/${package}/versions?per_page=100" \
             --jq '.[] | select((.metadata.container.tags // []) as $tags | ($tags | length) > 0 and ([$tags[] | startswith("sha-")] | all)) | [.id, .created_at] | @tsv' \

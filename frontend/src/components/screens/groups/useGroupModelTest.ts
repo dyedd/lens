@@ -19,7 +19,6 @@ type TestTarget = {
   credentialName: string;
 };
 
-/** Owns batch member testing launched from a persisted model-group card. */
 export function useGroupModelTest(locale: "zh-CN" | "en-US") {
   const [targetGroup, setTargetGroup] = useState<GroupRow | null>(null);
   const modelTest = useBatchModelTestSession<TestTarget>({

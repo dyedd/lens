@@ -52,7 +52,6 @@ const HEADER_PRESETS: Array<{
 const accordionTriggerClass =
   "h-11 items-center py-0 text-[13px] font-normal text-muted-foreground hover:text-foreground hover:no-underline data-[state=open]:font-medium data-[state=open]:text-foreground [&_.accordion-trigger-icon]:translate-y-0";
 
-/** Renders channel proxy, header, and parameter overrides. */
 export function ChannelAdvancedSection({ form, locale, setForm }: Props) {
   const [openSections, setOpenSections] = useState<string[]>([]);
 

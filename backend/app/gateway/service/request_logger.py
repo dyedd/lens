@@ -59,7 +59,6 @@ class RequestLogger:
     def plan_route(
         self, *, requested_group_name: str | None, resolved_group_name: str | None
     ) -> None:
-        """Record the route decision reported by later lifecycle writes."""
         self.requested_group_name = requested_group_name
         self.resolved_group_name = resolved_group_name
 

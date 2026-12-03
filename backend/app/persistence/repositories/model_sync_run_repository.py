@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.models.channels import ChannelModelSyncResponse
 from app.persistence.entities import ModelSyncRunEntity
 
-# Older runs are pruned on write; the record is for review, not an audit log.
 MAX_MODEL_SYNC_RUNS = 100
 
 
@@ -24,7 +23,6 @@ class ModelSyncRunRepository:
     async def create_run(
         self, run: ChannelModelSyncResponse
     ) -> ChannelModelSyncResponse:
-        """Save a finished sync run and prune the oldest beyond the limit."""
         if run.started_at is None or run.finished_at is None:
             raise ValueError("Model sync run needs start and finish times")
         saved = run.model_copy(update={"id": str(uuid.uuid4())})
@@ -59,7 +57,6 @@ class ModelSyncRunRepository:
         return saved
 
     async def list_runs(self, *, limit: int) -> list[ChannelModelSyncResponse]:
-        """Return the latest sync runs, newest first."""
         async with self._session_factory() as session:
             rows = (
                 (

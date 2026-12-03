@@ -11,7 +11,6 @@ from .route_table import include_routes
 
 
 def create_app(ui_static_dir: str = "", *, state: AppState | None = None) -> FastAPI:
-    """Create and configure the Lens FastAPI application."""
     app = FastAPI(title="Lens", lifespan=lifespan)
     app.state.app_state = state or AppState()
 

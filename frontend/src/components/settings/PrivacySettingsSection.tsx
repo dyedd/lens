@@ -129,7 +129,6 @@ function PrivacyRuleField({
   );
 }
 
-/** Render the privacy redaction, action, custom rules, and live preview tab. */
 export function PrivacySettingsSection({
   locale,
   settings,

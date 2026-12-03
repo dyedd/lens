@@ -145,7 +145,6 @@ def _channel_protocols(
     channel_models: list[dict[str, Any]],
     grants_by_model: dict[Any, list[dict[str, Any]]],
 ) -> list[ProtocolKind]:
-    """Collect the protocols this channel actually serves via its grants."""
     protocols: list[ProtocolKind] = []
     for model_id in {model.get("id") for model in channel_models}:
         for grant in grants_by_model.get(model_id, []):

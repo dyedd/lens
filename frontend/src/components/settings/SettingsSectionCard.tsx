@@ -28,7 +28,6 @@ export function SettingsHint({ description }: { description: string }) {
   );
 }
 
-/** Render a settings tab section with a title row. */
 export function SettingsSectionCard({
   title,
   actions,

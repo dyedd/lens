@@ -66,7 +66,6 @@ REQUEST_LOG_MODEL_FAMILY_PREFIXES: dict[str, tuple[str, ...]] = {
 def group_channel_ids_by_protocol_config(
     channel_ids: Iterable[str | None],
 ) -> tuple[dict[str, list[str]], dict[str, ProtocolKind]]:
-    """Group runtime channel IDs by protocol configuration."""
     channels_by_protocol_config: dict[str, list[str]] = {}
     protocol_by_channel_id: dict[str, ProtocolKind] = {}
     seen_channel_ids: set[str] = set()

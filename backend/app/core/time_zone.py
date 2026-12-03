@@ -4,12 +4,10 @@ DEFAULT_APP_TIME_ZONE = "Asia/Shanghai"
 
 
 def validate_time_zone_name(value: str | None) -> str:
-    """Trim and validate an IANA time zone name."""
     return load_time_zone(value).key
 
 
 def load_time_zone(value: str | None) -> ZoneInfo:
-    """Resolve an optional time zone name to a ZoneInfo instance."""
     time_zone_name = value.strip() if value else ""
     if not time_zone_name:
         time_zone_name = DEFAULT_APP_TIME_ZONE

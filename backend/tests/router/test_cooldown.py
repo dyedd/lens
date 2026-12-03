@@ -1,9 +1,11 @@
 from time import monotonic
+from unittest.mock import patch
 
 from pydantic import HttpUrl
 
 from app.core.cooldown_rules import ErrorCategory
-from app.gateway.router.cooldown import CooldownPolicy
+from app.gateway.router.cooldown import CooldownLedger, CooldownPolicy
+from app.gateway.router.gateway import GatewayRouter
 from app.gateway.router.health import HealthTracker
 from app.gateway.router.targets import RouteTarget
 from app.models.channels import ChannelConfig, ChannelDiscoveredModel, ChannelKeyItem
@@ -61,3 +63,44 @@ def test_reconciling_removed_model_preserves_same_id_credential_cooldown() -> No
     )
 
     assert tracker.cooldown_remaining_seconds(target, now=monotonic()) > 0
+
+
+def test_route_selection_reads_cooldown_once_per_target() -> None:
+    ready = ChannelConfig(
+        id="ready",
+        name="Ready",
+        protocol=ProtocolKind.OPENAI_CHAT,
+        base_url=HttpUrl("https://channel.example.test"),
+        api_key="example-key",
+    )
+    priority = ready.model_copy(
+        update={"id": "priority", "name": "Priority", "endpoint_kind": "openai_chat"}
+    )
+    sooner = ready.model_copy(update={"id": "sooner", "name": "Sooner"})
+    later = ready.model_copy(update={"id": "later", "name": "Later"})
+    channels = [later, sooner, priority, ready]
+    router = GatewayRouter()
+    for channel, cooldown_seconds in ((priority, 240), (later, 180), (sooner, 120)):
+        router.record_failure(
+            channel.id,
+            "Model unavailable",
+            category=ErrorCategory.SERVER,
+            model_name="model",
+            cooldown_seconds=cooldown_seconds,
+        )
+
+    with patch.object(
+        CooldownLedger,
+        "remaining_seconds_for",
+        autospec=True,
+        side_effect=CooldownLedger.remaining_seconds_for,
+    ) as lookup:
+        selection = router.select(channels, ready.protocol, requested_model="model")
+
+    assert [target.channel.id for target in selection.ordered()] == [
+        "ready",
+        "priority",
+        "sooner",
+        "later",
+    ]
+    assert lookup.call_count == len(channels)

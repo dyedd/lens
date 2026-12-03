@@ -54,7 +54,6 @@ type Props = {
   onRemoteModelsOpenChange: (open: boolean) => void;
 };
 
-/** Renders channel dialogs while keeping the screen component declarative. */
 export function ChannelsDialogs({
   locale,
   availableTags,

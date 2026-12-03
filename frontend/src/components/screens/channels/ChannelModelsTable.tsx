@@ -214,7 +214,6 @@ export function ChannelModelsTable({
               </TableCell>
               <TableCell className="w-[128px] min-w-[128px] py-1.5">
                 <ContextWindowInput
-                  // 保存值变化后重建输入框，更新草稿。
                   key={model.contextWindow ?? "auto"}
                   model={model}
                   locale={locale}
@@ -277,7 +276,6 @@ export function ChannelModelsTable({
   );
 }
 
-/** 编辑上下文，或主动用识别结果覆盖当前值。 */
 function ContextWindowInput({
   model,
   locale,
@@ -396,7 +394,6 @@ function ContextWindowInput({
   );
 }
 
-/** Shows which keys provide one aggregated model row. */
 function ModelKeyBadges({
   model,
   showBaseUrl,

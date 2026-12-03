@@ -27,7 +27,6 @@ import type {
   TestableModelOption,
 } from "./channelTypes";
 
-/** Owns available test targets and the single-model test workflow. */
 export function useChannelModelTest(form: FormState, locale: Locale) {
   const [modelTestTarget, setModelTestTarget] =
     useState<ModelTestTarget | null>(null);
@@ -88,7 +87,6 @@ export function useChannelModelTest(form: FormState, locale: Locale) {
       ? protocolConfigModelKey(testConfig, testModel)
       : null;
   const modelTestProtocols = modelSupportedProtocols(testModel);
-  /** Other keys of the same URL serving the tested model name. */
   const modelTestCredentialOptions = testModel
     ? Array.from(modelTestOptionByKey.values())
         .filter(

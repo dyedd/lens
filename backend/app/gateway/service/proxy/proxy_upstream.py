@@ -196,14 +196,12 @@ def _describe_upstream_body(
 
 
 def _is_request_level_client_error(status_code: int) -> bool:
-    """4xx errors that signal a request-body problem; failover cannot fix them."""
     return status_code in (400, 413, 422)
 
 
 async def _read_response_body(
     response: httpx.Response, deadline: RequestDeadline
 ) -> bytes:
-    """Read a buffered upstream body within the request's first-token budget."""
     async with gateway_timeout_scope(
         deadline.first_token_remaining_seconds(),
         timeout_message=deadline.timeout_message(kind="first_token"),
@@ -307,8 +305,6 @@ async def _build_anthropic_sse_to_json_result(
         and client_protocol != ProtocolKind.ANTHROPIC
         and media_type == "application/json"
     ):
-        # The distilled body is an Anthropic message; other clients need
-        # their own protocol's shape.
         try:
             content = convert_response(
                 client_protocol,
@@ -714,7 +710,6 @@ async def execute_upstream_request(
             if status_code in (429, 503)
             else None
         )
-        # A larger-context target may accept what this one rejected as too long.
         stop_fallback = _is_request_level_client_error(status_code) and not (
             is_context_window_exceeded_error(detail)
         )

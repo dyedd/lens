@@ -52,8 +52,6 @@ from ...models.model_groups import (
 
 @dataclass(slots=True)
 class GroupItemViews:
-    """Saved member and exclusion views keyed by group id."""
-
     members: dict[str, list[ModelGroupItemView]]
     excluded: dict[str, list[ModelGroupItemView]]
 

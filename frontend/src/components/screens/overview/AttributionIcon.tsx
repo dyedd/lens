@@ -135,7 +135,6 @@ function AgentGlyph({ agentKey, size }: { agentKey: string; size: number }) {
   );
 }
 
-/** Render a unified icon for a model, channel, or agent attribution item. */
 export function AttributionIcon({
   dimension,
   itemKey,
@@ -163,7 +162,6 @@ export function AttributionIcon({
   return <AgentGlyph agentKey={itemKey} size={size} />;
 }
 
-/** Return localized display label for attribution items across dimensions. */
 export function formatAttributionDisplayLabel(
   key: string,
   label: string,

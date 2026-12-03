@@ -38,7 +38,6 @@ type GatewayApiKeyModelPermissionsProps = {
   onToggleAllowedModel: (name: string) => void;
 };
 
-/** Renders the gateway key model-group restriction controls. */
 export function GatewayApiKeyModelPermissions({
   locale,
   isRestrictionEnabled,

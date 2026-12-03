@@ -9,7 +9,6 @@ type PageHeaderProps = {
   className?: string;
 };
 
-/** Renders a clean page header with title and primary actions. */
 export function PageHeader({ title, actions, className }: PageHeaderProps) {
   return (
     <header

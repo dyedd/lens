@@ -129,7 +129,7 @@
 1. **变更路径分流（`build.yml`）**：每次 Push / PR 首先由 `changes` Job 检查改动路径——若只改动了 `docs/**`、`*.md`、`screenshots/**` 或 `docs.yml`，直接跳过后端、前端与镜像构建。
 2. **应用验证（`build.yml`）**：
    - `backend`：`compileall` → `ruff check` & `ruff format --check` → `pytest backend/tests` → 临时 SQLite 上运行 `app.cli db upgrade` + `alembic check`；
-   - `frontend`：`biome ci .` → `pnpm test`（Vitest）→ `tsc --noEmit` → `pnpm build`；
+   - `frontend`：`biome ci .` → `pnpm test`（Vitest）→ `pnpm build`（先运行 `tsc --noEmit`，再运行 `vite build`）；
    - `containers`：调用 `container-image.yml` 构建镜像（`main` 分支 Push 推送 `dev` 标签，正式 Release 推送 `latest` 与语义化版本标签）。
 3. **自动发版（`release.yml`）**：每天 UTC `03:00` 检查自上个 `v*` Tag 以来的应用提交数；累计满 **5 个** 应用提交（手动触发只需 1 个）时，运行 `scripts/bump_version.py` 递增 patch 版本号、推送版本提交、构建多架构容器镜像、按 Conventional Commits 分类生成 Release Notes 并发布 GitHub Release，最后级联触发 `docs.yml`。
 4. **文档发布（`docs.yml`）**：构建 VitePress 产物，同时查询 GitHub 最新正式 Release 写入 `.vitepress/dist/version.txt`，发布至 GitHub Pages，为所有在线 Lens 实例提供版本更新检测源。

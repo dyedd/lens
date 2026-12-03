@@ -29,8 +29,6 @@ def get_current_app_state() -> AppState:
 
 
 class AppStateProxy:
-    """Resolve the application-owned state for the current async context."""
-
     def __getattr__(self, name: str) -> Any:
         return getattr(get_current_app_state(), name)
 

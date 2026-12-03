@@ -35,7 +35,7 @@ pnpm preview
 
 ## 更新控制台截图
 
-1. 使用 `LENS_DATABASE_URL` 启动一个隔离的演示数据库（参见 [搭建开发环境](./setup#隔离开发数据库（强烈推荐）)）。
+1. 使用 `LENS_DATABASE_URL` 指定[隔离的演示数据库](./setup#隔离开发数据库-强烈推荐)。
 2. 录入明显可辨认为虚构演示数据的站点名称、虚拟 Key 与测试请求。
 3. 将截取的清晰界面图片保存到 `docs/public/images/`，在 Markdown 中使用 `/images/文件名.png`（VitePress 会自动拼接 `/lens/` 前缀）。
 4. 切勿在截图或示例中包含真实上游 Key、管理员密码或生产业务隐私数据。

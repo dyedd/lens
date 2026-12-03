@@ -8,7 +8,6 @@ import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
 import { getLoginAccessToken, setStoredToken } from "@/lib/auth";
 import { titleForLocale, useI18n } from "@/lib/I18nContext";
 
-/** Render the administrator login screen. */
 export function LoginScreen() {
   const navigate = useNavigate();
   const { locale, t } = useI18n();

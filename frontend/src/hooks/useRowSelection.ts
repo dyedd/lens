@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 
-/** Tracks checkbox selection over a row list keyed by `getId`. */
 export function useRowSelection<Row, Id extends string | number>(
   rows: Row[],
   getId: (row: Row) => Id,

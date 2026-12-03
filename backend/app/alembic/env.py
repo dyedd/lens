@@ -9,15 +9,15 @@ from sqlalchemy import engine_from_config, pool
 
 from app.alembic.group_rule_bridge import preserve_group_rules, restore_group_rules
 from app.core.config import settings
-from app.core.db import Base, to_sync_database_url
-from app.persistence import entities as _entities  # noqa: F401
+from app.core.db import to_sync_database_url
+from app.persistence import entities
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = Base.metadata
+target_metadata = entities.Base.metadata
 
 
 def get_database_url() -> str:

@@ -44,7 +44,6 @@ DEFAULT_MAX_TOKENS = 4096
 
 
 def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
-    """Build an Anthropic Messages request body from the unified request."""
     for message in request.messages:
         cache.sink_message_breakpoint(message)
     cache.apply_cache_budget(request)
@@ -141,7 +140,6 @@ def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
 
 
 def parse_anthropic_request(body: Mapping[str, Any]) -> UnifiedRequest:
-    """Parse an Anthropic Messages request body into the unified request."""
     request = UnifiedRequest(model=_text(body.get("model")))
     request.stream = body.get("stream") is True
     request.generation.max_output_tokens = _optional_int(body.get("max_tokens"))
@@ -605,7 +603,6 @@ def _anthropic_tool_choice(value: Any) -> ToolChoice | None:
 
 
 def build_anthropic_response(response: UnifiedResponse) -> dict[str, Any]:
-    """Build an Anthropic Messages response body from the unified response."""
     content: list[dict[str, Any]] = []
     for part in response.parts:
         if isinstance(part, ReasoningPart):
@@ -655,7 +652,6 @@ def _citation_to_anthropic(citation: Citation) -> dict[str, Any]:
 
 
 def parse_anthropic_response(body: Mapping[str, Any]) -> UnifiedResponse:
-    """Parse an Anthropic Messages response body into the unified response."""
     content = body.get("content")
     if not isinstance(content, list):
         raise ValueError("Anthropic response must contain content")

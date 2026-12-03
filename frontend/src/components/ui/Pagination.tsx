@@ -149,7 +149,6 @@ export type TablePaginationProps = {
   locale: Locale;
 };
 
-/** Compact list pagination: summary, prev/next, and a ghost page-size menu. */
 export function TablePagination({
   total,
   page,

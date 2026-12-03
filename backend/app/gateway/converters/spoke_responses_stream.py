@@ -6,7 +6,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from . import capabilities
 from .responses_common import (
@@ -45,7 +45,6 @@ from .unified_stream import (
 async def parse_responses_stream(
     raw_iterator: AsyncIterator[bytes],
 ) -> AsyncIterator[StreamEvent]:
-    """Parse a Responses API SSE stream into unified stream events."""
     text_blocks: dict[tuple[int, int], int] = {}
     item_blocks: dict[int, int] = {}
     open_blocks: set[int] = set()
@@ -76,6 +75,7 @@ async def parse_responses_stream(
                 yield BlockStart(index=index, kind=BlockKind.REASONING)
             yield ReasoningDelta(index=index, text=_text(payload.get("delta")))
         elif event_type in {"response.output_text.delta", "response.refusal.delta"}:
+            is_refusal = event_type == "response.refusal.delta"
             key = (
                 _event_int(payload, "output_index"),
                 _event_int(payload, "content_index"),
@@ -84,8 +84,15 @@ async def parse_responses_stream(
             if index is None:
                 index = allocate()
                 text_blocks[key] = index
-                yield BlockStart(index=index, kind=BlockKind.TEXT)
-            yield TextDelta(index=index, text=_text(payload.get("delta")))
+                yield BlockStart(
+                    index=index,
+                    kind=BlockKind.REFUSAL if is_refusal else BlockKind.TEXT,
+                )
+            text = _text(payload.get("delta"))
+            if is_refusal:
+                yield RefusalDelta(index=index, text=text)
+            else:
+                yield TextDelta(index=index, text=text)
         elif event_type == "response.output_item.added":
             item = payload.get("item")
             if isinstance(item, Mapping) and item.get("type") == "function_call":
@@ -139,8 +146,6 @@ async def parse_responses_stream(
 async def serialize_responses_stream(
     events: AsyncIterator[StreamEvent], original_model: str
 ) -> AsyncIterator[bytes]:
-    """Serialize unified stream events as Responses API SSE."""
-
     state = _ResponsesStreamState(
         response_id=f"resp_{uuid.uuid4().hex[:24]}",
         message_id=f"msg_{uuid.uuid4().hex[:24]}",
@@ -156,11 +161,16 @@ async def serialize_responses_stream(
             if event.kind == BlockKind.TOOL_CALL:
                 state.tool_calls[event.index] = _ResponsesToolCall(event)
         elif isinstance(event, (TextDelta, RefusalDelta)):
-            for frame in state._text_events(event.text):
+            for frame in state._content_events(
+                "refusal" if isinstance(event, RefusalDelta) else "output_text",
+                event.text,
+            ):
                 yield frame
         elif isinstance(event, CitationDelta):
             if event.citation.url:
-                for frame in state._text_events(f" [{event.citation.url}]"):
+                for frame in state._content_events(
+                    "output_text", f" [{event.citation.url}]"
+                ):
                     yield frame
         elif isinstance(event, ServerToolStatusDelta):
             continue
@@ -223,8 +233,9 @@ class _ResponsesStreamState:
     reasoning_output_index: int | None = None
     reasoning_parts: list[str] = field(default_factory=list)
     reasoning_signature: str = ""
-    text_output_index: int | None = None
-    text_parts: list[str] = field(default_factory=list)
+    message_output_index: int | None = None
+    message_content: list[dict[str, Any]] = field(default_factory=list)
+    content_deltas: list[str] = field(default_factory=list)
     tool_calls: dict[int, _ResponsesToolCall] = field(default_factory=dict)
     next_output_index: int = 0
     sequence_number: int = 0
@@ -253,10 +264,10 @@ class _ResponsesStreamState:
             output_index, item = reasoning_output
             output_by_index[output_index] = item
 
-        text_events, text_output = self._finish_text(status)
-        events.extend(text_events)
-        if text_output is not None:
-            output_index, item = text_output
+        message_events, message_output = self._finish_message(status)
+        events.extend(message_events)
+        if message_output is not None:
+            output_index, item = message_output
             output_by_index[output_index] = item
 
         for _, tool_call in sorted(self.tool_calls.items()):
@@ -374,49 +385,60 @@ class _ResponsesStreamState:
         ]
         return events, (self.reasoning_output_index, item)
 
-    def _text_events(self, delta: str) -> list[bytes]:
+    def _content_events(
+        self, part_type: Literal["output_text", "refusal"], delta: str
+    ) -> list[bytes]:
         if not delta:
             return []
         if not isinstance(delta, str):
             raise ValueError("Content delta must be a string")
         events: list[bytes] = []
-        if self.text_output_index is None:
-            self.text_output_index = self.allocate_output_index()
-            events.extend(
-                [
-                    self.event(
-                        "response.output_item.added",
-                        output_index=self.text_output_index,
-                        item={
-                            "id": self.message_id,
-                            "type": "message",
-                            "status": "in_progress",
-                            "role": "assistant",
-                            "content": [],
-                        },
-                    ),
-                    self.event(
-                        "response.content_part.added",
-                        output_index=self.text_output_index,
-                        content_index=0,
-                        part={
-                            "type": "output_text",
-                            "text": "",
-                            "annotations": [],
-                        },
-                    ),
-                ]
+        if self.message_output_index is None:
+            self.message_output_index = self.allocate_output_index()
+            events.append(
+                self.event(
+                    "response.output_item.added",
+                    output_index=self.message_output_index,
+                    item={
+                        "id": self.message_id,
+                        "type": "message",
+                        "status": "in_progress",
+                        "role": "assistant",
+                        "content": [],
+                    },
+                )
             )
-        self.text_parts.append(delta)
+        if not self.message_content or self.message_content[-1]["type"] != part_type:
+            if self.message_content:
+                events.extend(self._finish_content_part())
+            part = (
+                {"type": "refusal", "refusal": ""}
+                if part_type == "refusal"
+                else {"type": "output_text", "text": "", "annotations": []}
+            )
+            self.message_content.append(part)
+            events.append(
+                self._content_part_event(
+                    "response.content_part.added",
+                    part=part,
+                )
+            )
+        self.content_deltas.append(delta)
         events.append(
-            self.event(
-                "response.output_text.delta",
-                output_index=self.text_output_index,
-                content_index=0,
-                delta=delta,
-            )
+            self._content_part_event(f"response.{part_type}.delta", delta=delta)
         )
         return events
+
+    def _content_part_event(self, event_type: str, **payload: Any) -> bytes:
+        if event_type in {"response.output_text.delta", "response.output_text.done"}:
+            payload["logprobs"] = []
+        return self.event(
+            event_type,
+            item_id=self.message_id,
+            output_index=self.message_output_index,
+            content_index=len(self.message_content) - 1,
+            **payload,
+        )
 
     def _tool_events(self, index: int, arguments: str) -> list[bytes]:
         tool_call = self.tool_calls[index]
@@ -433,42 +455,41 @@ class _ResponsesStreamState:
                 events.append(self._tool_arguments_event(tool_call, arguments_delta))
         return events
 
-    def _finish_text(
+    def _finish_content_part(self) -> list[bytes]:
+        part = self.message_content[-1]
+        part_type = part["type"]
+        field_name = "refusal" if part_type == "refusal" else "text"
+        text = "".join(self.content_deltas)
+        self.content_deltas.clear()
+        part[field_name] = text
+        return [
+            self._content_part_event(
+                f"response.{part_type}.done", **{field_name: text}
+            ),
+            self._content_part_event("response.content_part.done", part=part),
+        ]
+
+    def _finish_message(
         self, status: str
     ) -> tuple[list[bytes], tuple[int, dict[str, Any]] | None]:
-        if self.text_output_index is None:
+        if self.message_output_index is None:
             return [], None
-        text = "".join(self.text_parts)
-        part = {"type": "output_text", "text": text, "annotations": []}
+        events = self._finish_content_part()
         item = {
             "id": self.message_id,
             "type": "message",
             "status": status,
             "role": "assistant",
-            "content": [part],
+            "content": self.message_content,
         }
-        events = [
-            self.event(
-                "response.output_text.done",
-                item_id=self.message_id,
-                output_index=self.text_output_index,
-                content_index=0,
-                text=text,
-            ),
-            self.event(
-                "response.content_part.done",
-                item_id=self.message_id,
-                output_index=self.text_output_index,
-                content_index=0,
-                part=part,
-            ),
+        events.append(
             self.event(
                 "response.output_item.done",
-                output_index=self.text_output_index,
+                output_index=self.message_output_index,
                 item=item,
-            ),
-        ]
-        return events, (self.text_output_index, item)
+            )
+        )
+        return events, (self.message_output_index, item)
 
     def _finish_tool(
         self, tool_call: _ResponsesToolCall, status: str

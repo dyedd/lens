@@ -21,7 +21,6 @@ function LoadingMark({ className }: { className?: string }) {
   );
 }
 
-/** Render the full-screen application loading state. */
 export function AppLoadingScreen({ label = "Loading..." }: { label?: string }) {
   return (
     <div

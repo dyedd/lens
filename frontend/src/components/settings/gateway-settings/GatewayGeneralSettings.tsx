@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/Textarea";
 import { titleForLocale } from "@/lib/I18nContext";
 import type { GatewayGeneralSettingsProps } from "./gatewaySettingsTypes";
 
-/** Renders the gateway proxy, CORS, compatibility, and logging fields. */
 export function GatewayGeneralSettings({
   locale,
   proxyUrl,

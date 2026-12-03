@@ -97,7 +97,6 @@ _SERVER_TOOL_NAMES: dict[ServerToolKind, str] = {
 
 
 def parse_responses_request(body: Mapping[str, Any]) -> UnifiedRequest:
-    """Parse a Responses API request body into the unified request."""
     body = lift_additional_tools(body)
     request = UnifiedRequest(model=_text(body.get("model")))
     request.stream = body.get("stream") is True
@@ -153,7 +152,6 @@ def _responses_continuation(body: Mapping[str, Any]) -> Continuation:
 
 
 def build_responses_request(request: UnifiedRequest) -> dict[str, Any]:
-    """Build a Responses API request body from the unified request."""
     items: list[dict[str, Any]] = []
     if request.system:
         items.append(
@@ -251,7 +249,6 @@ def build_responses_request(request: UnifiedRequest) -> dict[str, Any]:
 
 
 def parse_responses_response(body: Mapping[str, Any]) -> UnifiedResponse:
-    """Parse a Responses API response body into the unified response."""
     output = validate_terminal_response(body)
     usage = body.get("usage")
     return UnifiedResponse(
@@ -266,7 +263,6 @@ def parse_responses_response(body: Mapping[str, Any]) -> UnifiedResponse:
 
 
 def build_responses_response(response: UnifiedResponse) -> dict[str, Any]:
-    """Build a Responses API response body from the unified response."""
     output: list[dict[str, Any]] = []
     text_parts: list[dict[str, Any]] = []
     tool_calls: list[dict[str, Any]] = []

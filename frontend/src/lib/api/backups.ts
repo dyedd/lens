@@ -144,7 +144,6 @@ export type ConfigBackupDump = {
 };
 export type ConfigImportResult = { rows_affected: Record<string, number> };
 
-/** Downloads a configuration backup with the requested optional sections. */
 export async function downloadConfigBackup(options?: {
   shouldIncludeLogs?: boolean;
   shouldIncludeGatewayApiKeys?: boolean;
@@ -180,7 +179,6 @@ export async function downloadConfigBackup(options?: {
   return { filename };
 }
 
-/** Imports a configuration backup file through the admin API. */
 export function importConfigBackup(file: File) {
   const formData = new FormData();
   formData.append("file", file);

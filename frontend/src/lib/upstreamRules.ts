@@ -1,6 +1,5 @@
 export type HeaderRuleAction = "remove" | "override" | "append";
 
-/** Persisted upstream request-header rule shared by sites and model groups. */
 export type HeaderRule = {
   name: string;
   action: HeaderRuleAction;
@@ -12,7 +11,6 @@ export type HeaderRule = {
   } | null;
 };
 
-/** Persisted upstream parameter rule shared by sites and model groups. */
 export type ParamOverrideRule = {
   path: string;
   action: "set" | "delete";

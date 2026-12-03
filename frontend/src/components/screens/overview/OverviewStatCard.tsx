@@ -20,7 +20,6 @@ type Props = {
   view: OverviewStatView;
 };
 
-/** 渲染概览中的汇总指标。 */
 export function OverviewStatCard({ view }: Props) {
   const Icon = view.icon;
 

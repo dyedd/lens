@@ -1,10 +1,4 @@
-"""Unified protocol intermediate representation for responses.
-
-A spoke parses an upstream response body into :class:`UnifiedResponse`, and
-another spoke builds the client protocol's response body from it. Usage keeps
-the same fields as the normalized usage that
-``gateway/service/streaming/usage.py`` already derives from upstream payloads.
-"""
+"""Represent responses and normalized usage across chat protocols."""
 
 from __future__ import annotations
 
@@ -15,8 +9,6 @@ from .unified import Citation, ContentPart, Refusal
 
 
 class FinishReason(str, Enum):
-    """Protocol-neutral stop reason."""
-
     END_TURN = "end_turn"
     MAX_TOKENS = "max_tokens"
     TOOL_USE = "tool_use"
@@ -26,8 +18,6 @@ class FinishReason(str, Enum):
 
 
 class ResponseStatus(str, Enum):
-    """Terminal status of a response the client asked to observe."""
-
     COMPLETED = "completed"
     INCOMPLETE = "incomplete"
     FAILED = "failed"
@@ -57,8 +47,6 @@ class UnifiedResponse:
     finish: FinishReason = FinishReason.END_TURN
     usage: Usage = field(default_factory=Usage)
     status: ResponseStatus = ResponseStatus.COMPLETED
-    # Machine-readable reason when ``status`` is ``incomplete``
-    # (``max_output_tokens``, ``content_filter``).
     incomplete_reason: str = ""
 
 

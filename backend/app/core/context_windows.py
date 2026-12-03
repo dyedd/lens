@@ -60,7 +60,6 @@ class ContextWindowResolution:
 
 
 def coerce_context_window(value: Any) -> int | None:
-    """Return a supported context window size, or None for unusable values."""
     if isinstance(value, bool):
         return None
     if isinstance(value, str):
@@ -80,7 +79,6 @@ def coerce_context_window(value: Any) -> int | None:
 
 
 def parse_upstream_model_context_window(payload: Mapping[str, Any]) -> int | None:
-    """Read the context window an upstream model list entry reports."""
     for field in _UPSTREAM_CONTEXT_FIELDS:
         size = coerce_context_window(payload.get(field))
         if size is not None:
@@ -92,7 +90,6 @@ def parse_upstream_model_context_window(payload: Mapping[str, Any]) -> int | Non
 
 
 def is_context_window_exceeded_error(message: str | None) -> bool:
-    """Whether an upstream error says the request is longer than its context."""
     return bool(message) and _CONTEXT_WINDOW_EXCEEDED_RE.search(message) is not None
 
 

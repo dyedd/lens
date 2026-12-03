@@ -65,7 +65,6 @@ class RequestLogOverview:
         self.statistics: RequestLogStatistics = statistics
 
     async def list_overview_daily(self, days: int = 0) -> list[OverviewDailyPoint]:
-        """Return merged daily overview metrics for the requested period."""
         time_zone = load_time_zone(
             (await self.settings_repo.get_runtime_settings())["time_zone"]
         )
@@ -250,7 +249,6 @@ class RequestLogOverview:
     async def get_model_analytics(
         self, days: int = 7, gateway_key_id: str | None = None, metric: str = "cost"
     ) -> OverviewModelAnalytics:
-        """Return model distribution and trend analytics for a metric."""
         model_metric = metric if metric in {"cost", "requests", "tokens"} else "cost"
         gateway_key_id_value = prepare_gateway_key_id(gateway_key_id)
         time_zone = load_time_zone(
@@ -265,7 +263,6 @@ class RequestLogOverview:
                 archived_model_rows = await self.overview_model_daily_rows(
                     session, start_at=window_start, end_at=window_end
                 )
-            # Daily archives cannot recover the original hours after logs are deleted.
             bucket_format = (
                 "%Y%m%d%H" if days == -1 and not archived_model_rows else "%Y%m%d"
             )
@@ -423,7 +420,6 @@ class RequestLogOverview:
         )
 
     async def get_overview_summary(self, days: int = 7) -> OverviewSummary:
-        """Return aggregate request metrics and period-over-period deltas."""
         time_zone = load_time_zone(
             (await self.settings_repo.get_runtime_settings())["time_zone"]
         )

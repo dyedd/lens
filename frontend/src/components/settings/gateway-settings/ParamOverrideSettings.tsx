@@ -2,7 +2,6 @@ import { ParamRuleRows } from "@/components/ruleEditors/ParamRuleRows";
 import { titleForLocale } from "@/lib/I18nContext";
 import type { ParamOverrideSettingsProps } from "./gatewaySettingsTypes";
 
-/** Renders the global upstream parameter rules. */
 export function ParamOverrideSettings({
   locale,
   config,

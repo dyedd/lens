@@ -174,7 +174,6 @@ def _record_cooled_candidates(
     ordered: list[RouteTarget],
     tried: set[TargetKey],
 ) -> None:
-    """Record every candidate the loop skipped because it was cooling."""
     for target in ordered:
         if target_key(target) in tried:
             continue
@@ -201,7 +200,6 @@ def _record_cooled_candidates(
 async def _iter_route_plans(
     context: _ProxyRouteContext, initial_route: RouteResolution
 ) -> AsyncIterator[RouteResolution]:
-    """Resolve fallback groups only after the current group's attempts fail."""
     request = context.request
     yield initial_route
     if not body_has_multimodal_content(request.body, request.protocol):
@@ -230,7 +228,6 @@ async def _iter_route_plans(
 async def _run_route_attempts(
     context: _ProxyRouteContext, initial_route: RouteResolution
 ) -> Response | None:
-    """Try each available target, returning the first successful response."""
     request = context.request
     deadline = context.deadline
     log_ctx = context.log_ctx
@@ -365,14 +362,12 @@ async def _check_gateway_model_access(
 
 
 def _retry_after_headers(seconds: float | None) -> dict[str, str] | None:
-    """Tell the client when the soonest candidate becomes usable again."""
     if seconds is None or seconds <= 0:
         return None
     return {"Retry-After": str(max(int(ceil(seconds)), 1))}
 
 
 def _all_cooled_failure(failures: FailureLedger) -> tuple[int, str, str]:
-    """Describe a request that never reached an upstream: every target cools."""
     message = f"All {len(failures.cooled_waits)} matching route targets are in cooldown"
     remaining = min(failures.cooled_waits.values(), default=0.0)
     if remaining > 0:
@@ -381,7 +376,6 @@ def _all_cooled_failure(failures: FailureLedger) -> tuple[int, str, str]:
 
 
 def _summarize_attempt_failures(log_ctx: RequestLogger) -> str | None:
-    """Keep one readable diagnostic for every failed route target."""
     details: list[str] = []
     seen: set[tuple[str, str | None, str | None]] = set()
     for attempt in log_ctx.attempts:
@@ -420,7 +414,6 @@ async def _finalize_proxy_failure(
     else:
         failed_status_code, failed_error_type, failed_message = failures.final_failure()
     if all_targets_cooled:
-        # 客户端重试期间没有新的上游尝试，不重复制造同一条失败日志。
         await app_state.request_log_store.commands.discard_running_request_log(
             log_ctx.request_log_id
         )
@@ -430,7 +423,6 @@ async def _finalize_proxy_failure(
             failures.last_log_failure.error_message = failure_details
         await failures.last_log_failure.write(log_ctx)
     else:
-        # 没有真实失败上下文时也要把日志定稿，否则会停在连接中。
         log_ctx.plan_route(
             requested_group_name=plan.requested_group_name if plan else requested_model,
             resolved_group_name=plan.resolved_group_name if plan else None,
@@ -531,7 +523,6 @@ def _cooled_wait_seconds(
     deadline: RequestDeadline,
     cap: int,
 ) -> float | None:
-    """Return how long to wait for the soonest cooling target, when worth it."""
     if cap <= 0 or not failures.cooled_waits:
         return None
     remaining = min(failures.cooled_waits.values())
@@ -647,7 +638,6 @@ async def proxy_protocol(
             return route_resolution
         plan = route_resolution.plan
         response = await _run_route_attempts(route_context, route_resolution)
-        # 全部候选都在冷却时，先在首字预算内等最早恢复再重选一次路。
         wait_seconds = (
             None
             if response is not None

@@ -8,7 +8,6 @@ import {
 import { useI18n } from "@/lib/I18nContext";
 import { useTheme } from "@/lib/ThemeContext";
 
-/** Renders the control for switching between light and dark themes. */
 export function ThemeToggle() {
   const { locale } = useI18n();
   const { toggleTheme } = useTheme();

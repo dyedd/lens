@@ -25,7 +25,6 @@ it("detects points inside and outside the submenu aim safe triangle", () => {
   const submenuRect = { left: 220, right: 360, top: 100, bottom: 260 };
   const triggerRect = { left: 20, right: 210, top: 105, bottom: 135 };
 
-  // Moving diagonally down-right across sibling item toward submenu bottom edge.
   expect(
     isPointerInSubmenuSafeTriangle(
       { x: 170, y: 175 },
@@ -35,7 +34,6 @@ it("detects points inside and outside the submenu aim safe triangle", () => {
     ),
   ).toBe(true);
 
-  // Moving straight down on parent column outside the triangle.
   expect(
     isPointerInSubmenuSafeTriangle(
       { x: 90, y: 210 },
@@ -105,7 +103,6 @@ it("applies open delay, close delay, and safe-triangle submenu retention", async
     );
   });
 
-  // Should NOT open immediately before openDelayMs (120ms).
   expect(document.body.textContent).not.toContain("Child B1");
 
   await act(async () => {
@@ -128,7 +125,6 @@ it("applies open delay, close delay, and safe-triangle submenu retention", async
     toJSON: () => ({}),
   });
 
-  // Move pointer inside the safe triangle while crossing Sibling C toward Submenu B.
   await act(async () => {
     triggerA.dispatchEvent(
       new MouseEvent("mouseout", {
@@ -146,13 +142,11 @@ it("applies open delay, close delay, and safe-triangle submenu retention", async
     );
   });
 
-  // Still inside closeDelay window & safe triangle: Submenu B remains open.
   await act(async () => {
     await vi.advanceTimersByTimeAsync(80);
   });
   expect(document.body.textContent).toContain("Child B1");
 
-  // Finish moving cursor outside the triangle and wait closeDelayMs -> closes cleanly.
   await act(async () => {
     document.dispatchEvent(
       new MouseEvent("mousemove", { clientX: 80, clientY: 160 }),

@@ -15,7 +15,6 @@ export function compileRegexRulePattern(pattern: string) {
   }
 }
 
-/** Match the group name and its optional local regex. */
 export function matchesModelGroup(
   groupName: string,
   modelName: string,

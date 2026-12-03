@@ -1,6 +1,5 @@
 import { getStoredToken, signOut } from "@/lib/auth";
 
-/** Represents an unsuccessful API response with its HTTP status. */
 export class ApiError extends Error {
   status: number;
   errorType?: string;
@@ -17,7 +16,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Returns an API error message or the supplied fallback. */
 export function getApiErrorMessage(error: unknown, fallback: string) {
   return error instanceof ApiError ? error.message : fallback;
 }

@@ -1,6 +1,5 @@
 import { cn } from "@/lib/classNames";
 
-/** Render a compact pill segmented control. */
 export function SegmentedControl<T extends string>({
   value,
   onValueChange,

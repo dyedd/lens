@@ -37,7 +37,6 @@ const FORMAT_LABELS: Record<ForeignSiteFormat, [string, string]> = {
   cli_proxy_api: ["CLIProxyAPI", "CLIProxyAPI"],
 };
 
-/** Renders the channel batch-import workflow and its validation results. */
 export function BatchImportDialog({
   open,
   onOpenChange,

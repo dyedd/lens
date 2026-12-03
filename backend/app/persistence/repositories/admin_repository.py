@@ -25,7 +25,6 @@ class AdminRepository:
         *,
         publish_initial_password: Callable[[], None] | None = None,
     ) -> bool:
-        """Create the initial administrator when no account exists."""
         async with self._session_factory() as session:
             result = await session.execute(select(AdminUserEntity.id).limit(1))
             existing = result.scalar_one_or_none()
@@ -58,7 +57,6 @@ class AdminRepository:
     async def authenticate(
         self, username: str, password: str
     ) -> AdminUserEntity | None:
-        """Authenticate an active administrator by username and password."""
         async with self._session_factory() as session:
             result = await session.execute(
                 select(AdminUserEntity)
@@ -77,7 +75,6 @@ class AdminRepository:
             return user
 
     async def find_by_username(self, username: str) -> AdminUserEntity | None:
-        """Return an administrator by username when present."""
         async with self._session_factory() as session:
             result = await session.execute(
                 select(AdminUserEntity)
@@ -89,7 +86,6 @@ class AdminRepository:
     async def update_password(
         self, username: str, current_password: str, new_password: str
     ) -> None:
-        """Change an administrator password after verifying the current one."""
         async with self._session_factory() as session:
             result = await session.execute(
                 select(AdminUserEntity)
@@ -133,7 +129,6 @@ class AdminRepository:
         current_password: str,
         new_password: str,
     ) -> AdminUserEntity:
-        """Update an administrator username and optional password."""
         trimmed_username = next_username.strip()
 
         async with self._session_factory() as session:

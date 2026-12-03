@@ -21,7 +21,6 @@ export type HeaderRowsProps = {
   onRemove: (index: number) => void;
 };
 
-/** Renders editable upstream request-header rules. */
 export function HeaderRows({
   title,
   headers,

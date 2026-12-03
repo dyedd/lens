@@ -26,7 +26,6 @@ const WEEKDAYS = [
   { value: "7", zh: "日", en: "Sun" },
 ];
 
-/** Format a compact schedule summary for collapsed task rows. */
 export function formatScheduleSummary(draft: TaskDraft, locale: Locale) {
   if (draft.scheduleType === "interval") {
     return titleForLocale(
@@ -49,7 +48,6 @@ export function formatScheduleSummary(draft: TaskDraft, locale: Locale) {
   );
 }
 
-/** Render editable schedule controls for a cron job. */
 export function ScheduleEditor({
   draft,
   locale,

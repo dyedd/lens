@@ -1,4 +1,3 @@
-/** Reports whether a credential name is an automatically generated label. */
 export function isGeneratedCredentialName(value: string) {
   const lowerValue = value.trim().toLowerCase();
   return (
@@ -41,7 +40,6 @@ export function credentialLabel(
   return formatCredentialDisplayName(item.name, index + 1, locale);
 }
 
-/** Formats a key as its label plus masked value for selectors and tooltips. */
 export function formatCredentialTitle(
   item: { name: string; api_key: string },
   index: number,
@@ -50,7 +48,6 @@ export function formatCredentialTitle(
   return `${credentialLabel(item, index, locale)} · ${maskApiKey(item.api_key)}`;
 }
 
-/** Masks a stored API key for the existing-key list. */
 function maskApiKey(value: string) {
   const key = value.trim();
   if (key.length <= 8) return "••••";

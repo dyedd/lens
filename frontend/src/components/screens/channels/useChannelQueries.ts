@@ -10,7 +10,6 @@ import type {
   SiteRow,
 } from "./channelTypes";
 
-/** Loads channel data and derives the filtered channel list. */
 export function useChannelQueries(locale: Locale) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");

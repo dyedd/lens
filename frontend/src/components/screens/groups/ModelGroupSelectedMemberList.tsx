@@ -298,7 +298,6 @@ function emptyMemberListMessage(
   }[memberStatusFilter];
 }
 
-/** Render selected members using the ordering implied by the routing strategy. */
 export function ModelGroupSelectedMemberList(
   props: ModelGroupSelectedMemberListProps,
 ) {

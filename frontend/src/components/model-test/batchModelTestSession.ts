@@ -40,7 +40,6 @@ type Options<TTarget> = {
   ) => PreparedBatchModelTestRequest | null;
 };
 
-/** Runs each model probe and keeps the results for the shared detail dialog. */
 export function useBatchModelTestSession<TTarget>({
   locale,
   optionByKey,

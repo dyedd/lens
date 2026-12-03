@@ -57,8 +57,6 @@ async def safe_estimate_cost(
 
 @dataclass(frozen=True, slots=True)
 class StreamLogOutcome:
-    """Terminal stream state shared by route-health reporting and log finalization."""
-
     lifecycle_status: RequestLogLifecycleStatus
     capture_issue: str | None
     status_code: int
@@ -180,7 +178,6 @@ async def record_stream_request_log(
     status_code = outcome.status_code
     attempt_logs = [dict(item) for item in attempts]
     if attempt_logs and attempt_logs[-1].get("success"):
-        # Prefer full stream duration for attempt timing; first-token is tracked separately.
         attempt_logs[-1]["duration_ms"] = latency_ms
         if outcome.capture_issue is not None:
             attempt_logs[-1]["success"] = False

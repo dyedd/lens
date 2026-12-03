@@ -17,7 +17,6 @@ type Props = {
   onChange: (value: string) => void;
 };
 
-/** Renders a JSON textarea with a format action and optional toolbar. */
 export function JsonField({
   id,
   value,

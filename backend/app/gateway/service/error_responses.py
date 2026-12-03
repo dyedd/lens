@@ -58,7 +58,6 @@ def build_error_response(
 def build_database_error_response(
     exc: OperationalError, request: Request | None = None
 ) -> JSONResponse:
-    """Build the stable response for a database operational failure."""
     message = str(exc.orig if hasattr(exc, "orig") else exc).lower()
     if "database is locked" in message:
         status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -75,7 +74,6 @@ def build_database_error_response(
 
 
 def status_error_type(status_code: int) -> str:
-    """Map an HTTP status code to the Lens error type."""
     if status_code == status.HTTP_400_BAD_REQUEST:
         return "bad_request"
     if status_code == status.HTTP_401_UNAUTHORIZED:
@@ -94,7 +92,6 @@ def status_error_type(status_code: int) -> str:
 
 
 def status_message(status_code: int) -> str:
-    """Return the standard phrase for an HTTP status code."""
     try:
         return HTTPStatus(status_code).phrase
     except ValueError:
@@ -102,7 +99,6 @@ def status_message(status_code: int) -> str:
 
 
 def detail_message(detail: Any, fallback: str) -> str:
-    """Extract a stable human-readable message from exception detail."""
     if isinstance(detail, str) and detail:
         return detail
     if isinstance(detail, Mapping):

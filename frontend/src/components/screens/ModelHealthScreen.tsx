@@ -30,7 +30,6 @@ function useDebouncedValue(value: string, delay: number) {
   return debouncedValue;
 }
 
-/** Renders request-log health by execution model group or configured channel. */
 export function ModelHealthScreen() {
   const { locale } = useI18n();
   const queryClient = useQueryClient();

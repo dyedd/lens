@@ -55,8 +55,6 @@ class UpstreamModel:
 
 @dataclass(frozen=True, slots=True)
 class UpstreamModelList:
-    """A model list and the listing protocol that answered it."""
-
     protocol: ProtocolKind
     models: list[UpstreamModel]
 
@@ -151,7 +149,6 @@ async def fetch_model_rule_list(
 
 
 async def fetch_upstream_models(channel: ChannelConfig) -> list[UpstreamModel]:
-    """List all models currently offered by an upstream."""
     runtime = await app_state.settings_repo.get_runtime_settings()
     proxy_url = resolve_upstream_proxy_url(channel, runtime["proxy_url"])
     client = resolve_http_client(proxy_url)

@@ -43,7 +43,6 @@ function editorTitle(editingSiteId: string | null, locale: Locale) {
   return locale === "zh-CN" ? "新建渠道" : "Create channel";
 }
 
-/** Renders the channel editor and coordinates its form actions. */
 export function ChannelEditorDialog({
   isDialogOpen,
   hasUnsavedChanges,
@@ -61,6 +60,7 @@ export function ChannelEditorDialog({
   removeBaseUrl,
 }: ChannelEditorDialogProps) {
   const title = editorTitle(editingSiteId, locale);
+  const description = editingSiteId ? form.name.trim() : "";
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
 
   function requestClose() {
@@ -95,12 +95,15 @@ export function ChannelEditorDialog({
 
   return (
     <Sheet open={isDialogOpen} onOpenChange={handleOpenChange}>
-      <SheetContent className="flex min-w-0 max-w-full flex-col gap-0 sm:max-w-[480px]">
+      <SheetContent
+        {...(description ? {} : { "aria-describedby": undefined })}
+        className="flex min-w-0 max-w-full flex-col gap-0 sm:max-w-[480px]"
+      >
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
-          {editingSiteId && form.name.trim() ? (
+          {description ? (
             <SheetDescription className="truncate">
-              {form.name.trim()}
+              {description}
             </SheetDescription>
           ) : null}
         </SheetHeader>

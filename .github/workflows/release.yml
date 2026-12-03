@@ -1,9 +1,7 @@
 name: Release
 
-# 提交攒够后自动发版：升 patch 版本号 → 构建并推送多架构镜像 → 发布正式 release。
 on:
   schedule:
-    # 每天 UTC 03:00（北京时间 11:00）检查一次 main 上的应用提交数。
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
@@ -46,7 +44,6 @@ jobs:
         id: gate
         shell: bash
         env:
-          # 自动发版累计 5 个应用提交；手动触发至少 1 个，纯文档提交不计入。
           MIN_COMMITS: ${{ github.event_name == 'schedule' && '5' || '1' }}
         run: |
           set -euo pipefail
@@ -77,7 +74,6 @@ jobs:
             exit 0
           fi
 
-          # 预览只打印将要发生的动作，不改仓库、不打 tag、不建镜像。
           echo "released=true" >> "$GITHUB_OUTPUT"
 
       - name: Preview release
@@ -130,8 +126,7 @@ jobs:
             git push origin HEAD:refs/heads/main
           fi
 
-          git fetch origin main --tags --force
-          sha="$(git rev-parse origin/main)"
+          sha="$(git rev-parse HEAD)"
 
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"

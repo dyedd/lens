@@ -80,7 +80,6 @@ class UpstreamHeadersConfig(StrictBaseModel):
 
 
 def serialize_upstream_headers_config_json(value: str) -> str:
-    """Serialize upstream header rules into canonical JSON."""
     raw_value = value.strip()
     payload: Any = json.loads(raw_value) if raw_value else {}
     config = UpstreamHeadersConfig.model_validate(payload)
@@ -88,7 +87,6 @@ def serialize_upstream_headers_config_json(value: str) -> str:
 
 
 def serialize_upstream_param_override_config_json(value: str) -> str:
-    """Serialize upstream parameter rules into canonical JSON."""
     raw_value = value.strip()
     payload: Any = json.loads(raw_value) if raw_value else {}
     config = UpstreamParamOverrideConfig.model_validate(payload)

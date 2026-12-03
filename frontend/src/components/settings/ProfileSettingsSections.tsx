@@ -14,7 +14,6 @@ interface SettingsSectionProps {
   settings: SettingsDraftController;
 }
 
-/** Render the appearance settings tab content. */
 export function GeneralSettingsSection({
   locale,
   settings,
@@ -43,7 +42,6 @@ export function GeneralSettingsSection({
   );
 }
 
-/** Render the administrator account settings tab content. */
 export function AccountSettingsSection({
   account,
   locale,

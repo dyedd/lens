@@ -72,7 +72,6 @@ class RenderErrorBoundary extends Component<
   }
 }
 
-/** Resets the application render error boundary when the route changes. */
 export function ErrorBoundary({ children }: ErrorBoundaryProps) {
   const pathname = useLocation().pathname;
   const { locale } = useI18n();

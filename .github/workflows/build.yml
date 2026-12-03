@@ -118,9 +118,6 @@ jobs:
       - name: Test frontend
         run: pnpm test
 
-      - name: Type check frontend
-        run: pnpm exec tsc --noEmit
-
       - name: Build frontend
         run: pnpm build
 

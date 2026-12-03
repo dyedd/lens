@@ -14,13 +14,10 @@ from ..upstream_support import (
     resolve_http_client,
 )
 
-# Any HTTP answer proves the address is reachable, so the probe stops at the
-# response headers instead of downloading a model list or an error page.
 _PROBE_TIMEOUT_SECONDS = 15.0
 
 
 async def probe_endpoint(payload: EndpointProbeRequest) -> EndpointProbeResult:
-    """Time one upstream address until it answers with response headers."""
     runtime = await app_state.settings_repo.get_runtime_settings()
     proxy_url = resolve_proxy_url(
         payload.proxy_mode, payload.channel_proxy, runtime["proxy_url"]

@@ -37,8 +37,6 @@ class CooldownPolicy:
     network_cooldown_seconds: int = 60
     backoff_multiplier: float = 2.0
     max_cooldown_seconds: int = 600
-    # 同一个实际模型上一把 Key 的失败不足以证明整条渠道故障。窗口内命中的
-    # 不同 Key 达到该数量时，才把冷却升级到模型域；0 表示从不升级。
     escalate_threshold: int = 2
     escalate_window_seconds: int = 60
     detection_rules: tuple[CompiledCooldownDetectionRule, ...] = ()
@@ -151,7 +149,6 @@ def classify_error(
     *,
     fallback_category: ErrorCategory | None = None,
 ) -> ErrorClassification | None:
-    """Classify an upstream error using configured rules before status defaults."""
     body = error_body or ""
     header_cooldown = _relative_cooldown_from_headers(error_headers)
     for rule in sorted(detection_rules, key=lambda item: (-item.priority, item.order)):
@@ -192,8 +189,6 @@ CredentialKey = tuple[str, str, str]
 
 
 class ClaimDecision(NamedTuple):
-    """Whether one request may use a target, and whether it acts as a probe."""
-
     allowed: bool
     is_probe: bool = False
 
@@ -207,7 +202,6 @@ class CooldownState:
     last_cooldown: float = 0.0
     last_failure_at: float = 0.0
     failure_revision: int = 0
-    # 冷却到期后只允许一个请求探测该目标，成功后才会放行全量流量。
     probe_lease_until: float = 0.0
 
     @property
@@ -218,10 +212,7 @@ class CooldownState:
 def model_key(
     channel_id: str, model_name: str | None, fault_protocol: str = ""
 ) -> ModelKey:
-    """Model fault-domain key; the empty model name is the channel-wide domain.
-
-    ``fault_protocol`` splits an auto channel's domains by client protocol.
-    """
+    """The empty model name identifies the channel-wide cooldown domain."""
     return channel_id, model_name or "", fault_protocol
 
 
@@ -239,8 +230,6 @@ def remaining_seconds(until: float, *, now: float) -> int:
 
 
 class CooldownLedger:
-    """Own the per-target cooldown state for model and credential fault domains."""
-
     def __init__(self, policy: CooldownPolicy | None = None) -> None:
         self._policy = policy or CooldownPolicy()
         self._model_states: dict[ModelKey, CooldownState] = {}
@@ -431,7 +420,6 @@ class CooldownLedger:
             for state in self._target_states(model, credential, channel_model_key)
             if state is not None
         ]
-        # 冷却未到期时一律拒绝，等待到期后才放行探测。
         if any(state.cooled_until > now for state in states):
             return ClaimDecision(allowed=False)
         recovering = [
@@ -441,7 +429,6 @@ class CooldownLedger:
         ]
         if not recovering:
             return ClaimDecision(allowed=True)
-        # 冷却刚到期时只放行一个探测请求，避免全部请求同时涌入。
         if any(state.probe_lease_until > now for state in recovering):
             return ClaimDecision(allowed=False)
         lease_until = now + max(lease_seconds, 0.0)
@@ -466,7 +453,6 @@ class CooldownLedger:
         credential: CredentialKey,
         channel_model_key: ModelKey | None,
     ) -> tuple[CooldownState | None, ...]:
-        """Every cooldown domain that decides whether one target is usable."""
         channel_state = (
             self._model_states.get(channel_model_key)
             if channel_model_key is not None

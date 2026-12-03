@@ -18,7 +18,6 @@ import { useChannelModelTest } from "./channels/useChannelModelTest";
 import { useChannelQueries } from "./channels/useChannelQueries";
 import { useChannelSave } from "./channels/useChannelSave";
 
-/** Coordinates channel management data, dialogs, and user actions. */
 export function ChannelsScreen() {
   const { locale } = useI18n();
   const [editorMode, setEditorMode] = useState<"channel" | "models">("channel");

@@ -13,7 +13,6 @@ MIN_ADMIN_PASSWORD_LENGTH = 12
 
 
 def validate_auth_secret_key(secret_key: str) -> None:
-    """Require enough key material for HS256 signing."""
     if not secret_key.strip():
         raise RuntimeError("LENS_AUTH_SECRET_KEY is required")
     if len(secret_key.encode("utf-8")) < _MIN_AUTH_SECRET_BYTES:
@@ -21,7 +20,6 @@ def validate_auth_secret_key(secret_key: str) -> None:
 
 
 def validate_admin_password(password: str) -> str:
-    """Validate a newly supplied administrator password."""
     if len(password) < MIN_ADMIN_PASSWORD_LENGTH:
         raise ValueError(
             f"Administrator passwords must be at least {MIN_ADMIN_PASSWORD_LENGTH} characters"
@@ -32,7 +30,6 @@ def validate_admin_password(password: str) -> str:
 
 
 def hash_password(password: str) -> str:
-    """Hash a password using the configured PBKDF2 format."""
     salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac(
         "sha256",
@@ -44,7 +41,6 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, hashed_password: str) -> bool:
-    """Return whether a password matches a stored PBKDF2 hash."""
     parts = hashed_password.split("$", 3)
     if len(parts) != 4:
         return False
@@ -68,7 +64,6 @@ def create_access_token(
     access_token_minutes: int,
     token_version: int,
 ) -> tuple[str, int]:
-    """Create a signed access token and return it with its lifetime."""
     validate_auth_secret_key(secret_key)
     expires_in = access_token_minutes * 60
     expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
@@ -85,6 +80,5 @@ def create_access_token(
 
 
 def decode_access_token(token: str, secret_key: str) -> dict[str, Any]:
-    """Decode and validate a signed access token."""
     validate_auth_secret_key(secret_key)
     return jwt.decode(token, secret_key, algorithms=[JWT_ALGORITHM])

@@ -84,7 +84,6 @@ function ShellNavItem({
   );
 }
 
-/** Renders the dashboard navigation sidebar. */
 export function DashboardSidebar({
   navItems,
   activeView,

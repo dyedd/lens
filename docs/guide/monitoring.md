@@ -60,7 +60,7 @@
   - `block`（阻止）：直接在本地拒绝请求并返回隐私错误，**不计入渠道冷却或健康惩罚**。
 - **会话隔离与预览**：客户端可通过 `x-lens-session-id` 请求头按会话隔离占位符映射。配置规则时，可在界面测试或调用 `POST /api/admin/settings/privacy/preview` 进行本地试运行。
 
-完整的隐私字段限制与历史缓存边界见 [配置参考 · 规则隐私](../reference/configuration#规则隐私)。
+完整的隐私字段限制与历史缓存边界见 [配置参考 · 规则隐私](../reference/configuration#规则隐私-privacy-config)。
 
 ## 健康状态与冷却管理
 

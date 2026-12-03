@@ -72,11 +72,7 @@ def _cache(part: ContentPart) -> dict[str, Any] | None:
 
 
 def sink_message_breakpoint(message: Message) -> None:
-    """Move a message-level breakpoint onto the message's last text part.
-
-    Anthropic only accepts ``cache_control`` on content blocks, so a breakpoint
-    the client put on the message object has to move to keep the same prefix.
-    """
+    """Move a message-level cache breakpoint onto the last text part."""
     if message.cache_control is None:
         return
     cache, message.cache_control = message.cache_control, None

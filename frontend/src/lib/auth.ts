@@ -3,7 +3,6 @@ import type { AdminProfile } from "@/lib/api/app";
 export const ADMIN_TOKEN_KEY = "lens_token";
 export const AUTH_CHANGE_EVENT = "lens-auth-change";
 
-/** Returns the persisted admin access token when browser storage is available. */
 export function getStoredToken() {
   if (typeof window === "undefined") return "";
   try {
@@ -34,7 +33,6 @@ export function getLoginAccessToken(value: unknown): string | null {
   return typeof token === "string" && token.trim() ? token.trim() : null;
 }
 
-/** Removes the persisted admin access token from browser storage. */
 export function clearStoredToken() {
   window.localStorage.removeItem(ADMIN_TOKEN_KEY);
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));

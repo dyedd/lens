@@ -56,7 +56,6 @@ def _parse_sse_data(value: str) -> dict[str, Any]:
 
 
 def format_sse_event(event: str | None, data: dict[str, Any] | str) -> bytes:
-    """Serialize an event and payload as an SSE frame."""
     lines: list[str] = []
     if event:
         lines.append(f"event: {event}")

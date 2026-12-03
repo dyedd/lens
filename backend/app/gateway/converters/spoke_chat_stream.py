@@ -1,9 +1,4 @@
-"""Chat Completions streaming spoke: SSE bytes <-> unified stream events.
-
-Parsing reuses ``ChatToolCalls`` so the malformed-index and split-argument
-repairs that Chat upstreams need apply on the way in, and writing reuses the
-same accumulator shape so an IR stream becomes a well-formed chat SSE stream.
-"""
+"""Parse and serialize Chat Completions streams."""
 
 from __future__ import annotations
 
@@ -36,9 +31,9 @@ from .unified_stream import (
 
 
 async def parse_chat_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator[Any]:
-    """Parse a chat SSE stream into unified stream events."""
     started = False
     text_index: int | None = None
+    refusal_index: int | None = None
     reasoning_index: int | None = None
     next_index = 0
     tool_calls = ChatToolCalls()
@@ -87,6 +82,14 @@ async def parse_chat_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator
                     text_index = allocate()
                     yield BlockStart(index=text_index, kind=BlockKind.TEXT)
                 yield TextDelta(index=text_index, text=content)
+            refusal = delta.get("refusal")
+            if refusal is not None and not isinstance(refusal, str):
+                raise ValueError("Chat refusal delta must be a string")
+            if refusal:
+                if refusal_index is None:
+                    refusal_index = allocate()
+                    yield BlockStart(index=refusal_index, kind=BlockKind.REFUSAL)
+                yield RefusalDelta(index=refusal_index, text=refusal)
             for value in delta.get("tool_calls") or []:
                 for tool_call in tool_calls.update_many(
                     value, choice_index=chat_choice_index(choice)
@@ -134,7 +137,6 @@ async def parse_chat_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator
 async def serialize_chat_stream(
     events: AsyncIterator[Any], original_model: str
 ) -> AsyncIterator[bytes]:
-    """Serialize unified stream events into a chat SSE stream."""
     stream_id = f"chatcmpl-{uuid.uuid4().hex[:24]}"
     created = int(time.time())
     model = original_model
@@ -207,10 +209,8 @@ async def serialize_chat_stream(
             usage = serialize_chat_usage(event.usage)
             continue
         if isinstance(event, RefusalDelta):
-            # Chat has no refusal channel, so the refusal text streams as content
-            # instead of being dropped.
             if event.text:
-                yield chunk({"content": event.text})
+                yield chunk({"refusal": event.text})
             continue
         if isinstance(event, CitationDelta):
             # Chat has no annotation channel on a delta; the citation is folded

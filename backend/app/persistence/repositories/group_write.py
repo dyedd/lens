@@ -204,7 +204,6 @@ def replace_group_items(
                 credential_id=item.credential_id,
                 model_name=item.model_name,
                 enabled=0 if is_excluded or not item.enabled else 1,
-                # 手动保存的归组关系不随匹配规则变化而移除。
                 source=ModelGroupMemberSource.MANUAL.value,
                 excluded=1 if is_excluded else 0,
                 sort_order=index,
@@ -233,7 +232,6 @@ def exclude_removed_auto_members(
     def rejoins(item: ModelGroupItemView) -> bool:
         return matches_model_group(entity.name, item.model_name, patterns, operator)
 
-    # A member whose target is gone cannot rejoin, so it needs no exclusion.
     return [
         ModelGroupItemInput(
             channel_id=item.channel_id,

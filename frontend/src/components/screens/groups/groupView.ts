@@ -27,7 +27,6 @@ import {
   modelGroupItemKey,
 } from "./modelGroupFormatting";
 
-/** Convert candidate payload items into editable model group members. */
 export function candidatePayloadToFormItems(
   candidate: ModelGroupCandidateItem,
 ): FormItem[] {
@@ -47,7 +46,6 @@ export function candidatePayloadToFormItems(
     model_name: payloadItem.model_name,
     enabled: true,
     source: "manual",
-    // Added before the next evaluation, so the row stays pending until then.
     state: null,
     reasons: [],
     context_window: null,
@@ -79,7 +77,6 @@ function modelGroupItemToFormItem(item: ModelGroup["items"][number]): FormItem {
   };
 }
 
-/** Convert a persisted model group into editor form state. */
 export function modelGroupToForm(group: ModelGroup): FormState {
   return {
     name: group.name,
@@ -110,7 +107,6 @@ function formItemToPayload(item: FormItem): ModelGroupItemPayload {
   };
 }
 
-/** Convert editor form state into a model-group API payload. */
 export function formToModelGroupPayload(form: FormState) {
   const routeGroupId = form.route_group_id.trim();
   return {
@@ -185,7 +181,6 @@ function buildExecutionRow(
   };
 }
 
-/** Derive display rows for execution groups and route groups. */
 export function buildGroupRows(groups: ModelGroup[]): GroupRow[] {
   const similarById = buildSimilarGroupsById(groups);
   const executionRowsById = new Map<string, GroupRow>();

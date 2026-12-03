@@ -20,22 +20,18 @@ def _utc_now() -> datetime:
 
 
 def enabled_column() -> Mapped[int]:
-    """Create a mapped integer column for enabled state."""
     return mapped_column(Integer, nullable=False, default=1)
 
 
 def sort_order_column() -> Mapped[int]:
-    """Create a mapped integer column for sort order."""
     return mapped_column(Integer, nullable=False, default=0)
 
 
 def timestamp_column() -> Mapped[datetime]:
-    """Create a mapped creation timestamp column."""
     return mapped_column(default=_utc_now, nullable=False)
 
 
 def auto_timestamp_column() -> Mapped[datetime]:
-    """Create a mapped timestamp column that updates automatically."""
     return mapped_column(default=_utc_now, onupdate=_utc_now, nullable=False)
 
 
@@ -180,7 +176,6 @@ class ModelGroupEntity(Base):
     route_group_id: Mapped[str] = mapped_column(
         String(80), nullable=False, default="", index=True
     )
-    # The group name matches as a case-insensitive substring.
     match_regex: Mapped[str] = mapped_column(
         Text, nullable=False, default="", server_default=text("''")
     )

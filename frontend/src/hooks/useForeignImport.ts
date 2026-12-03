@@ -10,7 +10,6 @@ import {
 import { importSites, type SiteBatchImportResult } from "@/lib/api/sites";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
-/** Orchestrates the foreign backup file detection, selection, and import flow. */
 export function useForeignImport(locale: Locale) {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);

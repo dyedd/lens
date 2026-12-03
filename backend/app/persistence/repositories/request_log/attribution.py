@@ -267,10 +267,10 @@ class RequestLogAttribution:
             daily = await overview.merged_daily_points(
                 session, days=days, time_zone=time_zone
             )
-        # 老归档没有小时信息时保留真实日粒度，不能将全天汇总冒充某个小时。
-        if sum(row["request_count"] for row in buckets) != sum(
-            point.request_count for point in daily
-        ):
+        hourly_data_covers_all_requests = sum(
+            row["request_count"] for row in buckets
+        ) == sum(point.request_count for point in daily)
+        if not hourly_data_covers_all_requests:
             return daily
         points: dict[str, dict[str, float]] = {}
         for row in buckets:

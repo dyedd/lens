@@ -37,7 +37,6 @@ def to_sync_database_url(database_url: str) -> str:
 
 
 def create_engine(database_url: str) -> AsyncEngine:
-    """Create an asynchronous database engine for the configured URL."""
     database_url = to_async_database_url(database_url)
     is_sqlite = database_url.startswith("sqlite")
     connect_args: dict[str, object] = {"timeout": 30} if is_sqlite else {}
@@ -60,5 +59,4 @@ def create_engine(database_url: str) -> AsyncEngine:
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-    """Create an asynchronous session factory for an engine."""
     return async_sessionmaker(engine, expire_on_commit=False)

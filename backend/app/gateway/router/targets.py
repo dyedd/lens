@@ -16,17 +16,12 @@ from ..converters import can_reach_protocol
 
 @dataclass(slots=True)
 class RouteTarget:
-    """Describe a channel, model, and credential routing target."""
-
     channel: ChannelConfig
     model_name: str | None = None
     credential_id: str | None = None
     credential_name: str | None = None
     rate_multiplier: float | None = None
-    # Largest prompt plus output size this target accepts; None means unknown.
     context_window: int | None = None
-    # Auto channels speak each client protocol natively, so each client
-    # protocol is its own fault domain; empty for fixed-protocol channels.
     fault_protocol: str = ""
 
 
@@ -53,8 +48,6 @@ def _endpoint_protocol(channel: ChannelConfig) -> ProtocolKind | None:
 
 @dataclass(frozen=True, slots=True)
 class TargetKey:
-    """Identify one executable target inside the cooldown and attempt ledgers."""
-
     channel_id: str
     credential_id: str | None
     model_name: str | None
@@ -62,7 +55,6 @@ class TargetKey:
 
 
 def target_key(target: RouteTarget) -> TargetKey:
-    """Return the identity used to deduplicate attempts for a target."""
     return TargetKey(
         target.channel.id,
         target.credential_id,

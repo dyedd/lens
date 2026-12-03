@@ -33,7 +33,6 @@ interface ModelGroupSelectedMembersProps {
   setMemberStatusFilter: Dispatch<SetStateAction<MemberStatusFilter>>;
 }
 
-/** Render selected model controls and draggable member rows. */
 export function ModelGroupSelectedMembers({
   onAddSources,
   locale,

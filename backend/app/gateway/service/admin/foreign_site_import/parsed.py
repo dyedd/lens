@@ -7,8 +7,6 @@ from .....models.site_import import SiteImportItem
 
 @dataclass
 class ParsedForeignSites:
-    """Outcome of converting one foreign backup file into Lens site imports."""
-
     sites: list[SiteImportItem] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)

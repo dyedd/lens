@@ -90,7 +90,6 @@ function removeFormItems(
   };
 }
 
-/** Derive folded members and manage editor member operations. */
 export function useGroupMembers(
   form: FormState,
   evaluatedItems: ModelGroup["items"],
@@ -175,8 +174,6 @@ export function useGroupMembers(
       if (!restoredItems.length) return current;
       return {
         ...current,
-        // Exclusions are stored disabled; bringing one back turns it on.
-        // Restored members join at the end, like every new member.
         items: [
           ...current.items,
           ...restoredItems.map((item) => ({

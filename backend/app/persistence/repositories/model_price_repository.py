@@ -167,7 +167,6 @@ class ModelPriceRepository:
         rate_multiplier: float | None = None,
         image_input_tokens: int = 0,
     ) -> ModelCostEstimate:
-        """Estimate input, output, and total cost for a priced model."""
         if not model_name:
             return ModelCostEstimate()
 
@@ -234,7 +233,6 @@ class ModelPriceRepository:
         )
 
     async def list_model_prices(self) -> ModelPriceListResponse:
-        """Return model group prices and the latest synchronization time."""
         async with self._session_factory() as session:
             price_rows = (
                 (
@@ -347,7 +345,6 @@ class ModelPriceRepository:
     async def upsert_model_price(
         self, model_key: str, payload: ModelPriceUpdate
     ) -> ModelPriceItem:
-        """Create or update pricing for an existing model group."""
         model_key = canonical_model_price_key(model_key)
         if not model_key:
             raise InvalidInputError("Model key is required")
@@ -474,7 +471,6 @@ class ModelPriceRepository:
     async def replace_model_prices(
         self, model_prices: list[dict[str, int | float | str]]
     ) -> None:
-        """Replace all persisted model prices with the supplied entries."""
         await _replace_model_prices(self._session_factory, model_prices)
 
     async def sync_model_prices(

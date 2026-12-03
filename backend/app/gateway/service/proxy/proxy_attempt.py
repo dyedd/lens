@@ -70,8 +70,6 @@ from .routing_request import apply_reasoning_intent
 
 @dataclass(slots=True)
 class AttemptRequest:
-    """Per-request facts a failover loop passes to every target attempt."""
-
     protocol: ProtocolKind
     body: dict[str, Any]
     runtime: RuntimeSettings
@@ -112,8 +110,6 @@ class LogFailure:
 
 @dataclass(slots=True)
 class FailureLedger:
-    """Accumulate failed-target diagnostics and select the final client error."""
-
     errors: list[str] = field(default_factory=list)
     status_codes: list[int | None] = field(default_factory=list)
     error_types: list[str] = field(default_factory=list)
@@ -146,8 +142,6 @@ class FailureLedger:
 
 @dataclass(slots=True)
 class _AttemptRun:
-    """State one target attempt accumulates from start to logged outcome."""
-
     request: AttemptRequest
     plan: RoutingPlan
     target: RouteTarget
@@ -213,11 +207,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
         if target.model_name:
             upstream_body["model"] = target.model_name
         if channel.protocol == ProtocolKind.OPENAI_RESPONSES:
-            # Codex >= 0.149 nests tool definitions in `input` items of type
-            # `additional_tools`; not every Responses upstream accepts that
-            # encoding, while all of them read the top-level `tools` array.
             upstream_body = lift_additional_tools(upstream_body)
-        # A history can carry reasoning state this upstream cannot read.
         upstream_body = strip_foreign_reasoning(
             upstream_body, channel.protocol, target.model_name
         )
@@ -507,7 +497,6 @@ async def _finalize_stream_request(
     target: RouteTarget,
     was_probe: bool,
 ) -> None:
-    """Background close-out of a streamed attempt: route health, then the log row."""
     if log_ctx.privacy is not None and result.stream_capture is not None:
         result.stream_capture.errors[:] = [
             log_ctx.privacy.clean_log(error) or "Stream failed"
@@ -637,7 +626,6 @@ async def _record_target_failure(
     upstream_body: dict[str, Any],
     request_content: str | None = None,
 ) -> Response | None:
-    """Log the failed attempt, feed cooldowns, and honor stop-fallback."""
     channel = run.target.channel
     message = format_channel_error(
         run.request.privacy.clean_log(
@@ -716,14 +704,11 @@ def _final_upstream_failure(
     for error, status_code in zip(errors, failure_status_codes, strict=False):
         if _is_request_too_large_error(status_code, error):
             return 413, "request_too_large", error
-    # Every target rejected the request itself, e.g. as longer than its context.
     if (
         errors
         and failure_status_codes
         and all(status_code in (400, 422) for status_code in failure_status_codes)
     ):
-        # A request Lens itself could not convert is a client error, not an
-        # upstream failure: no target ever saw it.
         error_type = (
             "bad_request"
             if failure_error_types

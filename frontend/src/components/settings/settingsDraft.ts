@@ -154,7 +154,6 @@ function serializeCorsOrigins(rawValue: string) {
   return items.includes("*") ? "*" : items.join(",");
 }
 
-/** Create the initial settings form draft. */
 export function createEmptySettingsDraft(): SettingsDraft {
   return {
     ...SETTINGS_DEFAULTS,
@@ -164,7 +163,6 @@ export function createEmptySettingsDraft(): SettingsDraft {
   };
 }
 
-/** Report whether the current draft needs a new automatic save attempt. */
 export function shouldAutoSaveSettingsDraft(
   draft: SettingsDraft,
   savedDraft: string | null,
@@ -177,7 +175,6 @@ export function shouldAutoSaveSettingsDraft(
   return serializedDraft !== savedDraft && serializedDraft !== submittedDraft;
 }
 
-/** Convert persisted setting items into the editable settings draft. */
 export function createSettingsDraft(
   items: SettingItem[] | undefined,
 ): SettingsDraft {
@@ -308,7 +305,6 @@ export function createSettingsDraft(
   };
 }
 
-/** Convert an editable settings draft into API setting items. */
 export function createSettingItems(draft: SettingsDraft): SettingItem[] {
   return [
     { key: "privacy_config", value: JSON.stringify(draft.privacyConfig) },

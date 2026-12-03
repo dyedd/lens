@@ -32,13 +32,10 @@ class RouteSelection:
     fallbacks: list[RouteTarget] = field(default_factory=list)
 
     def ordered(self) -> list[RouteTarget]:
-        """Return the primary followed by every fallback in selection order."""
         return [self.primary, *self.fallbacks]
 
 
 class RouteHealth(Protocol):
-    """What route planning needs to know about target health."""
-
     def is_target_available(self, target: RouteTarget, *, now: float) -> bool: ...
 
     def cooldown_remaining_seconds(
@@ -130,22 +127,21 @@ class RoutePlanner:
             route_targets=route_targets,
             required_context_tokens=required_context_tokens,
         )
-        now = monotonic()
-        available = [
-            target
-            for target in pool
-            if self._health.is_target_available(target, now=now)
-        ]
-        cooling = [
-            target
-            for target in pool
-            if not self._health.is_target_available(target, now=now)
-        ]
-        if not available and not cooling:
+        if not pool:
             detail = f"No enabled channels available for protocol={protocol.value}"
             if requested_model:
                 detail = f"No enabled channels matched {requested_model}"
             raise RoutingError(detail)
+
+        now = monotonic()
+        available: list[RouteTarget] = []
+        cooling: list[tuple[RouteTarget, float]] = []
+        for target in pool:
+            remaining_seconds = self._health.cooldown_remaining_seconds(target, now=now)
+            if remaining_seconds <= 0.0:
+                available.append(target)
+            else:
+                cooling.append((target, remaining_seconds))
 
         route_key = cursor_key or protocol.value
         preferred_priority = max(
@@ -162,7 +158,7 @@ class RoutePlanner:
             for target in available
             if endpoint_priority(target.channel, protocol) < preferred_priority
         ]
-        ordered_available = [
+        ordered_targets = [
             *self._order_available(preferred_available, route_key, strategy),
             *self._order_available(
                 fallback_available,
@@ -177,21 +173,18 @@ class RoutePlanner:
             if until <= now:
                 self._affinity.pop(route_key, None)
             else:
-                for index, target in enumerate(ordered_available):
+                for index, target in enumerate(ordered_targets):
                     if target_key(target) == target_key(affinity_target):
-                        ordered_available.insert(0, ordered_available.pop(index))
+                        ordered_targets.insert(0, ordered_targets.pop(index))
                         break
         cooling.sort(
-            key=lambda target: (
-                -endpoint_priority(target.channel, protocol),
-                self._health.cooldown_remaining_seconds(target, now=now),
+            key=lambda cooling_target: (
+                -endpoint_priority(cooling_target[0].channel, protocol),
+                cooling_target[1],
             )
         )
-        primary = ordered_available[0] if ordered_available else cooling[0]
-        remaining = ordered_available[1:] if ordered_available else cooling[1:]
-        if cooling and ordered_available:
-            remaining = [*remaining, *cooling]
-        return RouteSelection(primary=primary, fallbacks=remaining)
+        ordered_targets.extend(target for target, _ in cooling)
+        return RouteSelection(primary=ordered_targets[0], fallbacks=ordered_targets[1:])
 
     def _order_available(
         self,
@@ -205,7 +198,7 @@ class RoutePlanner:
             return []
         if strategy == RoutingStrategy.FAILOVER:
             return list(available)
-        members: dict[tuple[str, str | None, str | None], RouteTarget] = {}
+        target_by_member: dict[tuple[str, str | None, str | None], RouteTarget] = {}
         for target in available:
             member_key = (
                 target.channel.site_id
@@ -213,11 +206,12 @@ class RoutePlanner:
                 target.credential_id,
                 target.model_name,
             )
-            members.setdefault(member_key, target)
-        member_targets = list(members.values())
-        # 同一密钥的多个出口只占一个轮询位置，其余出口保留用于故障切换。
-        primary_index = self._swrr_pick_index(member_targets, route_key, mutate=mutate)
-        primary = member_targets[primary_index]
+            target_by_member.setdefault(member_key, target)
+        round_robin_targets = list(target_by_member.values())
+        primary_index = self._swrr_pick_index(
+            round_robin_targets, route_key, mutate=mutate
+        )
+        primary = round_robin_targets[primary_index]
         fallbacks = [target for target in available if target is not primary]
         fallbacks.sort(key=self._health.score, reverse=True)
         return [primary, *fallbacks]
@@ -284,8 +278,6 @@ class RoutePlanner:
             and target.channel.endpoint_kind != "models"
         ]
         pool = _keep_targets_fitting_context(pool, required_context_tokens)
-        # Native protocol targets win over converted ones regardless of health:
-        # a converted sibling must not shadow the channel's own protocol.
         return self._prefer_native_targets(pool, protocol)
 
     @staticmethod

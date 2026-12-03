@@ -19,7 +19,6 @@ from ..tasks.litellm_sync_tasks import ModelPriceSyncError, sync_litellm_metadat
 async def list_model_prices(
     _: Any = Depends(get_current_admin),
 ) -> ModelPriceListResponse:
-    """List configured model prices."""
     return await app_state.model_price_repo.list_model_prices()
 
 

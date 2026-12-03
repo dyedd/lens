@@ -39,7 +39,6 @@ type GroupCommandOptions = {
   setForm: Dispatch<SetStateAction<FormState>>;
 };
 
-/** Manage persistence commands for model groups and model placement. */
 export function useGroupCommands({
   editingId,
   form,
@@ -71,7 +70,6 @@ export function useGroupCommands({
     return id;
   }
 
-  /** Run one persistence action under a busy marker, toasting failures. */
   async function runCommand(
     marker: string,
     failureMessage: string,
@@ -326,7 +324,6 @@ export function useGroupCommands({
     );
   }
 
-  /** Merge a group into another; the backend repoints references. */
   async function mergeGroup(source: ModelGroup, target: SimilarGroupView) {
     const payload: ModelGroupMergeRequest = { target_group_id: target.id };
     const merged = await runCommand(
@@ -349,7 +346,6 @@ export function useGroupCommands({
     return true;
   }
 
-  /** Save unplaced model names as members of an existing group. */
   async function addModelsToGroup(groupId: string, modelNames: string[]) {
     const group = groups.find((item) => item.id === groupId);
     if (!group) return;
@@ -373,7 +369,6 @@ export function useGroupCommands({
     }
   }
 
-  /** Create one own group per model name, then refresh once. */
   async function createOwnGroups(modelNames: string[]) {
     const names = [
       ...new Set(modelNames.map((name) => name.trim()).filter(Boolean)),
@@ -400,7 +395,6 @@ export function useGroupCommands({
     return true;
   }
 
-  /** Create a group and save the given models as its members. */
   async function createGroupForModels(name: string, modelNames: string[]) {
     const created = await runCommand(
       `place:${name}`,
@@ -421,7 +415,6 @@ export function useGroupCommands({
     }
   }
 
-  /** Let the backend place every unplaced name that no longer collides. */
   async function autoPlaceModels() {
     const payload: ModelGroupPlacementRequest = { model_names: null };
     setBusyId("placement");
@@ -451,7 +444,6 @@ export function useGroupCommands({
     }
   }
 
-  /** Remove unplaced model names from every channel offering them. */
   function removeUnplacedModels(modelNames: string[]) {
     const payload: UnplacedModelRemovalRequest = { model_names: modelNames };
     return runCommand(

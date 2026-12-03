@@ -7,16 +7,12 @@ import {
 import type { Locale } from "./channelTypes";
 
 type Props = {
-  /** Distinct keys serving the row, in display order. */
   keys: Array<{ id: string; label: string }>;
-  /** Keys that could serve the row; when all of them do, one badge says so. */
   totalCount: number;
-  /** Tooltip lines, one per key and URL pair. */
   details: string[];
   locale: Locale;
 };
 
-/** Shows which keys serve one model row, with details in a tooltip. */
 export function CredentialBadges({ keys, totalCount, details, locale }: Props) {
   if (!keys.length) {
     return <span className="text-xs text-muted-foreground">-</span>;

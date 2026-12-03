@@ -76,7 +76,6 @@ type Props = {
   visibleGroups: GroupRow[];
   unplacedModels: UnplacedModel[];
   joinableGroupIds: Set<string>;
-  /** Join targets for the panel's multi-select bulk action. */
   joinableGroups: Array<{ id: string; name: string }>;
   isLoading: boolean;
   search: string;
@@ -111,7 +110,6 @@ type Props = {
   onOpenSyncRuns: () => void;
 };
 
-/** Renders unplaced models and the model group list as a toolbar and table. */
 export function GroupsOverview({
   locale,
   visibleGroups,

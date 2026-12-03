@@ -39,7 +39,10 @@ def _chat_stream_payload_has_output(payload: dict[str, Any]) -> bool:
 
     for choice in choices:
         delta = choice.delta
-        if _has_non_empty_stream_value(stringify_text_content(delta.content)):
+        if (
+            _has_non_empty_stream_value(stringify_text_content(delta.content))
+            or delta.refusal
+        ):
             return True
         if _has_non_empty_stream_value(delta.reasoning_content):
             return True

@@ -13,7 +13,6 @@ type ThemeValue = {
 
 const ThemeContext = createContext<ThemeValue | null>(null);
 
-/** Provides color-theme controls to client components. */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const preference = window.matchMedia(SYSTEM_COLOR_SCHEME_QUERY);
@@ -64,7 +63,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Returns the active color-theme controls. */
 export function useTheme() {
   const value = useContext(ThemeContext);
   if (!value) {

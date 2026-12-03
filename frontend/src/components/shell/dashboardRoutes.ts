@@ -35,7 +35,6 @@ export const DASHBOARD_ROUTES: Record<DashboardView, DashboardHref> = {
   backups: "/backups",
 };
 
-/** Resolves the active dashboard view from a pathname. */
 export function getDashboardViewFromPathname(pathname: string): DashboardView {
   for (const [view, href] of Object.entries(DASHBOARD_ROUTES) as [
     DashboardView,

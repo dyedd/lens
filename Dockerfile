@@ -65,8 +65,6 @@ RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --locked --no-dev --package lens --link-mode=copy
 
 COPY --chmod=755 scripts/docker/app-entrypoint.sh /usr/local/bin/app-entrypoint
-# vite.config.ts writes the build into the Python package, so the path mirrors
-# the repository layout: /app/frontend/../backend/app/frontend.
 COPY --from=ui-builder /app/backend/app/frontend /app/backend/app/frontend
 
 EXPOSE 3000

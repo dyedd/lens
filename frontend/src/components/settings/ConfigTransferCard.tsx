@@ -7,7 +7,6 @@ import { ConfigExportCard } from "./config-transfer/ConfigExportCard";
 import { ConfigImportCard } from "./config-transfer/ConfigImportCard";
 import { ForeignImportCard } from "./config-transfer/ForeignImportCard";
 
-/** Renders backup export, restore, and foreign channel migration. */
 export function ConfigTransferCard({ locale }: { locale: Locale }) {
   return (
     <SettingsPage>

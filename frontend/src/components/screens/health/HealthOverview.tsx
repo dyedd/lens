@@ -39,7 +39,6 @@ type Props = {
   onPageSizeChange: (size: (typeof PAGE_SIZE_OPTIONS)[number]) => void;
 };
 
-/** Renders model-group health as a toolbar and table. */
 export function HealthOverview({
   locale,
   items,

@@ -1002,6 +1002,135 @@ def test_native_stream_without_terminal_event_fails_and_logs_parsed_events(
     assert json.loads(response_content)
 
 
+@pytest.mark.parametrize("with_text", [False, True], ids=["refusal", "mixed"])
+def test_openai_stream_conversion_preserves_refusal_parts(
+    client,
+    admin_headers,
+    monkeypatch,
+    create_site_group_and_key,
+    create_site,
+    create_model_group,
+    with_text,
+) -> None:
+    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    from app.gateway.service.streaming import detect
+
+    _, _, key = create_site_group_and_key(model_name="chat-model")
+    create_site(
+        valid_site_payload(
+            name="Responses",
+            base_id="base-r",
+            credential_id="cred-r",
+            protocol_config_id="pc-r",
+            protocols=["openai_responses"],
+            model_name="responses-model",
+        )
+    )
+    create_model_group(
+        name="responses-model",
+        items=[
+            {
+                "channel_id": "pc-r_openai_responses",
+                "credential_id": "cred-r",
+                "model_name": "responses-model",
+                "enabled": True,
+            }
+        ],
+    )
+    deltas = [{"refusal": "I cannot"}, {"refusal": " help."}]
+    expected_parts = [{"type": "refusal", "refusal": "I cannot help."}]
+    if with_text:
+        deltas[0]["content"] = "Before. "
+        deltas.append({"content": " After."})
+        expected_parts = [
+            {"type": "output_text", "text": "Before. ", "annotations": []},
+            *expected_parts,
+            {"type": "output_text", "text": " After.", "annotations": []},
+        ]
+    choices = [{"delta": delta, "index": 0} for delta in deltas]
+    choices.append({"delta": {}, "index": 0, "finish_reason": "stop"})
+    upstream_sse = (
+        "".join(f"data: {json.dumps({'choices': [choice]})}\n\n" for choice in choices)
+        + "data: [DONE]\n\n"
+    )
+
+    async def send(_client, upstream, *, stream, body_bytes):
+        assert stream
+        return httpx.Response(
+            200,
+            stream=_Chunks(upstream_sse.encode()),
+            headers={"content-type": "text/event-stream"},
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    monkeypatch.setattr(detect, "elapsed_ms", lambda started_at: 17)
+    headers = gateway_headers(key)
+    result = client.post(
+        "/v1/responses",
+        headers=headers,
+        json={"model": "chat-model", "stream": True, "input": "hello"},
+    )
+    assert result.status_code == 200, result.text
+    assert result.text.endswith("data: [DONE]\n\n")
+    events = _events(result.text)
+    assert events[-1]["type"] == "response.completed"
+    [message] = events[-1]["response"]["output"]
+    assert message["content"] == expected_parts
+    assert events[-2]["type"] == "response.output_item.done"
+    assert events[-2]["item"] == message
+    for index, part in enumerate(expected_parts):
+        frames = [event for event in events if event.get("content_index") == index]
+        assert all(
+            event["item_id"] == message["id"] and event["output_index"] == 0
+            for event in frames
+        )
+        event_type = part["type"]
+        field = "refusal" if event_type == "refusal" else "text"
+        assert frames[0]["type"] == "response.content_part.added"
+        assert frames[0]["part"] == {**part, field: ""}
+        assert all(
+            event["type"] == f"response.{event_type}.delta" for event in frames[1:-2]
+        )
+        assert "".join(event["delta"] for event in frames[1:-2]) == part[field]
+        assert frames[-2]["type"] == f"response.{event_type}.done"
+        assert frames[-2][field] == part[field]
+        if event_type == "output_text":
+            assert all(frame["logprobs"] == [] for frame in frames[1:-1])
+        assert frames[-1]["type"] == "response.content_part.done"
+        assert frames[-1]["part"] == part
+    log = client.get("/api/admin/request-logs/page", headers=admin_headers).json()[
+        "items"
+    ][0]
+    assert log["first_token_latency_ms"] == 17
+
+    upstream_sse = result.text
+    result = client.post(
+        "/v1/chat/completions",
+        headers=headers,
+        json={
+            "model": "responses-model",
+            "stream": True,
+            "messages": [{"role": "user", "content": "hello"}],
+        },
+    )
+    assert result.status_code == 200, result.text
+    assert result.text.endswith("data: [DONE]\n\n")
+    choices = [choice for event in _events(result.text) for choice in event["choices"]]
+    assert choices[-1]["finish_reason"] == "stop"
+    assert [
+        (field, text)
+        for choice in choices
+        for field, text in choice["delta"].items()
+        if field in {"content", "refusal"} and text
+    ] == [
+        (field, delta[field])
+        for delta in deltas
+        for field in ("content", "refusal")
+        if field in delta
+    ]
+
+
 def test_responses_stream_completes_identity_only_function_call(
     client,
     monkeypatch,

@@ -14,7 +14,6 @@ export function modelSourceKey(item: Omit<PickerModelItem, "context_window">) {
   ]);
 }
 
-/** Builds a stable model key scoped to a protocol configuration. */
 export function protocolConfigModelKey(
   protocolConfig: Pick<FormProtocolConfig, "id">,
   model: Pick<FormModel, "credential_id" | "model_name">,
@@ -31,7 +30,6 @@ export function aggregateModelGroupKey(modelName: string) {
   return JSON.stringify(["model", modelName]);
 }
 
-/** Merges form models that represent the same persisted model rows. */
 export function coalesceFormModels(models: FormModel[]) {
   const groups = new Map<string, FormModel>();
   for (const model of models) {
@@ -59,7 +57,6 @@ export function coalesceFormModels(models: FormModel[]) {
   return Array.from(groups.values());
 }
 
-/** Returns the unique protocols supported by a form model. */
 export function modelSupportedProtocols(
   model: Pick<FormModel, "protocols"> | null | undefined,
 ): ProtocolKind[] {

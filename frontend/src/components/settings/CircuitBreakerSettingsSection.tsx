@@ -394,8 +394,6 @@ function _getCircuitBreakerFieldGroups(
   ];
 }
 
-/** Render circuit breaker and health scoring settings. */
-
 export function CircuitBreakerSettingsSection({
   locale,
   settings,

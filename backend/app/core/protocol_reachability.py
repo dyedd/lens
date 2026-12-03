@@ -13,10 +13,6 @@ CHAT_PROTOCOLS: frozenset[ProtocolKind] = frozenset(
     }
 )
 
-# Every chat protocol can serve every other one, because conversion goes
-# through the unified protocol: one parser and one builder per protocol
-# instead of a converter per pair. Same-protocol traffic is forwarded without
-# converting, and non-chat modalities (embedding, image, rerank) stay native.
 SUPPORTED_CONVERSIONS: frozenset[tuple[ProtocolKind, ProtocolKind]] = frozenset(
     (upstream, client)
     for upstream in CHAT_PROTOCOLS
@@ -28,7 +24,6 @@ SUPPORTED_CONVERSIONS: frozenset[tuple[ProtocolKind, ProtocolKind]] = frozenset(
 def can_reach_protocol(
     upstream_protocol: ProtocolKind, client_protocol: ProtocolKind
 ) -> bool:
-    """Return whether an upstream protocol can serve a client protocol."""
     if upstream_protocol == client_protocol:
         return True
     return (upstream_protocol, client_protocol) in SUPPORTED_CONVERSIONS
@@ -37,7 +32,6 @@ def can_reach_protocol(
 def infer_client_protocols(
     upstream_protocols: Iterable[ProtocolKind | None],
 ) -> list[ProtocolKind]:
-    """Return every client protocol served by the configured upstream protocols."""
     upstream_set = {protocol for protocol in upstream_protocols if protocol is not None}
     return [
         client_protocol

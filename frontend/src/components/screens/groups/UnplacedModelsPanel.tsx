@@ -33,7 +33,6 @@ interface UnplacedModelsPanelProps {
   busyId: string | null;
   /** Execution groups; route groups ignore match rules so cannot be joined. */
   joinableGroupIds: Set<string>;
-  /** Join targets for the multi-select bulk action. */
   joinableGroups: Array<{ id: string; name: string }>;
   onAddModelsToGroup: (groupId: string, modelNames: string[]) => void;
   onCreateGroupForModels: (name: string, modelNames: string[]) => void;
@@ -120,7 +119,6 @@ function UnplacedModelName({
   );
 }
 
-/** List channel model names held back by match-key collisions. */
 export function UnplacedModelsPanel({
   locale,
   unplacedModels,

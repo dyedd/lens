@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Register the application's exception-to-response handlers."""
     exception_mapping: list[tuple[type[Exception], Callable]] = [
         (StarletteHTTPException, handle_http_exception),
         (RequestValidationError, handle_validation_error),
@@ -44,7 +43,6 @@ def register_exception_handlers(app: FastAPI) -> None:
 async def handle_http_exception(
     request: Request, exc: StarletteHTTPException
 ) -> JSONResponse:
-    """Convert an HTTP exception into the request protocol's error shape."""
     status_code = int(exc.status_code)
     detail = getattr(exc, "detail", None)
     details = None
@@ -63,7 +61,6 @@ async def handle_http_exception(
 async def handle_validation_error(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    """Convert request validation failures into a stable error response."""
     return build_error_response(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         error_type="validation_error",
@@ -76,7 +73,6 @@ async def handle_validation_error(
 async def handle_invalid_token_error(
     request: Request, __: jwt.InvalidTokenError
 ) -> JSONResponse:
-    """Return the stable authentication response for an invalid token."""
     return build_error_response(
         status_code=status.HTTP_401_UNAUTHORIZED,
         error_type="unauthorized",
@@ -88,7 +84,6 @@ async def handle_invalid_token_error(
 async def handle_cronjob_already_running(
     request: Request, exc: CronjobAlreadyRunningError
 ) -> JSONResponse:
-    """Return a conflict response for a concurrently running cron job."""
     task_id = exc.args[0] if exc.args else ""
     message = f"Cron job is already running: {task_id}" if task_id else str(exc)
     return build_error_response(
@@ -100,7 +95,6 @@ async def handle_cronjob_already_running(
 
 
 async def handle_lens_error(request: Request, exc: LensError) -> JSONResponse:
-    """Return an expected application error without guessing from its class."""
     return build_error_response(
         status_code=exc.status_code,
         error_type=exc.error_type,
@@ -113,7 +107,6 @@ async def handle_lens_error(request: Request, exc: LensError) -> JSONResponse:
 async def handle_json_decode_error(
     request: Request, __: json.JSONDecodeError
 ) -> JSONResponse:
-    """Return a bad-request response for malformed JSON."""
     return build_error_response(
         status_code=status.HTTP_400_BAD_REQUEST,
         error_type="bad_request",
@@ -123,7 +116,6 @@ async def handle_json_decode_error(
 
 
 async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-    """Log and hide unexpected application failures."""
     logger.exception("Unhandled API error")
     return build_error_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -136,14 +128,12 @@ async def handle_unexpected_error(request: Request, exc: Exception) -> JSONRespo
 async def handle_operational_error(
     request: Request, exc: OperationalError
 ) -> JSONResponse:
-    """Convert a database operational failure into a stable response."""
     return build_database_error_response(exc, request)
 
 
 async def dynamic_cors_middleware(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """Apply runtime CORS settings."""
     token = bind_app_state(request.app.state.app_state)
     try:
         if request.method == "OPTIONS":
@@ -176,7 +166,6 @@ async def dynamic_cors_middleware(
 
 
 async def _cors_preflight_response(request: Request) -> Response:
-    """Return a preflight response using the configured allowed origins."""
     runtime = await app_state.settings_repo.get_runtime_settings()
     allow_origins = runtime["cors_allow_origins"]
     origin = request.headers.get("origin", "")

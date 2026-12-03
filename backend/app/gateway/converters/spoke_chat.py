@@ -1,10 +1,4 @@
-"""Chat Completions spoke: wire payloads <-> unified request.
-
-Parsing covers the OpenAI Chat Completions request and response shapes
-(including ``reasoning_content`` and the streaming tool-call repair already
-handled by ``chat_stream``); building covers the same shapes for an upstream
-that speaks Chat Completions.
-"""
+"""Convert Chat Completions request and response bodies."""
 
 from __future__ import annotations
 
@@ -52,7 +46,6 @@ _MAX_TOKEN_KEYS = ("max_completion_tokens", "max_tokens")
 
 
 def parse_chat_request(body: Mapping[str, Any]) -> UnifiedRequest:
-    """Parse a Chat Completions request body into the unified request."""
     messages = body.get("messages")
     if not isinstance(messages, list):
         raise ValueError("Chat request messages must be an array")
@@ -78,12 +71,8 @@ def parse_chat_request(body: Mapping[str, Any]) -> UnifiedRequest:
         role = message.get("role") if isinstance(message, Mapping) else None
         if isinstance(role, str) and role in {"system", "developer"}:
             if not seen_conversation:
-                # Leading instructions live beside the history in the unified
-                # request, matching the Anthropic and Gemini representations.
                 request.system.extend(_chat_content_parts(message.get("content")))
                 continue
-            # A system message mid-conversation keeps its position so a target
-            # without mid-turn system turns can demote it in place.
             request.messages.append(
                 Message(
                     role=MessageRole.SYSTEM,
@@ -97,7 +86,6 @@ def parse_chat_request(body: Mapping[str, Any]) -> UnifiedRequest:
 
 
 def build_chat_request(request: UnifiedRequest) -> dict[str, Any]:
-    """Build a Chat Completions request body from the unified request."""
     messages: list[dict[str, Any]] = []
     drops = capabilities.ContentDrops()
     if request.system:
@@ -158,8 +146,6 @@ def build_chat_request(request: UnifiedRequest) -> dict[str, Any]:
     if request.user_id:
         body["user"] = request.user_id
     continuation = request.continuation
-    # Chat has no server-side conversation state, so a replayed response id can
-    # never be honoured here; the caller must resend full history.
     for key, value in (
         ("prompt_cache_key", continuation.prompt_cache_key),
         ("service_tier", continuation.service_tier),
@@ -177,7 +163,6 @@ def build_chat_request(request: UnifiedRequest) -> dict[str, Any]:
 
 
 def parse_chat_response(body: Mapping[str, Any]) -> UnifiedResponse:
-    """Parse a Chat Completions response body into the unified response."""
     choices = body.get("choices")
     if not isinstance(choices, list) or not choices:
         raise ValueError("Chat response must contain choices")
@@ -199,7 +184,6 @@ def parse_chat_response(body: Mapping[str, Any]) -> UnifiedResponse:
 
 
 def build_chat_response(response: UnifiedResponse) -> dict[str, Any]:
-    """Build a Chat Completions response body from the unified response."""
     text_parts: list[str] = []
     tool_calls: list[dict[str, Any]] = []
     reasoning: list[str] = []
@@ -289,7 +273,6 @@ def _chat_generation_config(body: Mapping[str, Any]) -> GenerationConfig:
 
 
 def _chat_continuation(body: Mapping[str, Any]) -> Continuation:
-    """Collect the server-side state fields Chat exposes, if any."""
     store = body.get("store")
     return Continuation(
         prompt_cache_key=_optional_string(body.get("prompt_cache_key")) or "",
@@ -618,9 +601,6 @@ def _message_to_chat(
     if message.role == MessageRole.TOOL:
         return _tool_message_to_chat(message)
     if message.role == MessageRole.SYSTEM:
-        # Mid-conversation system content has no place in a Chat history, so it
-        # is demoted to a user turn wrapped as a system reminder: the model still
-        # sees a directive, and the conversation order survives.
         text = "\n".join(
             part.text for part in message.parts if isinstance(part, TextPart)
         )
@@ -726,7 +706,6 @@ def _server_tool_note(part: ServerToolPart) -> str:
 
 
 def _parts_to_chat_content(parts: list[ContentPart]) -> Any:
-    """Build Chat message content: a bare string, or text plus media parts."""
     text: list[str] = []
     media: list[dict[str, Any]] = []
     for part in parts:

@@ -27,7 +27,6 @@ export type ForeignSiteImportPreview = {
   payload: { sites: unknown[] } | null;
 };
 
-/** Uploads a foreign backup file and previews the sites it would import. */
 export async function previewForeignSiteImport(
   file: File,
   signal: AbortSignal,

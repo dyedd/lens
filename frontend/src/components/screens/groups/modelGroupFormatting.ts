@@ -16,7 +16,6 @@ export const STRATEGY_OPTIONS: Array<{
   { value: "round_robin", zh: "平滑轮询", en: "Round Robin" },
 ];
 
-/** Return the localized label for a routing strategy. */
 export function strategyLabel(
   strategy: RoutingStrategy,
   locale: "zh-CN" | "en-US",
@@ -89,7 +88,6 @@ function formatUrlHost(url: string) {
   }
 }
 
-/** Format the full key identity: site · key remark · mask · URL host. */
 export function formatCredentialIdentity(
   item: CredentialIdentity,
   locale: "zh-CN" | "en-US",
@@ -128,7 +126,6 @@ export function formatMemberIdentity(
     .join(" · ");
 }
 
-/** Format a model price for compact display. */
 export function formatMoney(value: number) {
   if (value === 0) return "0";
   return new Intl.NumberFormat("en-US", {
@@ -137,12 +134,10 @@ export function formatMoney(value: number) {
   }).format(value);
 }
 
-/** Return whether a group has at least one currently usable member. */
 export function isGroupEnabled(group: Pick<ModelGroup, "items">) {
   return group.items.some((item) => item.state === "ready");
 }
 
-/** Return a copy with one item moved between valid indexes. */
 export function moveItems<T>(items: T[], fromIndex: number, toIndex: number) {
   if (
     fromIndex === toIndex ||
@@ -190,7 +185,6 @@ export function modelGroupChannelKey(
   return siteId ? `site:${siteId}` : `channel:${channelId}`;
 }
 
-/** Fold stored group items into display members with availability state. */
 export function buildGroupDisplayMembers(
   items: ModelGroup["items"],
 ): GroupDisplayMember[] {

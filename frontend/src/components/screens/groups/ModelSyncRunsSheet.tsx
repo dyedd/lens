@@ -38,7 +38,6 @@ function formatChange(change: ModelGroupMemberChange, locale: Locale) {
     : `${change.model_name} → ${change.group_name}${where ? ` (${where})` : ""}`;
 }
 
-/** Turn one run into the stage sections that changed, in pipeline order. */
 function buildRunSections(
   run: ChannelModelSyncResponse,
   locale: Locale,
@@ -134,7 +133,6 @@ function formatRunSummary(run: ChannelModelSyncResponse, locale: Locale) {
   return parts.length ? parts.join(" · ") : isZh ? "无变化" : "No changes";
 }
 
-/** Show recorded model sync runs and what each pipeline stage changed. */
 export function ModelSyncRunsSheet({
   open,
   locale,
@@ -152,7 +150,10 @@ export function ModelSyncRunsSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="flex flex-col gap-0 sm:max-w-[480px]">
+      <SheetContent
+        aria-describedby={undefined}
+        className="flex flex-col gap-0 sm:max-w-[480px]"
+      >
         <SheetHeader>
           <SheetTitle>{isZh ? "同步记录" : "Sync history"}</SheetTitle>
         </SheetHeader>

@@ -29,7 +29,6 @@ async def list_model_health(
     limit: int = 24,
     offset: int = 0,
 ) -> HealthSummary:
-    """Return a paged request-health summary grouped by model or site."""
     bucket_count = _HEALTH_SUMMARY_BUCKET_COUNT
     bucket_seconds = hours * 3600 // bucket_count
     ended_at = datetime.now(UTC)

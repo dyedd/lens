@@ -29,7 +29,6 @@ def _responses_channel(
     client_protocol: ProtocolKind,
     group_name: str,
 ) -> None:
-    """Point a client-protocol group at a single OpenAI Responses upstream."""
     create_site(
         valid_site_payload(
             protocols=[ProtocolKind.OPENAI_RESPONSES.value],

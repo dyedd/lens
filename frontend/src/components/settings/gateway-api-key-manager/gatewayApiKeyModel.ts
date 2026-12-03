@@ -29,7 +29,6 @@ export const EMPTY_FORM: GatewayApiKeyForm = {
   expiresOn: undefined,
 };
 
-/** Masks a gateway API key while preserving recognizable edge characters. */
 export function maskGatewayKey(value: string) {
   if (!value) {
     return "";
@@ -42,7 +41,6 @@ export function maskGatewayKey(value: string) {
   return `${value.slice(0, 8)}${"*".repeat(6)}${value.slice(-4)}`;
 }
 
-/** Converts a gateway API key into editable form state. */
 export function toGatewayApiKeyForm(
   item: GatewayApiKey | undefined,
   timeZone: string,
@@ -62,7 +60,6 @@ export function toGatewayApiKeyForm(
   };
 }
 
-/** Converts gateway API key form state into an API payload. */
 export function toGatewayApiKeyPayload(
   form: GatewayApiKeyForm,
   timeZone: string,
@@ -79,7 +76,6 @@ export function toGatewayApiKeyPayload(
   return payload;
 }
 
-/** Formats a gateway monetary amount for the selected locale. */
 export function formatGatewayAmount(locale: Locale, value: number) {
   return new Intl.NumberFormat(locale === "zh-CN" ? "zh-CN" : "en-US", {
     minimumFractionDigits: 0,
@@ -87,7 +83,6 @@ export function formatGatewayAmount(locale: Locale, value: number) {
   }).format(value);
 }
 
-/** Formats gateway API key spending against its configured limit. */
 export function formatGatewayLimit(locale: Locale, item: GatewayApiKey) {
   if (item.max_cost_usd > 0) {
     return `${formatGatewayAmount(locale, item.spent_cost_usd)} / ${formatGatewayAmount(locale, item.max_cost_usd)} USD`;
@@ -95,7 +90,6 @@ export function formatGatewayLimit(locale: Locale, item: GatewayApiKey) {
   return `${formatGatewayAmount(locale, item.spent_cost_usd)} / ∞ USD`;
 }
 
-/** Reports whether a gateway API key has expired. */
 export function isGatewayKeyExpired(item: GatewayApiKey) {
   if (!item.expires_at) {
     return false;
@@ -107,12 +101,10 @@ export function isGatewayKeyExpired(item: GatewayApiKey) {
   return expiresAt.getTime() <= Date.now();
 }
 
-/** Reports whether a gateway API key has exhausted its cost limit. */
 export function isGatewayKeyOutOfBalance(item: GatewayApiKey) {
   return item.max_cost_usd > 0 && item.spent_cost_usd >= item.max_cost_usd;
 }
 
-/** Builds selectable gateway model-group options from enabled groups. */
 export function buildGatewayModelGroupOptions(groups: ModelGroup[]) {
   const mapping = new Map<string, GatewayModelGroupOption>();
 

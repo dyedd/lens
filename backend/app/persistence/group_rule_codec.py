@@ -20,7 +20,6 @@ _PARAM_RULES = TypeAdapter(list[ParamOverrideRule])
 def dump_rules(
     rules: Iterable[HeaderRule | ParamOverrideRule | dict[str, Any]],
 ) -> str:
-    # Partial updates arrive as plain dicts (payload.model_dump), saves as models.
     return json.dumps(
         [
             rule.model_dump(mode="json") if isinstance(rule, BaseModel) else rule
@@ -47,7 +46,6 @@ def parse_fallback_group_ids(raw: str) -> list[str]:
 
 
 def group_price_kwargs(price: ModelPriceEntity | None) -> dict[str, Any]:
-    """Price columns defaulted the same way everywhere a group is materialized."""
     pricing_mode = price.pricing_mode if price is not None else "free"
     if price is not None and not any(
         float(getattr(price, field) or 0.0) > 0

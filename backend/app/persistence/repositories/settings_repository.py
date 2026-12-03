@@ -80,7 +80,6 @@ class SettingsRepository:
         return self._clone_settings_items(items)
 
     def invalidate_settings_cache(self) -> None:
-        """Clear cached persisted and runtime settings."""
         self._settings_cache = None
         self._settings_cache_at = 0.0
         self._runtime_settings_cache = None
@@ -112,7 +111,6 @@ class SettingsRepository:
         return items
 
     async def get_runtime_settings(self) -> RuntimeSettings:
-        """Return effective runtime settings with short-lived caching."""
         cached = self._runtime_settings_cache
         if (
             cached is not None
@@ -228,7 +226,6 @@ class SettingsRepository:
         return effective_editable_setting_items(await self.list_settings())
 
     async def list_settings(self) -> list[SettingItem]:
-        """List persisted settings with short-lived caching."""
         cached = self._settings_cache
         if (
             cached is not None
@@ -257,7 +254,6 @@ class SettingsRepository:
             return self._store_settings_cache(items)
 
     async def upsert_settings(self, items: list[SettingItem]) -> list[SettingItem]:
-        """Create or update settings and refresh the cache."""
         if not items:
             return await self.list_settings()
         keys = [item.key for item in items]

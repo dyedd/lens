@@ -172,7 +172,6 @@ export {
   DialogTrigger,
 };
 
-/** Render application dialog content with accessible title metadata. */
 export function AppDialogContent({
   children,
   className,

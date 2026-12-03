@@ -52,7 +52,12 @@ from app.persistence.regex_rule_references import (
 
 from ..channel_store import ChannelStore, bump_channel_config_revision
 from .group_placement import build_group_coverage, build_unplaced_models
-from .group_read import build_group_candidates, hydrate_groups, load_group_items
+from .group_read import (
+    build_group_candidates,
+    hydrate_groups,
+    list_ready_channel_items,
+    load_group_items,
+)
 from .group_reconcile import reconcile_group_members
 from .group_write import (
     exclude_removed_auto_members,
@@ -83,7 +88,6 @@ class ModelGroupRepository:
     async def list_groups(
         self, *, channels: list[ChannelConfig] | None = None
     ) -> list[ModelGroupView]:
-        """Return all model groups with hydrated members and pricing."""
         effective_channels = (
             channels
             if channels is not None
@@ -104,7 +108,6 @@ class ModelGroupRepository:
     async def get_group(
         self, group_id: str, *, channels: list[ChannelConfig] | None = None
     ) -> ModelGroupView:
-        """Return a model group by identifier or raise when it does not exist."""
         effective_channels = (
             channels
             if channels is not None
@@ -153,7 +156,6 @@ class ModelGroupRepository:
         return build_group_candidates(payload, channels)
 
     async def create_group(self, payload: ModelGroupCreate) -> ModelGroupView:
-        """Create and return a validated model group."""
         channels = await self._channel_store.list_channels()
         async with self._session_factory() as session:
             route_group = await validate_group_payload(
@@ -193,7 +195,6 @@ class ModelGroupRepository:
     async def update_group(
         self, group_id: str, payload: ModelGroupUpdate
     ) -> ModelGroupView:
-        """Update and return an existing model group."""
         channels = await self._channel_store.list_channels()
         async with self._session_factory() as session:
             entity = await session.get(ModelGroupEntity, group_id)
@@ -295,11 +296,10 @@ class ModelGroupRepository:
                 entity.match_rule_ids_json = dump_rule_ids([])
 
             if replaces_items:
-                # Only a caller that does not send exclusions gets removed
-                # automatic members excluded for it. The editor sends its own
-                # list, so a member a sync added while it was open is not
-                # mistaken for a removal; reconcile puts that member back.
-                if not entity.route_group_id and payload.excluded_items is None:
+                excludes_removed_automatic_members = (
+                    not entity.route_group_id and payload.excluded_items is None
+                )
+                if excludes_removed_automatic_members:
                     next_excluded_items = [
                         *next_excluded_items,
                         *exclude_removed_auto_members(
@@ -321,8 +321,6 @@ class ModelGroupRepository:
                     next_excluded_items,
                 )
             elif is_renamed:
-                # Renaming a group keeps the members it already has, even the
-                # ones a reconcile joined by the old name.
                 await session.execute(
                     update(ModelGroupItemEntity)
                     .where(ModelGroupItemEntity.group_id == group_id)
@@ -493,7 +491,6 @@ class ModelGroupRepository:
             return hydrated[0]
 
     async def list_group_names(self, *, include_routed: bool = False) -> list[str]:
-        """Return model group names, optionally including routed groups."""
         async with self._session_factory() as session:
             query = select(ModelGroupEntity.name).order_by(ModelGroupEntity.name.asc())
             if not include_routed:
@@ -519,7 +516,6 @@ class ModelGroupRepository:
             return report
 
     async def list_unplaced_models(self) -> list[UnplacedModelView]:
-        """Return channel models not covered by any execution group."""
         channels = await self._channel_store.list_channels()
         groups = await self.list_groups(channels=channels)
         return build_unplaced_models(
@@ -541,13 +537,12 @@ class ModelGroupRepository:
                 )
                 for group in groups
             ],
-            channels,
+            list_ready_channel_items(channels),
         )
 
     async def place_models(
         self, model_names: list[str] | None = None, group_id: str = ""
     ) -> ModelGroupPlacementResponse:
-        """Join same-named groups or create own groups for unplaced models."""
         if group_id:
             return await self._place_models_into_group(model_names or [], group_id)
         if model_names is None:
@@ -571,7 +566,6 @@ class ModelGroupRepository:
     async def _place_models_into_group(
         self, model_names: list[str], group_id: str
     ) -> ModelGroupPlacementResponse:
-        """Save the given names as members of an existing execution group."""
         names = [name.strip() for name in model_names if name.strip()]
         if not names:
             raise InvalidInputError("At least one model name is required")
@@ -593,7 +587,6 @@ class ModelGroupRepository:
     async def remove_unplaced_models(
         self, model_names: list[str]
     ) -> UnplacedModelRemovalResponse:
-        """Remove unplaced model names from every channel that still offers them."""
         names = set(model_names)
         unplaced_names = {view.model_name for view in await self.list_unplaced_models()}
         if covered := sorted(names - unplaced_names):

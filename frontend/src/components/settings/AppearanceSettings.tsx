@@ -18,7 +18,6 @@ interface AppearanceSettingsProps {
   onTimeZoneChange: (value: string) => void;
 }
 
-/** Renders localization and branding settings. */
 export function AppearanceSettings({
   siteName,
   siteLogoUrl,

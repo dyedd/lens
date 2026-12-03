@@ -8,7 +8,6 @@ export type ModelPrefixOption = {
 };
 export type SelectedModelPrefix = "all" | string;
 
-/** Builds localized model-family filter options from model names. */
 export function buildModelPrefixOptions(
   names: string[],
   locale: Locale,
@@ -38,7 +37,6 @@ export function buildModelPrefixOptions(
   ];
 }
 
-/** Falls back to the all-model option when a selected prefix is unavailable. */
 export function resolveEffectiveModelPrefix(
   options: ModelPrefixOption[],
   selected: SelectedModelPrefix,

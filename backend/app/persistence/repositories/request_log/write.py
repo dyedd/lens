@@ -22,7 +22,6 @@ from .types import (
 
 
 def protocol_config_id_for_channel(channel_id: str | None) -> str | None:
-    """Attribute a runtime channel ID to its protocol configuration."""
     if not channel_id:
         return None
     return protocol_config_id_from_runtime_channel_id(channel_id)
@@ -121,7 +120,6 @@ class RequestLogCommands:
         first_token_latency_ms: int | None = None,
         latency_ms: int | None = None,
     ) -> None:
-        """Update runtime latency fields for an existing request log."""
         values: dict[str, int] = {}
         if first_token_latency_ms is not None:
             values["first_token_latency_ms"] = max(first_token_latency_ms, 0)

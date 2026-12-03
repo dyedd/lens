@@ -59,7 +59,6 @@ function statusHint(item: GatewayApiKey, locale: Locale) {
   return null;
 }
 
-/** Renders the gateway API key list and empty state. */
 export function GatewayApiKeyTable({
   locale,
   gatewayKeys,

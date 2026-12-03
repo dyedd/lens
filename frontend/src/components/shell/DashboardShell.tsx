@@ -58,7 +58,6 @@ function createQueryClient(profile: AdminProfile) {
   return client;
 }
 
-/** Renders the authenticated dashboard navigation and content shell. */
 export function DashboardShell({
   profile,
   children,

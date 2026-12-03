@@ -1056,7 +1056,6 @@ def _sync_site_payload(
     models: list[dict[str, Any]] | None = None,
     **site_fields: Any,
 ) -> dict[str, Any]:
-    """Build a two-credential site with saved models."""
     return {
         "name": "Multi-key Site",
         **site_fields,
@@ -1188,7 +1187,6 @@ def test_model_context_defaults_and_manual_detection(
     monkeypatch.setattr(
         discovery, "resolve_http_client", lambda _proxy: upstream_client
     )
-    # 覆盖本模块的默认离线目录，以真实 HTTP 客户端经过网络桩。
     monkeypatch.setattr(
         metadata, "_fetch_litellm_payload", _original_fetch_litellm_payload
     )

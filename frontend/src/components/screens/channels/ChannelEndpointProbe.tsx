@@ -21,7 +21,6 @@ type Props = {
   locale: Locale;
 };
 
-/** Times one endpoint from the gateway host and shows the round-trip. */
 export function ChannelEndpointProbe({
   url,
   proxyMode,

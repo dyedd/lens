@@ -29,16 +29,12 @@ __all__ = [
 
 @dataclass(frozen=True, slots=True)
 class ConvertedRequest:
-    """转换后的请求与本次尝试使用的工具身份。"""
-
     body: dict[str, Any]
     tool_mapping: dict[str, ToolDefinition]
 
 
 @dataclass(frozen=True, slots=True)
 class Spoke:
-    """One protocol's wire readers and writers for the unified protocol."""
-
     parse_request: Callable[[dict[str, Any]], UnifiedRequest]
     build_request: Callable[[UnifiedRequest], dict[str, Any]]
     parse_response: Callable[[dict[str, Any]], UnifiedResponse]
@@ -133,7 +129,6 @@ def spoke_for(protocol: ProtocolKind) -> Spoke:
 def needs_protocol_conversion(
     client_protocol: ProtocolKind, channel_protocol: ProtocolKind
 ) -> bool:
-    """Whether a request must pass through the conversion layer."""
     return client_protocol != channel_protocol
 
 
@@ -153,7 +148,6 @@ def convert_request(
     target_model: str | None = None,
     preserve_reasoning: bool = False,
 ) -> ConvertedRequest:
-    """Convert a client request into the selected upstream protocol."""
     _check_reachable(client_protocol, channel_protocol)
     request = spoke_for(client_protocol).parse_request(dict(body))
     request.origin = client_protocol
@@ -175,7 +169,6 @@ def convert_request(
     result = spoke_for(channel_protocol).build_request(request)
     if target_model:
         result["model"] = target_model
-    # note (Codex): Gemini selects the streaming endpoint before removing this field from the payload.
     if request.stream:
         result["stream"] = True
     return ConvertedRequest(body=result, tool_mapping=tool_mapping)
@@ -184,7 +177,6 @@ def convert_request(
 def strip_foreign_reasoning(
     body: dict[str, Any], protocol: ProtocolKind, target_model: str
 ) -> dict[str, Any]:
-    """Remove sealed reasoning that the target cannot replay."""
     if protocol is ProtocolKind.ANTHROPIC:
         return _strip_anthropic_thinking(body, target_model)
     if protocol is ProtocolKind.OPENAI_RESPONSES:
@@ -258,7 +250,6 @@ def convert_response(
     *,
     tool_mapping: Mapping[str, ToolDefinition] | None = None,
 ) -> bytes:
-    """Convert an upstream response into the client protocol."""
     _check_reachable(client_protocol, channel_protocol)
     body = json.loads(response_body)
     response = spoke_for(channel_protocol).parse_response(body)
@@ -286,7 +277,6 @@ async def convert_stream_iterator(
     *,
     tool_mapping: Mapping[str, ToolDefinition] | None = None,
 ) -> AsyncIterator[bytes]:
-    """Convert an upstream byte stream into the client protocol stream."""
     _check_reachable(client_protocol, channel_protocol)
 
     async def events() -> AsyncIterator[StreamEvent]:

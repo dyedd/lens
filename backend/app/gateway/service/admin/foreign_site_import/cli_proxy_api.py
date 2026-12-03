@@ -13,8 +13,6 @@ from .....models.site_import import (
 from .....models.upstream_rules import HeaderRule
 from .parsed import ParsedForeignSites
 
-# 各 key 段一个站点: 段名即 Lens 协议 (openai-compatibility 段是第三方 openai 兼容)。
-# openai-compatibility 排在最前: 它是配置里最主要的第三方供应商, 预览列表从它开始读。
 _PROVIDER_PROTOCOLS: dict[str, ProtocolKind] = {
     "openai-compatibility": ProtocolKind.OPENAI_CHAT,
     "claude-api-key": ProtocolKind.ANTHROPIC,
@@ -32,7 +30,6 @@ _PROVIDER_DEFAULT_BASE_URLS = {
 
 
 def parse_cli_proxy_api_sites(payload: dict[str, Any]) -> ParsedForeignSites:
-    """Convert a CLIProxyAPI config.yaml provider sections into Lens sites."""
     parsed = ParsedForeignSites()
     for section, protocol in _PROVIDER_PROTOCOLS.items():
         rows = payload.get(section)

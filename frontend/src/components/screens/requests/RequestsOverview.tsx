@@ -108,7 +108,6 @@ type Props = {
   cancellingId?: number;
 };
 
-/** Renders request logs as a toolbar and table. */
 export function RequestsOverview({
   locale,
   items,

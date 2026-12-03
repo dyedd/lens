@@ -23,7 +23,6 @@ def _new_incremental_utf8_decoder() -> codecs.IncrementalDecoder:
 
 
 def append_error_sample(errors: list[str] | None, message: str) -> None:
-    """Append a unique stream error while keeping the sample bounded."""
     if errors is None or not message or message in errors:
         return
     if len(errors) < _STREAM_ERROR_SAMPLE_LIMIT:

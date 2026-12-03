@@ -42,5 +42,4 @@ def parse_weekdays(raw_value: str | None) -> list[int]:
 
 
 def parse_attempts(raw_value: str | None) -> list[ConfigBackupRequestLogAttempt]:
-    """Parse request log attempts from stored JSON."""
     return load_json_column(raw_value or "[]", _ATTEMPTS, "attempts_json")

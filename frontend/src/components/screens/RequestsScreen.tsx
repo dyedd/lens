@@ -12,7 +12,6 @@ import { RequestLogDetailSheet } from "./requests/RequestLogDetailSheet";
 import { RequestsOverview } from "./requests/RequestsOverview";
 import { useRequestsScreen } from "./requests/useRequestsScreen";
 
-/** Render searchable request logs and request details. */
 export function RequestsScreen() {
   const screen = useRequestsScreen();
   const detailTrigger = useRef<HTMLButtonElement | null>(null);

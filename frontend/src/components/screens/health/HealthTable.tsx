@@ -102,7 +102,6 @@ function HealthTimeline({
   );
 }
 
-/** Renders request-log health as a compact table. */
 export function HealthTable({
   locale,
   mode,

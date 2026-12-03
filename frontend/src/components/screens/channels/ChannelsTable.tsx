@@ -51,7 +51,6 @@ type Props = {
   onDelete: (site: Site) => void;
 };
 
-/** Renders the channel table. */
 export function ChannelsTable({
   locale,
   items,

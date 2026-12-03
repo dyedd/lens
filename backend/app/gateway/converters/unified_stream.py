@@ -1,10 +1,4 @@
-"""Unified protocol intermediate representation for response streams.
-
-Streams are represented as a flat sequence of semantic events: one start
-event, per-block start/delta/stop events, and one terminal finish event
-carrying usage. Parsers translate upstream wire chunks into these events and
-serializers translate them into the client protocol's wire chunks.
-"""
+"""Represent a response stream as block events followed by a finish event carrying usage."""
 
 from __future__ import annotations
 
@@ -19,7 +13,6 @@ class BlockKind(str, Enum):
     TEXT = "text"
     REASONING = "reasoning"
     TOOL_CALL = "tool_call"
-    # A provider-executed tool (web search, code interpreter, MCP, ...).
     SERVER_TOOL = "server_tool"
     REFUSAL = "refusal"
 
@@ -36,9 +29,7 @@ class BlockStart:
     kind: BlockKind
     call_id: str = ""
     name: str = ""
-    # Wire item id for blocks that carry one (Responses ``output_item.added``).
     item_id: str = ""
-    # Server-tool lifecycle marker (``in_progress``, ``searching``, ...).
     status: str = ""
     tool_kind: ToolKind = ToolKind.FUNCTION
     namespace: str = ""
@@ -58,8 +49,6 @@ class ReasoningDelta:
 
 @dataclass(slots=True)
 class SignatureDelta:
-    """Provider-opaque reasoning state for a reasoning block."""
-
     index: int
     opaque: str
 
@@ -78,16 +67,12 @@ class RefusalDelta:
 
 @dataclass(slots=True)
 class CitationDelta:
-    """A source annotation attached to a text block as it streams."""
-
     index: int
     citation: Citation
 
 
 @dataclass(slots=True)
 class ServerToolStatusDelta:
-    """A lifecycle change for a provider-executed tool block."""
-
     index: int
     status: str
 

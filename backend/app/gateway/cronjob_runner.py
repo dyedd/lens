@@ -40,13 +40,11 @@ class CronjobRunner:
         self._running_tasks: dict[str, asyncio.Task[None]] = {}
 
     async def start(self) -> None:
-        """Ensure cron jobs exist and start the polling loop."""
         await self._store.ensure_cronjobs(self._specs)
         if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
-        """Stop the polling loop if it is running."""
         if self._task is None:
             return
         self._task.cancel()
@@ -61,7 +59,6 @@ class CronjobRunner:
         self._running_tasks.clear()
 
     async def ensure_and_list_cronjobs(self) -> list[CronjobItem]:
-        """补齐任务记录，再返回定义及其持久化状态。"""
         await self._store.ensure_cronjobs(self._specs)
         records = await self._store.list_records(self._specs)
         return [
@@ -80,7 +77,6 @@ class CronjobRunner:
         run_at_time: str | None,
         weekdays: Sequence[int] | None,
     ) -> CronjobItem:
-        """Update a cron job schedule and return its current state."""
         spec = self._specs_by_id.get(task_id)
         if spec is None:
             raise ResourceNotFoundError(task_id)
@@ -96,11 +92,9 @@ class CronjobRunner:
         return self._store.build_cronjob_item(spec, record)
 
     async def run_cronjob_now(self, task_id: str) -> CronjobItem:
-        """Run a cron job immediately and return its resulting state."""
         return await self._run_cronjob(task_id, manual=True)
 
     async def reschedule_cronjobs(self, time_zone: ZoneInfo) -> None:
-        """Reschedule all cron jobs for a time zone."""
         await self._store.reschedule_cronjobs(
             [spec.id for spec in self._specs],
             time_zone=time_zone,
