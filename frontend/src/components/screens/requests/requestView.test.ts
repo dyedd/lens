@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatErrorDisplay,
   formatErrorSummary,
+  parseAggregatedErrorSegments,
+  parseErrorDetail,
   privacyOutcomeLabel,
 } from "./requestView";
 
@@ -14,6 +16,71 @@ describe("request error formatting", () => {
     expect(formatErrorSummary('{"error":{"message":"Upstream failed"}}')).toBe(
       "Upstream failed",
     );
+  });
+
+  it("formats aggregated multi-channel errors and trailing cooldown notes", () => {
+    const raw =
+      'chatflowsai: {"error": {"message": "Service temporarily unavailable", "type": "api_error"}}; 大肥鱼公益apikey: {"error": {"message": "All available accounts are currently rate-limited. Please retry later.", "type": "rate_limit_error"}} (rate_limit, 181s left)';
+
+    expect(formatErrorSummary(raw)).toBe(
+      [
+        "chatflowsai: Service temporarily unavailable",
+        "大肥鱼公益apikey: All available accounts are currently rate-limited. Please retry later. (rate_limit, 181s left)",
+      ].join("\n"),
+    );
+
+    expect(parseAggregatedErrorSegments(raw)).toEqual([
+      {
+        channel: "chatflowsai",
+        detail: {
+          summary: "Service temporarily unavailable",
+          cooldownNote: null,
+          rawDisplay: JSON.stringify(
+            {
+              error: {
+                message: "Service temporarily unavailable",
+                type: "api_error",
+              },
+            },
+            null,
+            2,
+          ),
+          hasRawDetail: true,
+        },
+      },
+      {
+        channel: "大肥鱼公益apikey",
+        detail: {
+          summary:
+            "All available accounts are currently rate-limited. Please retry later.",
+          cooldownNote: "rate_limit, 181s left",
+          rawDisplay: JSON.stringify(
+            {
+              error: {
+                message:
+                  "All available accounts are currently rate-limited. Please retry later.",
+                type: "rate_limit_error",
+              },
+            },
+            null,
+            2,
+          ),
+          hasRawDetail: true,
+        },
+      },
+    ]);
+  });
+
+  it("preserves semicolons inside JSON error messages when splitting segments", () => {
+    const raw =
+      'channelA: {"error":{"message":"part 1; part 2"}}; channelB: {"error":{"message":"timeout"}}';
+    expect(parseAggregatedErrorSegments(raw).map((s) => s.channel)).toEqual([
+      "channelA",
+      "channelB",
+    ]);
+    expect(
+      parseErrorDetail('{"error":{"message":"part 1; part 2"}}').summary,
+    ).toBe("part 1; part 2");
   });
 
   it("formats prefixed JSON and preserves the parsed value", () => {

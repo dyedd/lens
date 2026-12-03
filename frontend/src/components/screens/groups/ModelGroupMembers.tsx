@@ -137,8 +137,6 @@ export function FoldedMemberRow({
         "group/item flex min-h-10 min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-accent/45",
         isDragging && "opacity-60",
         !enabled && "opacity-55",
-        (member.invalid_item_count > 0 || member.unavailable_item_count > 0) &&
-          "bg-destructive/10",
       )}
     >
       {canReorder ? (
@@ -168,20 +166,20 @@ export function FoldedMemberRow({
             </div>
           </TruncatedTooltip>
         </div>
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           {member.rate_source !== "none" &&
           typeof member.rate_multiplier === "number" ? (
-            <Badge variant="secondary">
+            <span className="text-xs text-muted-foreground tabular-nums">
               {locale === "zh-CN" ? "倍率" : "Rate"} {member.rate_multiplier}x
-            </Badge>
+            </span>
           ) : null}
           {member.context_window !== null ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Badge variant="secondary" tabIndex={0}>
+                <span className="cursor-default text-xs text-muted-foreground tabular-nums">
                   {locale === "zh-CN" ? "上下文" : "Context"}{" "}
                   {formatContextWindow(member.context_window)}
-                </Badge>
+                </span>
               </TooltipTrigger>
               <TooltipContent>
                 {member.context_window_source
@@ -194,7 +192,7 @@ export function FoldedMemberRow({
           {member.pending_item_count > 0 ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Badge variant="outline" tabIndex={0}>
+                <Badge variant="outline" tabIndex={0} className="font-normal">
                   <Clock3 data-icon="inline-start" />
                   {locale === "zh-CN" ? "检查中" : "Checking"}
                 </Badge>
@@ -209,7 +207,11 @@ export function FoldedMemberRow({
           {member.invalid_item_count > 0 ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Badge variant="secondary" tabIndex={0}>
+                <Badge
+                  variant="destructive"
+                  tabIndex={0}
+                  className="font-normal"
+                >
                   <AlertCircle data-icon="inline-start" />
                   {invalidLabel}
                 </Badge>
@@ -224,7 +226,11 @@ export function FoldedMemberRow({
           {member.unavailable_item_count > 0 ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Badge variant="outline" tabIndex={0}>
+                <Badge
+                  variant="destructive"
+                  tabIndex={0}
+                  className="font-normal"
+                >
                   <Ban data-icon="inline-start" />
                   {unavailableLabel}
                 </Badge>

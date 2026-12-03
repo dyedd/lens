@@ -1,8 +1,10 @@
+import { AlertCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   type ModelTestDialogTarget,
   modelTestProtocols,
 } from "@/components/model-test/modelTestSession";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
   Dialog,
@@ -28,6 +30,7 @@ import { TruncatedTooltip } from "@/components/ui/Tooltip";
 import type { ProtocolKind } from "@/lib/api/protocols";
 import type { ModelTestMode, SiteModelTestResult } from "@/lib/api/sites";
 import { cn } from "@/lib/classNames";
+import { parseErrorDetail } from "@/lib/errorFormatting";
 import type { Locale } from "@/lib/I18nContext";
 import { formatJson } from "@/lib/jsonFormatting";
 import { protocolLabel } from "@/lib/protocols";
@@ -163,23 +166,26 @@ export function ModelTestDialog({
                 </DialogDescription>
               </div>
               {result ? (
-                <span
+                <Badge
+                  variant={result.success ? "secondary" : "destructive"}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums",
-                    result.success
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                      : "border-destructive/30 bg-destructive/10 text-destructive",
+                    "h-5 gap-1 px-2 font-mono text-xs font-normal tabular-nums",
+                    result.success && "text-foreground/85",
                   )}
                 >
-                  {result.success
-                    ? isChinese
-                      ? "通过"
-                      : "Passed"
-                    : isChinese
-                      ? "失败"
-                      : "Failed"}{" "}
-                  · {(result.latency_ms / 1000).toFixed(2)}s
-                </span>
+                  <span>
+                    {result.success
+                      ? isChinese
+                        ? "通过"
+                        : "Passed"
+                      : isChinese
+                        ? "失败"
+                        : "Failed"}
+                  </span>
+                  <span className="opacity-85">
+                    · {(result.latency_ms / 1000).toFixed(2)}s
+                  </span>
+                </Badge>
               ) : null}
             </div>
           </DialogHeader>
@@ -470,19 +476,13 @@ export function ModelTestDialog({
                   className="gap-3 border-t border-border/60 pt-3"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <span
+                    <Badge
+                      variant={result.success ? "secondary" : "destructive"}
                       className={cn(
-                        "inline-flex items-center gap-2 text-xs font-medium",
-                        result.success ? "text-foreground" : "text-destructive",
+                        "h-5 px-2 text-xs font-normal",
+                        result.success && "text-foreground/85",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          result.success ? "bg-foreground" : "bg-destructive",
-                        )}
-                        aria-hidden="true"
-                      />
                       {result.success
                         ? isChinese
                           ? "请求成功"
@@ -490,7 +490,7 @@ export function ModelTestDialog({
                         : isChinese
                           ? "请求失败"
                           : "Request failed"}
-                    </span>
+                    </Badge>
                     <TabsList>
                       <TabsTrigger value="request">
                         {isChinese ? "请求" : "Request"}
@@ -501,9 +501,12 @@ export function ModelTestDialog({
                     </TabsList>
                   </div>
                   {result.error_message ? (
-                    <p className="text-xs leading-5 text-muted-foreground break-words">
-                      {result.error_message}
-                    </p>
+                    <div className="flex items-start gap-2 rounded-xl bg-muted/45 px-3 py-2.5 text-xs leading-5 text-foreground/85">
+                      <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+                      <span className="min-w-0 break-words">
+                        {parseErrorDetail(result.error_message).summary}
+                      </span>
+                    </div>
                   ) : null}
                   <TabsContent value="request" className="flex flex-col gap-3">
                     <DebugBlock

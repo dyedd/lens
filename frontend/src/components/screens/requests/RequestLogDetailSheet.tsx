@@ -1,6 +1,7 @@
-import { Terminal } from "lucide-react";
-import type { ReactNode } from "react";
+import { AlertCircle, ArrowRight, Terminal } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
   Sheet,
@@ -34,6 +35,8 @@ import {
   formatOutputTps,
   getDistinctUpstreamModelName,
   getRequestModelDisplayName,
+  parseAggregatedErrorSegments,
+  parseErrorDetail,
   privacyActionLabel,
   privacyOutcomeLabel,
 } from "./requestView";
@@ -162,6 +165,247 @@ function attemptResultLabel(
   return titleForLocale(locale, "失败", "Failed");
 }
 
+function AttemptErrorValue({
+  message,
+  locale,
+}: {
+  message: string;
+  locale: Locale;
+}) {
+  const [showRaw, setShowRaw] = useState(false);
+  const parsed = parseErrorDetail(message);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="break-words text-foreground/90">{parsed.summary}</span>
+        {parsed.cooldownNote || parsed.hasRawDetail ? (
+          <div className="flex items-center gap-1.5">
+            {parsed.cooldownNote ? (
+              <Badge
+                variant="secondary"
+                className="h-5 px-1.5 font-mono text-[11px] font-normal"
+              >
+                {parsed.cooldownNote}
+              </Badge>
+            ) : null}
+            {parsed.hasRawDetail ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setShowRaw((prev) => !prev)}
+                className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground"
+              >
+                {showRaw
+                  ? titleForLocale(locale, "收起原文", "Hide raw")
+                  : titleForLocale(locale, "原文", "Raw")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {showRaw && parsed.hasRawDetail ? (
+        <pre className="max-h-40 overflow-auto rounded-md bg-muted/45 p-2 font-mono text-[11px] leading-4 text-foreground/80">
+          <code>{parsed.rawDisplay}</code>
+        </pre>
+      ) : null}
+    </div>
+  );
+}
+
+type FailureSummaryEntry = {
+  key: string;
+  channel: string | null;
+  statusCode: number | null;
+  skipped: boolean;
+  summary: string;
+  cooldownNote: string | null;
+  rawDisplay: string;
+  hasRawDetail: boolean;
+};
+
+function buildFailureSummaryEntries(
+  record: RequestLogItem | RequestLogDetail,
+  detail: RequestLogDetail | undefined,
+  locale: Locale,
+): FailureSummaryEntry[] {
+  const attempts = detail?.attempts ?? [];
+  const failedAttempts = attempts.filter(
+    (attempt) =>
+      !attempt.success &&
+      (Boolean(attempt.error_message?.trim()) || attempt.status_code != null),
+  );
+  if (failedAttempts.length > 0) {
+    const entries: FailureSummaryEntry[] = [];
+    const seen = new Set<string>();
+    for (const attempt of failedAttempts) {
+      const dedupeKey = `${attempt.channel_id}|${attempt.credential_id ?? ""}|${attempt.model_name ?? ""}|${attempt.status_code ?? ""}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const skipped = isCooldownSkip(attempt);
+      const rawMessage = attempt.error_message?.trim() ?? "";
+      const parsed = rawMessage ? parseErrorDetail(rawMessage) : null;
+      entries.push({
+        key: `${dedupeKey}-${entries.length}`,
+        channel: attempt.channel_name.trim() || attempt.channel_id,
+        statusCode: attempt.status_code ?? null,
+        skipped,
+        summary:
+          parsed?.summary ||
+          (attempt.status_code != null
+            ? `HTTP ${attempt.status_code}`
+            : titleForLocale(locale, "请求失败", "Request failed")),
+        cooldownNote: parsed?.cooldownNote ?? null,
+        rawDisplay: parsed?.rawDisplay ?? "",
+        hasRawDetail: parsed?.hasRawDetail ?? false,
+      });
+    }
+    return entries;
+  }
+
+  return parseAggregatedErrorSegments(record.error_message).map(
+    (segment, index) => ({
+      key: `${segment.channel ?? "error"}-${index}`,
+      channel: segment.channel,
+      statusCode: null,
+      skipped: false,
+      summary: segment.detail.summary,
+      cooldownNote: segment.detail.cooldownNote,
+      rawDisplay: segment.detail.rawDisplay,
+      hasRawDetail: segment.detail.hasRawDetail,
+    }),
+  );
+}
+
+function FailureSummaryBlock({
+  record,
+  detail,
+  locale,
+  onOpenRouting,
+}: {
+  record: RequestLogItem | RequestLogDetail;
+  detail: RequestLogDetail | undefined;
+  locale: Locale;
+  onOpenRouting: () => void;
+}) {
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const entries = buildFailureSummaryEntries(record, detail, locale);
+  if (entries.length === 0) return null;
+
+  const attemptCount = detail?.attempts.length ?? record.attempt_count;
+  const showSingleRawFallback =
+    entries.length === 1 && !entries[0].channel && entries[0].hasRawDetail;
+
+  return (
+    <section className="space-y-2.5 rounded-xl bg-muted/45 p-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+          <AlertCircle className="size-3.5 shrink-0 text-destructive" />
+          <span>{titleForLocale(locale, "失败原因", "Failure summary")}</span>
+          {attemptCount > 1 ? (
+            <span className="font-normal text-muted-foreground tabular-nums">
+              ·{" "}
+              {titleForLocale(
+                locale,
+                `尝试 ${attemptCount} 次`,
+                `${attemptCount} attempts`,
+              )}
+            </span>
+          ) : null}
+        </div>
+        {detail?.attempts.length ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={onOpenRouting}
+            className="-mr-1.5 h-6 gap-1 px-1.5 font-normal text-muted-foreground"
+          >
+            <span>
+              {titleForLocale(locale, "查看路由与尝试", "View attempts")}
+            </span>
+            <ArrowRight className="size-3!" />
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="divide-y divide-border/50">
+        {entries.map((entry) => {
+          const canToggleRaw = showSingleRawFallback && entry.hasRawDetail;
+          const isExpanded = expandedKey === entry.key;
+          return (
+            <div
+              key={entry.key}
+              className="space-y-1 py-2 first:pt-0 last:pb-0"
+            >
+              {entry.channel ||
+              entry.statusCode != null ||
+              entry.cooldownNote ||
+              canToggleRaw ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {entry.channel ? (
+                      <span className="text-xs font-medium text-foreground">
+                        {entry.channel}
+                      </span>
+                    ) : null}
+                    {entry.skipped ? (
+                      <Badge
+                        variant="secondary"
+                        className="h-5 px-1.5 text-[11px] font-normal"
+                      >
+                        {titleForLocale(locale, "冷却跳过", "Skipped")}
+                      </Badge>
+                    ) : entry.statusCode != null ? (
+                      <Badge
+                        variant="destructive"
+                        className="h-5 px-1.5 font-mono text-[11px] font-normal tabular-nums"
+                      >
+                        {entry.statusCode}
+                      </Badge>
+                    ) : null}
+                    {entry.cooldownNote ? (
+                      <Badge
+                        variant="secondary"
+                        className="h-5 px-1.5 font-mono text-[11px] font-normal"
+                      >
+                        {entry.cooldownNote}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  {canToggleRaw ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() =>
+                        setExpandedKey(isExpanded ? null : entry.key)
+                      }
+                      className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground"
+                    >
+                      {isExpanded
+                        ? titleForLocale(locale, "收起原文", "Hide raw")
+                        : titleForLocale(locale, "原文", "Raw")}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+              <p className="break-words text-xs leading-5 text-foreground/85">
+                {entry.summary}
+              </p>
+              {isExpanded && entry.hasRawDetail ? (
+                <pre className="max-h-40 overflow-auto rounded-md bg-background/70 p-2 font-mono text-[11px] leading-4 text-foreground/80">
+                  <code>{entry.rawDisplay}</code>
+                </pre>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function AttemptGroup({
   attempt,
   index,
@@ -232,7 +476,12 @@ function AttemptGroup({
       {attempt.error_message?.trim() ? (
         <DetailRow
           label={titleForLocale(locale, "错误", "Error")}
-          value={attempt.error_message.trim()}
+          value={
+            <AttemptErrorValue
+              message={attempt.error_message.trim()}
+              locale={locale}
+            />
+          }
         />
       ) : null}
     </div>
@@ -333,6 +582,13 @@ export function RequestLogDetailSheet({
   isCancelling: boolean;
 }) {
   const record = detail ?? item;
+  const recordId = record?.id ?? null;
+  const [tabState, setTabState] = useState<{
+    id: number | null;
+    tab: string;
+  }>({ id: recordId, tab: "request" });
+  const activeTab = tabState.id === recordId ? tabState.tab : "request";
+  const setActiveTab = (tab: string) => setTabState({ id: recordId, tab });
   const modelName = record ? getRequestModelDisplayName(record) : "";
   const upstream = record ? getDistinctUpstreamModelName(record) : null;
   const time = record
@@ -417,7 +673,11 @@ export function RequestLogDetailSheet({
                   </div>
                 </div>
               </div>
-              <Tabs defaultValue="request" className="space-y-4">
+              <Tabs
+                value={activeTab}
+                onValueChange={setActiveTab}
+                className="space-y-4"
+              >
                 <TabsList
                   aria-label={titleForLocale(
                     locale,
@@ -533,13 +793,14 @@ export function RequestLogDetailSheet({
                           : titleForLocale(locale, "非流式", "Non-stream")
                       }
                     />
-                    {record.error_message?.trim() ? (
-                      <DetailRow
-                        label={titleForLocale(locale, "错误", "Error")}
-                        value={record.error_message.trim()}
-                      />
-                    ) : null}
                   </DetailBlock>
+                  <FailureSummaryBlock
+                    key={record.id}
+                    record={record}
+                    detail={detail}
+                    locale={locale}
+                    onOpenRouting={() => setActiveTab("routing")}
+                  />
                 </TabsContent>
 
                 <TabsContent value="routing" className="mt-0 space-y-4">
@@ -610,7 +871,7 @@ export function RequestLogDetailSheet({
                     >
                       {detail.attempts.map((attempt, index) => (
                         <AttemptGroup
-                          key={`${attempt.channel_id}-${index}`}
+                          key={`${record.id}-${attempt.channel_id}-${index}`}
                           attempt={attempt}
                           index={index}
                           locale={locale}

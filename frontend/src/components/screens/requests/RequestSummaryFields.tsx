@@ -5,6 +5,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/Tooltip";
 import type { RequestLogItem } from "@/lib/api/requests";
+import { cn } from "@/lib/classNames";
 import { titleForLocale } from "@/lib/I18nContext";
 import { formatErrorSummary } from "./requestView";
 
@@ -33,13 +34,33 @@ export function RequestOutcomeBadge({
     privacyStatus === "blocked"
       ? titleForLocale(locale, "隐私已拦截", "Privacy blocked")
       : titleForLocale(locale, ...labelMap[status]);
+  const isActive = status === "connecting" || status === "streaming";
+  const isFailure = status === "failed" || privacyStatus === "blocked";
+  const variant = isFailure ? "destructive" : "secondary";
+
   const content = (
     <Badge
-      variant="secondary"
-      className="h-5 px-1.5 text-xs font-normal text-muted-foreground"
+      variant={variant}
+      className={cn(
+        "h-5 gap-1.5 px-2 text-xs font-normal",
+        isActive &&
+          "bg-primary/10 text-primary dark:bg-primary/20 dark:text-chart-1",
+        status === "succeeded" && !isFailure && "text-foreground/85",
+        status === "cancelled" && !isFailure && "text-muted-foreground",
+      )}
     >
-      {label}
-      {status === "failed" && statusCode != null ? ` · ${statusCode}` : ""}
+      {isActive ? (
+        <span
+          className="size-1.5 shrink-0 animate-pulse rounded-full bg-current"
+          aria-hidden="true"
+        />
+      ) : null}
+      <span>{label}</span>
+      {status === "failed" && statusCode != null ? (
+        <span className="font-mono tabular-nums opacity-85">
+          · {statusCode}
+        </span>
+      ) : null}
     </Badge>
   );
   if (status !== "failed") return content;
