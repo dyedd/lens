@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.backups import ConfigBackupDump, ConfigImportResult
+from app.models.backups import (
+    ConfigBackupDump,
+    ConfigBackupRequestLog,
+    ConfigImportResult,
+)
 from app.models.settings import SettingItem
 from app.persistence.editable_settings import (
     EDITABLE_SETTING_KEYS,
@@ -22,7 +28,7 @@ from .config import (
 )
 from .export_import import parse_dump
 from .groups import load_groups, replace_groups
-from .logs import load_request_logs, replace_request_logs
+from .logs import export_request_logs, replace_request_logs
 from .prices_stats import (
     load_model_prices,
     load_stats,
@@ -38,14 +44,24 @@ class BackupStore:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
+    @asynccontextmanager
     async def export_dump(
         self,
         *,
         lens_version: str,
         include_request_logs: bool,
         include_gateway_api_keys: bool,
-    ) -> ConfigBackupDump:
+    ) -> AsyncIterator[
+        tuple[ConfigBackupDump, AsyncIterator[list[ConfigBackupRequestLog]]]
+    ]:
+        """Read a consistent backup snapshot and stream its request logs."""
         async with self._session_factory() as session:
+            if session.get_bind().dialect.name == "sqlite":
+                await session.execute(text("BEGIN"))
+            else:
+                await session.connection(
+                    execution_options={"isolation_level": "REPEATABLE READ"}
+                )
             settings_rows = (
                 (
                     await session.execute(
@@ -72,29 +88,34 @@ class BackupStore:
             gateway_api_keys = (
                 await load_gateway_api_keys(session) if include_gateway_api_keys else []
             )
-            request_logs = (
-                await load_request_logs(session) if include_request_logs else []
+
+            dump = ConfigBackupDump(
+                exported_at=datetime.now(UTC).isoformat(),
+                lens_version=lens_version,
+                include_request_logs=include_request_logs,
+                include_gateway_api_keys=include_gateway_api_keys,
+                settings=effective_editable_setting_items(
+                    [
+                        SettingItem(key=item.key, value=item.value)
+                        for item in settings_rows
+                    ]
+                ),
+                sites=sites,
+                groups=groups,
+                model_group_auto_create_exclusions=auto_create_exclusions,
+                model_prices=model_prices,
+                cronjobs=cronjobs,
+                stats=stats,
+                gateway_api_keys=gateway_api_keys,
+                request_logs=[],
             )
+            yield dump, export_request_logs(session)
 
-        return ConfigBackupDump(
-            exported_at=datetime.now(UTC).isoformat(),
-            lens_version=lens_version,
-            include_request_logs=include_request_logs,
-            include_gateway_api_keys=include_gateway_api_keys,
-            settings=effective_editable_setting_items(
-                [SettingItem(key=item.key, value=item.value) for item in settings_rows]
-            ),
-            sites=sites,
-            groups=groups,
-            model_group_auto_create_exclusions=auto_create_exclusions,
-            model_prices=model_prices,
-            cronjobs=cronjobs,
-            stats=stats,
-            gateway_api_keys=gateway_api_keys,
-            request_logs=request_logs,
-        )
-
-    async def import_dump(self, dump: ConfigBackupDump) -> ConfigImportResult:
+    async def import_dump(
+        self,
+        dump: ConfigBackupDump,
+        logs: AsyncIterator[ConfigBackupRequestLog],
+    ) -> ConfigImportResult:
         """Replace persisted configuration with a validated backup."""
         async with self._session_factory() as session:
             rows_affected: dict[str, int] = {}
@@ -160,8 +181,12 @@ class BackupStore:
                 rows_affected["gateway_api_keys"] = len(dump.gateway_api_keys)
 
             if dump.include_request_logs:
-                await replace_request_logs(session, dump.request_logs)
-                rows_affected["request_logs"] = len(dump.request_logs)
+                rows_affected["request_logs"] = await replace_request_logs(
+                    session, logs
+                )
+            else:
+                async for _ in logs:
+                    pass
 
             await session.commit()
 

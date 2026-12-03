@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.core.model_name_parser import extract_request_reasoning_effort
 
 from ....core.runtime_channel_ids import split_runtime_channel_id
 from ....models.protocols import ProtocolKind, RequestLogLifecycleStatus
@@ -25,18 +22,6 @@ class GatewayKeyPort(Protocol):
 
 class SettingsPort(Protocol):
     async def get_runtime_settings(self) -> RuntimeSettings: ...
-
-
-def extract_reasoning_effort(request_content: str | None) -> str | None:
-    if not request_content:
-        return None
-    try:
-        payload = json.loads(request_content)
-    except (TypeError, json.JSONDecodeError):
-        return None
-    if not isinstance(payload, dict):
-        return None
-    return extract_request_reasoning_effort(payload)
 
 
 REQUEST_LOG_RUNNING_STATUSES = (

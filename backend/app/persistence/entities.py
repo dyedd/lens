@@ -3,15 +3,17 @@ from datetime import UTC, datetime
 from sqlalchemy import (
     CheckConstraint,
     Float,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from ..core.db import Base
+from ..core.model_name_parser import saved_reasoning_effort
 
 
 def _utc_now() -> datetime:
@@ -283,6 +285,14 @@ class GatewayApiKeyEntity(Base):
 
 class RequestLogEntity(Base):
     __tablename__ = "request_logs"
+    __table_args__ = (
+        Index(
+            "ix_request_logs_latency_created_id",
+            "latency_ms",
+            "created_at",
+            "id",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     protocol: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
@@ -335,6 +345,7 @@ class RequestLogEntity(Base):
     )
     privacy_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     request_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reasoning_effort: Mapped[str | None] = mapped_column(Text, nullable=True)
     response_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     attempts_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -345,6 +356,11 @@ class RequestLogEntity(Base):
     created_at: Mapped[datetime] = mapped_column(
         default=_utc_now, nullable=False, index=True
     )
+
+    @validates("request_content")
+    def _index_request_content(self, key: str, content: str | None) -> str | None:
+        self.reasoning_effort = saved_reasoning_effort(content)
+        return content
 
 
 class ModelPriceEntity(Base):

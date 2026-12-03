@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import MappingProxyType
 
 from sqlalchemy import (
     delete,
@@ -17,6 +18,10 @@ from sqlalchemy.ext.asyncio import (
 
 from app.core.errors import InvalidInputError, ResourceNotFoundError
 from app.core.model_endpoints import credential_ids_for_url
+from app.core.model_group_status import (
+    ChannelSnapshot,
+    build_model_group_channel_lookups,
+)
 from app.models.channels import ChannelConfig
 from app.models.site_import import (
     SiteBatchImportItemResult,
@@ -66,7 +71,7 @@ class UpstreamModelChanges:
 class ChannelStore:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
-        self._channels: list[ChannelConfig] | None = None
+        self._channels: ChannelSnapshot | None = None
         self._channels_revision: str | None = None
         self._channels_lock = asyncio.Lock()
 
@@ -209,13 +214,16 @@ class ChannelStore:
 
     async def list_channels(self) -> list[ChannelConfig]:
         """返回当前配置的只读渠道快照；修改渠道时使用 model_copy。"""
+        return list((await self.channel_snapshot()).channels)
+
+    async def channel_snapshot(self) -> ChannelSnapshot:
         revision_query = select(SettingEntity.value).where(
             SettingEntity.key == SETTING_CHANNEL_CONFIG_REVISION
         )
         async with self._session_factory() as session:
             snapshot_revision = await session.scalar(revision_query)
         if self._channels is not None and snapshot_revision == self._channels_revision:
-            return list(self._channels)
+            return self._channels
         async with self._channels_lock:
             async with self._session_factory() as session:
                 snapshot_revision = await session.scalar(revision_query)
@@ -229,12 +237,22 @@ class ChannelStore:
                         session.expunge_all()
                         snapshot_revision = latest_snapshot_revision
                         continue
-                    self._channels = sorted(
-                        (channel for site in sites for channel in flatten_site(site)),
-                        key=lambda item: (item.name.lower(), item.id),
+                    channels = tuple(
+                        sorted(
+                            (
+                                channel
+                                for site in sites
+                                for channel in flatten_site(site)
+                            ),
+                            key=lambda item: (item.name.lower(), item.id),
+                        )
+                    )
+                    self._channels = ChannelSnapshot(
+                        channels,
+                        MappingProxyType(build_model_group_channel_lookups(channels)),
                     )
                     self._channels_revision = snapshot_revision
-        return list(self._channels)
+        return self._channels
 
     async def list_sites(self, tag: str | None = None) -> list[SiteConfig]:
         async with self._session_factory() as session:

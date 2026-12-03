@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from ....core.errors import RoutingError
+from ....core.model_group_status import ChannelSnapshot
 from ....core.model_name_parser import ParsedModelName
-from ....models.channels import ChannelConfig
 from ....models.model_groups import ModelGroupItemState
 from ....models.protocols import ProtocolKind
 from ....persistence.repositories.groups_repository import ModelGroupRepository
@@ -14,7 +14,7 @@ from ..runtime_types import RoutingPlan
 async def resolve_routing_plan(
     protocol: ProtocolKind,
     requested_model: str,
-    channels: list[ChannelConfig],
+    channels: ChannelSnapshot,
     *,
     group_repo: ModelGroupRepository,
     parsed_model: ParsedModelName | None = None,
@@ -40,7 +40,6 @@ async def resolve_routing_plan(
     if protocol not in resolved_group.client_protocols:
         raise RoutingError(f"No model group matched {requested_model}")
 
-    channel_map = {channel.id: channel for channel in channels}
     group_context_window = resolved_group.context_window
     route_targets: list[RouteTarget] = []
     for item in resolved_group.items:
@@ -50,12 +49,12 @@ async def resolve_routing_plan(
             or not can_reach_protocol(item.protocol, protocol)
         ):
             continue
-        channel = channel_map.get(item.channel_id)
-        if channel is None:
+        lookup = channels.by_id.get(item.channel_id)
+        if lookup is None:
             continue
         route_targets.append(
             RouteTarget(
-                channel=channel,
+                channel=lookup.channel,
                 model_name=item.model_name,
                 credential_id=item.credential_id,
                 credential_name=item.credential_name or None,

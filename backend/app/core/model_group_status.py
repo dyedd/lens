@@ -44,6 +44,12 @@ class ModelGroupChannelLookup:
     models_by_key: Mapping[tuple[str, str], ChannelDiscoveredModel]
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class ChannelSnapshot:
+    channels: tuple[ChannelConfig, ...]
+    by_id: Mapping[str, ModelGroupChannelLookup]
+
+
 def build_model_group_channel_lookups(
     channels: Iterable[ChannelConfig],
 ) -> dict[str, ModelGroupChannelLookup]:

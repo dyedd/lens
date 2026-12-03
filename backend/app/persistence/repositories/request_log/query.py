@@ -46,7 +46,6 @@ from .types import (
     REQUEST_LOG_RUNNING_STATUSES,
     GatewayKeyPort,
     SettingsPort,
-    extract_reasoning_effort,
     group_channel_ids_by_protocol_config,
 )
 
@@ -132,9 +131,9 @@ def to_request_log(
         primary.get("credential_name"),
         credential_metadata or {},
     )
-    reasoning_effort = extract_reasoning_effort(
-        entity.request_content
-    ) or clean_reasoning_effort(primary.get("reasoning_effort"))
+    reasoning_effort = entity.reasoning_effort or clean_reasoning_effort(
+        primary.get("reasoning_effort")
+    )
     privacy_summary = load_json_column(
         entity.privacy_summary_json, _PRIVACY_HITS, "privacy_summary_json"
     )
@@ -754,7 +753,8 @@ class RequestLogQueries:
         )
         items_stmt = apply_request_log_filters(
             select(RequestLogEntity).options(
-                defer(RequestLogEntity.response_content, raiseload=True)
+                defer(RequestLogEntity.request_content, raiseload=True),
+                defer(RequestLogEntity.response_content, raiseload=True),
             ),
             filters,
             time_zone,

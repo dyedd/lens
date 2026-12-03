@@ -12,12 +12,12 @@ from fastapi import Response
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
+from app.core.model_group_status import ChannelSnapshot
 from app.core.privacy_rules import PrivacyError
 from app.models.request_logs import RequestLogInput
 
 from ....core.errors import RequestCancelledError, RoutingError
 from ....core.model_name_parser import ParsedModelName, parse_model_name
-from ....models.channels import ChannelConfig
 from ....models.gateway_keys import GatewayApiKey
 from ....models.protocols import ProtocolKind
 from ....models.settings import RuntimeSettings
@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 @dataclass(slots=True)
 class _ProxyRouteContext:
     request: AttemptRequest
-    channels: list[ChannelConfig]
+    channels: ChannelSnapshot
     parsed_model: ParsedModelName
     requested_group_name: str
     log_ctx: RequestLogger
@@ -471,7 +471,7 @@ async def _prepare_proxy_context(
     gateway_key_id: str,
     session_id: str | None,
 ) -> tuple[
-    list[ChannelConfig],
+    ChannelSnapshot,
     RuntimeSettings,
     RequestDeadline,
     str,
@@ -481,7 +481,7 @@ async def _prepare_proxy_context(
 ]:
     started_at = perf_counter()
     channels, runtime = await asyncio.gather(
-        app_state.channel_store.list_channels(),
+        app_state.channel_store.channel_snapshot(),
         app_state.settings_repo.get_runtime_settings(),
     )
     deadline = RequestDeadline(
@@ -599,7 +599,7 @@ async def proxy_protocol(
     app_state.active_requests[log_ctx.request_log_id] = log_ctx.cancellation
     try:
         privacy.load_references(body)
-        if runtime["relay_log_body_enabled"]:
+        if runtime["relay_log_body_enabled"] and privacy.config.enabled:
             log_ctx.request_content = privacy.clean_log(dump_log_json(body))
         body = privacy.prepare(body, protocol)
         access_error = await _check_gateway_model_access(

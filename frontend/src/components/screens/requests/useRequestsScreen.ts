@@ -120,13 +120,13 @@ export function useRequestsScreen() {
       pageSize,
       sortMode,
     ],
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       const params = new URLSearchParams(filterParams);
       params.set("limit", String(pageSize));
       params.set("offset", String(page * pageSize));
       params.set("include_filter_options", "false");
       if (sortMode !== "latest") params.set("sort", sortMode);
-      return requestLogPage(params);
+      return requestLogPage(params, signal);
     },
     placeholderData: keepPreviousData,
     refetchInterval: (query) =>
@@ -141,19 +141,22 @@ export function useRequestsScreen() {
   });
   const filterOptions = useQuery({
     queryKey: ["request-log-filter-options", filterParams.toString()],
-    queryFn: () => requestLogFilterOptions(filterParams),
+    queryFn: ({ signal }) => requestLogFilterOptions(filterParams, signal),
     enabled: filtersOpen || selectedModelPrefix !== "all",
     staleTime: 30_000,
   });
   const settingsQuery = useQuery({
     queryKey: ["settings"],
-    queryFn: () => requestSettings(),
+    queryFn: ({ signal }) => requestSettings({ signal }),
     staleTime: 60_000,
   });
   const relayLogBodyEnabled = parseRelayLogBodyEnabled(settingsQuery.data);
   const detailQuery = useQuery({
     queryKey: ["request-log-detail", detailId],
-    queryFn: detailId === null ? skipToken : () => requestLogDetail(detailId),
+    queryFn:
+      detailId === null
+        ? skipToken
+        : ({ signal }) => requestLogDetail(detailId, signal),
     staleTime: 60_000,
     gcTime: REQUEST_LOG_DETAIL_GC_TIME,
     refetchInterval: (query) =>

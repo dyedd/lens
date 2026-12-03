@@ -169,7 +169,11 @@ async def stream_upstream_iterator(
             if terminal_prefix_length is not None:
                 await response.aclose()
             if forwarded_chunk:
-                if capture.capture_body and not capture.is_response_content_truncated:
+                if (
+                    capture.capture_body
+                    and not capture.client_response_content_chunks
+                    and not capture.is_response_content_truncated
+                ):
                     capture_stream_content(
                         capture, capture.content_decoder.decode(forwarded_chunk)
                     )
@@ -220,6 +224,11 @@ async def capture_converted_stream_iterator(
             ):
                 text = capture.client_content_decoder.decode(chunk)
                 capture_stream_content(capture, text, client_response=True)
+                if (
+                    capture.client_response_content_chunks
+                    and capture.response_content_chunks
+                ):
+                    capture.response_content_chunks.clear()
             yield chunk
     except ValueError as exc:
         if not capture.errors:
