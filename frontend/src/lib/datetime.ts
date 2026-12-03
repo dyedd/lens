@@ -1,6 +1,5 @@
 import type { Locale } from "@/lib/I18nContext";
 
-/** Formats a log timestamp for the selected locale and time zone. */
 export function formatLogDateTime(
   value: string,
   locale: Locale,

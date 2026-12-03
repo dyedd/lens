@@ -37,7 +37,6 @@ function GitHubMark(props: React.ComponentProps<"svg">) {
   );
 }
 
-/** Renders dashboard navigation context and global header actions. */
 export function DashboardHeader({
   locale,
   labels,

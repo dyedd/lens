@@ -2,7 +2,6 @@ import { HeaderRows } from "@/components/ruleEditors/HeaderRows";
 import { titleForLocale } from "@/lib/I18nContext";
 import type { UpstreamHeaderSettingsProps } from "./gatewaySettingsTypes";
 
-/** Renders global upstream request-header settings. */
 export function UpstreamHeaderSettings({
   locale,
   config,

@@ -34,6 +34,7 @@ def iter_gemini_content_parts(content: object) -> Iterator[Mapping[str, object]]
 @dataclass
 class ChatStreamDelta:
     content: str | None = None
+    refusal: str | None = None
     reasoning_content: str | None = None
     reasoning: str | None = None
     function_call: dict[str, Any] | None = None
@@ -55,7 +56,6 @@ class AnthropicStreamBlock:
 
 
 def parse_chat_stream_payload(payload: dict[str, Any]) -> list[ChatStreamChoice]:
-    """Parse valid chat choices from a streaming payload."""
     choices_raw = payload.get("choices")
     if not isinstance(choices_raw, list):
         return []
@@ -71,6 +71,7 @@ def parse_chat_stream_payload(payload: dict[str, Any]) -> list[ChatStreamChoice]
 
         delta = ChatStreamDelta(
             content=_extract_text(delta_raw.get("content")),
+            refusal=_extract_text(delta_raw.get("refusal")),
             reasoning_content=_extract_text(delta_raw.get("reasoning_content")),
             reasoning=_extract_text(delta_raw.get("reasoning")),
             function_call=(
@@ -99,7 +100,6 @@ def parse_chat_stream_payload(payload: dict[str, Any]) -> list[ChatStreamChoice]
 def parse_anthropic_stream_payload(
     payload: dict[str, Any],
 ) -> AnthropicStreamBlock | None:
-    """Parse an Anthropic stream block when the payload declares an event type."""
     payload_type = payload.get("type")
     if not isinstance(payload_type, str):
         return None

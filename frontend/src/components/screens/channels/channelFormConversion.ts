@@ -114,7 +114,6 @@ export function endpointSupportsProtocol(
   );
 }
 
-/** Converts a persisted site into channel editor state. */
 export function toForm(site: Site): FormState {
   const baseUrls: FormBaseUrl[] = site.base_urls.length
     ? site.base_urls.map((item) => ({
@@ -188,7 +187,6 @@ export function toForm(site: Site): FormState {
   };
 }
 
-/** Prepare base URLs for the site payload. */
 export function formBaseUrlsForPayload(form: FormState) {
   return form.base_urls
     .map((item) => ({
@@ -199,7 +197,6 @@ export function formBaseUrlsForPayload(form: FormState) {
     .filter((item) => item.url);
 }
 
-/** Converts channel editor state into a site payload. */
 export function toPayload(form: FormState): SitePayload {
   const drafted = applyApiKeyDrafts(form);
   const rebuilt = {

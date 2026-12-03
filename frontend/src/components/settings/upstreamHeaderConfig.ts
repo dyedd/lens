@@ -8,7 +8,6 @@ import {
   type UpstreamHeadersDraft,
 } from "@/lib/upstreamRules";
 
-/** Return whether a value is a non-array object. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

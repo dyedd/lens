@@ -36,7 +36,6 @@ const EMPTY_ACCOUNT_FORM: AccountForm = {
   confirmPassword: "",
 };
 
-/** Manage the administrator profile form and update request. */
 export function useAccountSettings(locale: Locale) {
   const queryClient = useQueryClient();
   const { data: profile } = useQuery<AdminProfile>({

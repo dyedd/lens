@@ -19,7 +19,6 @@ interface AccountSettingsProps {
   onSubmit: (currentPassword: string) => Promise<boolean>;
 }
 
-/** Renders the administrator account update form. */
 export function AccountSettings({
   username,
   newPassword,

@@ -18,7 +18,6 @@ from ..streaming.types import (
 def extract_site_model_output(
     protocol: ProtocolKind, raw_payload: dict[str, Any]
 ) -> str:
-    """Extract a concise display value from a model-probe response."""
     if protocol == ProtocolKind.OPENAI_CHAT:
         return _extract_openai_chat_output(raw_payload)
     if protocol == ProtocolKind.OPENAI_RESPONSES:
@@ -37,7 +36,6 @@ def extract_site_model_output(
 
 
 def extract_site_model_stream_output(protocol: ProtocolKind, raw_content: str) -> str:
-    """Extract display text from a streaming model-probe response."""
     errors: list[str] = []
     payloads = parse_sse_payloads(raw_content, errors=errors)
     if errors:
@@ -51,9 +49,12 @@ def extract_site_model_stream_output(protocol: ProtocolKind, raw_content: str) -
         has_output |= stream_payload_has_output(protocol, payload)
         if protocol == ProtocolKind.OPENAI_CHAT:
             for choice in parse_chat_stream_payload(payload):
-                parts.append(choice.delta.content or "")
+                parts.extend((choice.delta.content or "", choice.delta.refusal or ""))
         elif protocol == ProtocolKind.OPENAI_RESPONSES:
-            if payload.get("type") == "response.output_text.delta":
+            if payload.get("type") in {
+                "response.output_text.delta",
+                "response.refusal.delta",
+            }:
                 parts.append(stringify_text_content(payload.get("delta")))
             elif not any(parts) and payload.get("type") == "response.completed":
                 response = payload.get("response")

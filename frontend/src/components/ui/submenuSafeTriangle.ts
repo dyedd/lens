@@ -14,7 +14,6 @@ function crossProductSign(p1: Point, p2: Point, p3: Point) {
   return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
 }
 
-/** Determine whether a 2D point falls inside or on the edges of a triangle. */
 export function isPointInTriangle(
   point: Point,
   v1: Point,
@@ -62,7 +61,6 @@ export function getSubmenuTriangle(
   ];
 }
 
-/** Check whether the pointer is moving within the safe triangle toward a submenu. */
 export function isPointerInSubmenuSafeTriangle(
   cursor: Point,
   origin: Point,

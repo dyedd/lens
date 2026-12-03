@@ -45,7 +45,6 @@ from .unified_stream import (
 async def parse_anthropic_stream(
     raw_iterator: AsyncIterator[bytes],
 ) -> AsyncIterator[StreamEvent]:
-    """Parse an Anthropic SSE stream into unified stream events."""
     state = _AnthropicParseState()
     async with aclosing(parse_sse_json_stream(raw_iterator)) as payloads:
         async for payload in payloads:
@@ -185,7 +184,6 @@ def serialize_anthropic_stream(
     events: AsyncIterator[Any],
     original_model: str,
 ) -> AsyncIterator[bytes]:
-    """Serialize unified stream events into an Anthropic SSE stream."""
     return _anthropic_serializer(events, original_model)
 
 

@@ -39,7 +39,6 @@ type GatewayApiKeyBasicFieldsProps = {
   onMaxCostUsdChange: (value: string) => void;
 };
 
-/** Renders the gateway key identity, enabled state, and balance fields. */
 function GatewayApiKeyBasicFields({
   locale,
   remark,
@@ -138,7 +137,6 @@ export type GatewayApiKeyDialogProps = {
   onSaved: () => Promise<void>;
 };
 
-/** Renders the create and edit dialog for gateway API keys. */
 export function GatewayApiKeyDialog({
   locale,
   open,
@@ -250,7 +248,10 @@ export function GatewayApiKeyDialog({
         }
       }}
     >
-      <SheetContent className="flex flex-col gap-0 sm:max-w-[480px]">
+      <SheetContent
+        aria-describedby={undefined}
+        className="flex flex-col gap-0 sm:max-w-[480px]"
+      >
         <SheetHeader>
           <SheetTitle>
             {titleForLocale(

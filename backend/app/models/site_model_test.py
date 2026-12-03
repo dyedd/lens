@@ -23,7 +23,6 @@ class SiteModelFetchRequest(StrictBaseModel):
     base_url_id: str = Field(default="preview", min_length=1)
     base_url: HttpUrl
     endpoint_kind: SiteBaseUrlKind = "default"
-    # Omitted: try each listing protocol until the upstream answers.
     protocol: ProtocolKind | None = None
     model_pattern: Annotated[str, AfterValidator(validate_model_pattern)] | None = None
     headers: list[HeaderRule] = Field(default_factory=list)
@@ -54,7 +53,6 @@ class SiteModelFetchRequest(StrictBaseModel):
     def parse_legacy_scopes(cls, payload: Any) -> Any:
         if not isinstance(payload, dict):
             return payload
-        # 旧发现请求只有一个地址，只授权这次请求，不生成持久化的任意范围。
         converted = parse_legacy_credential_scopes(
             {
                 **payload,

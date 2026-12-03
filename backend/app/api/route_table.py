@@ -547,7 +547,6 @@ def register_proxy(app: APIRouter) -> None:
 
 
 def include_routes(app: FastAPI, *, ui_static_dir: str = "") -> None:
-    """Register all public, administrative, proxy, and UI routes on the app."""
     api_router = APIRouter(responses={422: {"model": ErrorResponse}})
     for register in (
         register_public,

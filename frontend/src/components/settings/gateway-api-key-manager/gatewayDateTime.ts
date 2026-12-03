@@ -2,7 +2,6 @@ import { format } from "date-fns";
 import { enUS, zhCN } from "date-fns/locale";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
-/** Return calendar date parts for a timestamp in the selected time zone. */
 export function getTimeZoneDateParts(date: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -19,7 +18,6 @@ export function getTimeZoneDateParts(date: Date, timeZone: string) {
   };
 }
 
-/** Calculate the UTC offset for a timestamp in the selected time zone. */
 export function getTimeZoneOffsetMs(date: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -45,7 +43,6 @@ export function getTimeZoneOffsetMs(date: Date, timeZone: string) {
   return asUtc - date.getTime();
 }
 
-/** Create a timestamp for local date-time fields in the selected time zone. */
 export function getTimeInZone(
   year: number,
   month: number,
@@ -63,7 +60,6 @@ export function getTimeInZone(
   return new Date(utcGuess.getTime() - offset);
 }
 
-/** Parse an API expiry timestamp into date-picker state. */
 export function parseGatewayExpiresAt(
   value: string | null | undefined,
   timeZone: string,
@@ -105,7 +101,6 @@ export function formatExpiresAt(date: Date | undefined, timeZone: string) {
   return nextDate.toISOString();
 }
 
-/** Format an optional date for the selected locale and time zone. */
 export function formatDateOnly(
   locale: Locale,
   value: string | null | undefined,
@@ -126,7 +121,6 @@ export function formatDateOnly(
   });
 }
 
-/** Format a date-picker value for the selected locale. */
 export function formatDateLabel(locale: Locale, value?: Date) {
   if (!value) {
     return titleForLocale(locale, "选择日期", "Pick a date");

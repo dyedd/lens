@@ -35,7 +35,6 @@ type Props = {
   removeBaseUrl: (index: number) => void;
 };
 
-/** Renders the channel name, base URL, and credential fields. */
 export function ChannelBasicInfoSection({
   form,
   locale,

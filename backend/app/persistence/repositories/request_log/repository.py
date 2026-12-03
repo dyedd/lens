@@ -11,8 +11,6 @@ from .write import RequestLogCommands, RequestLogMaintenance
 
 
 class RequestLogRepository:
-    """Compose the request-log collaborators behind one explicit interface."""
-
     def __init__(
         self,
         session_factory: async_sessionmaker[AsyncSession],

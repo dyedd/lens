@@ -50,7 +50,6 @@ class CooldownDetectionRulesConfig(StrictBaseModel):
 
 
 def serialize_cooldown_detection_rules_json(value: str) -> str:
-    """Serialize cooldown detection rules into canonical JSON."""
     raw_value = value.strip()
     payload: Any = json.loads(raw_value) if raw_value else {}
     config = CooldownDetectionRulesConfig.model_validate(payload)

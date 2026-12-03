@@ -13,19 +13,18 @@ interface ModelGroupCandidateListProps {
   expandedChannels: string[];
   existingItemKeys: Set<string>;
   toggleChannel: (channelId: string) => void;
-  addCandidate: (candidate: ModelGroupCandidateItem) => void;
+  onAddCandidates: (candidates: ModelGroupCandidateItem[]) => void;
   candidateIsError: boolean;
   candidateListError: unknown;
 }
 
-/** Render candidate models grouped by channel. */
 export function ModelGroupCandidateList({
   locale,
   groupedCandidates,
   expandedChannels,
   existingItemKeys,
   toggleChannel,
-  addCandidate,
+  onAddCandidates,
   candidateIsError,
   candidateListError,
 }: ModelGroupCandidateListProps) {
@@ -76,7 +75,7 @@ export function ModelGroupCandidateList({
                         ),
                       )}
                       locale={locale}
-                      onClick={() => candidates.forEach(addCandidate)}
+                      onClick={() => onAddCandidates(candidates)}
                     />
                   ))}
                 </div>

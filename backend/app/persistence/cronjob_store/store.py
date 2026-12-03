@@ -31,7 +31,6 @@ def build_cronjob_schedule(
     run_at_time: str | None,
     weekdays: Sequence[int] | None,
 ) -> CronjobSchedule:
-    """Build and validate a cron job schedule."""
     schedule_type_value = (schedule_type or SCHEDULE_TYPE_INTERVAL).strip()
     if schedule_type_value not in SCHEDULE_TYPES:
         raise ValueError(f"Invalid cron job type: {schedule_type_value}")
@@ -97,7 +96,6 @@ def next_cronjob_run_at(
 
 
 def canonical_weekday_tuple(weekdays: Sequence[int]) -> tuple[int, ...]:
-    """Canonicalize weekday values into a sorted unique tuple."""
     sorted_weekdays: list[int] = []
     seen: set[int] = set()
     for item in weekdays:
@@ -112,12 +110,10 @@ def canonical_weekday_tuple(weekdays: Sequence[int]) -> tuple[int, ...]:
 
 
 def encode_weekdays(weekdays: Sequence[int]) -> str:
-    """Encode sorted weekdays as compact JSON."""
     return json.dumps(list(canonical_weekday_tuple(weekdays)), separators=(",", ":"))
 
 
 def decode_weekdays(value: str | None) -> tuple[int, ...]:
-    """Decode and sort weekdays from stored JSON."""
     if not value:
         return ()
     try:
@@ -251,7 +247,6 @@ class CronjobStore:
         self._session_factory = session_factory
 
     async def ensure_cronjobs(self, specs: Sequence[CronjobSpec]) -> None:
-        """Create persisted records for cronjob specifications that are missing."""
         now = self._utc_now()
         async with self._session_factory() as session:
             result = await session.execute(select(CronjobEntity.id))
@@ -286,7 +281,6 @@ class CronjobStore:
     async def list_records(
         self, specs: Sequence[CronjobSpec]
     ) -> dict[str, CronjobRecord]:
-        """Return persisted cronjob records keyed by specification identifier."""
         spec_ids = [spec.id for spec in specs]
         if not spec_ids:
             return {}
@@ -298,7 +292,6 @@ class CronjobStore:
             return {entity.id: _to_record(entity) for entity in result.scalars().all()}
 
     async def find_record(self, task_id: str) -> CronjobRecord | None:
-        """Return a cronjob record by identifier when it exists."""
         async with self._session_factory() as session:
             entity = await session.get(CronjobEntity, task_id)
             if entity is None:
@@ -316,7 +309,6 @@ class CronjobStore:
         weekdays: Sequence[int] | None,
         time_zone: ZoneInfo,
     ) -> CronjobRecord:
-        """Update a cronjob schedule and return its persisted record."""
         now = self._utc_now()
         async with self._session_factory() as session:
             entity = await session.get(CronjobEntity, task_id)
@@ -364,7 +356,6 @@ class CronjobStore:
         *,
         time_zone: ZoneInfo,
     ) -> None:
-        """Recalculate next run times for enabled calendar cronjobs."""
         if not task_ids:
             return
         now = self._utc_now()
@@ -507,7 +498,6 @@ class CronjobStore:
     def build_cronjob_item(
         self, spec: CronjobSpec, record: CronjobRecord
     ) -> CronjobItem:
-        """Build the API cronjob representation from a specification and record."""
         return _build_cronjob_item(spec, record, now=self._utc_now())
 
     @staticmethod

@@ -25,7 +25,6 @@ type ChartContextProps = {
 
 const ChartContext = React.createContext<ChartContextProps | null>(null);
 
-/** Return the configuration for the nearest chart container. */
 function useChart() {
   const context = React.useContext(ChartContext);
 
@@ -36,7 +35,6 @@ function useChart() {
   return context;
 }
 
-/** Resolve a chart item configuration from a Recharts payload entry. */
 function getPayloadConfigFromPayload(
   config: ChartConfig,
   payload: unknown,
@@ -73,7 +71,6 @@ function getPayloadConfigFromPayload(
   return configLabelKey in config ? config[configLabelKey] : config[key];
 }
 
-/** Render scoped CSS variables for a chart configuration. */
 function ChartStyle({ id, config }: { id: string; config: ChartConfig }) {
   const colorConfig = Object.entries(config).filter(
     ([, itemConfig]) => itemConfig.theme ?? itemConfig.color,

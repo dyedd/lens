@@ -98,8 +98,6 @@ _INVALID_CN_MOBILE_PREFIXES = {
 
 
 class PrivacyError(ValueError):
-    """A privacy failure with a safe message suitable for client responses."""
-
     def __init__(self, message: str, status: PrivacyStatus = "detection_error") -> None:
         super().__init__(message)
         self.status = status

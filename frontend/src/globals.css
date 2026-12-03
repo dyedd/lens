@@ -51,11 +51,9 @@
 }
 
 :root {
-  /* Self-hosted via @fontsource-variable, imported in src/main.tsx. */
   --font-sans: "Geist Variable";
   --font-mono: "Geist Mono Variable";
 
-  /* Lens Warm Alabaster & Cobalt Blue palette */
   --background: oklch(0.9791 0.0041 91.45);
   --foreground: oklch(0.2554 0.0092 97.71);
   --card: oklch(0.988 0.0041 91.45);

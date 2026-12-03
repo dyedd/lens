@@ -68,7 +68,6 @@ def _clear_login_attempts(client_key: str) -> None:
 async def get_current_admin(
     credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme),
 ) -> AdminUserEntity:
-    """Authenticate and return the active administrative user."""
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
@@ -104,7 +103,6 @@ async def get_current_admin(
 
 
 async def get_current_gateway_key(request: Request) -> GatewayApiKey:
-    """Authenticate and return the gateway API key for a request."""
     authorization = request.headers.get("authorization", "")
     x_api_key = request.headers.get("x-api-key", "")
     x_goog_api_key = request.headers.get("x-goog-api-key", "")

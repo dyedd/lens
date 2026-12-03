@@ -25,7 +25,6 @@ export interface SettingsTabDefinition {
   icon: LucideIcon;
 }
 
-/** Create localized settings tab definitions in display order. */
 export function createSettingsTabs(
   locale: Locale,
 ): readonly SettingsTabDefinition[] {
@@ -68,7 +67,6 @@ export function createSettingsTabs(
   ];
 }
 
-/** Render the horizontal workspace tab strip for settings. */
 export function SettingsNavigation({
   tabs,
 }: {

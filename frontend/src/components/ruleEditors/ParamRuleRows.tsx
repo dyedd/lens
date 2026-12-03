@@ -25,7 +25,6 @@ const EMPTY_RULE: ParamOverrideRuleDraft = {
   value: "",
 };
 
-/** Renders editable upstream parameter rules. */
 export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
   function updateRule(index: number, patch: Partial<ParamOverrideRuleDraft>) {
     onChange(

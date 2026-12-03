@@ -20,7 +20,6 @@ type GatewayApiKeyExpiryFieldProps = {
   onChange: (value?: Date) => void;
 };
 
-/** Renders the time-zone-aware gateway key expiry date picker. */
 export function GatewayApiKeyExpiryField({
   locale,
   expiresOn,

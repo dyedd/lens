@@ -20,7 +20,6 @@ export type ConfigPreviewSection = {
   count: number;
 };
 
-/** Render a compact backup preview metadata item. */
 function ConfigPreviewMeta({ label, value }: { label: string; value: string }) {
   return (
     <Item variant="muted" size="sm">
@@ -34,7 +33,6 @@ function ConfigPreviewMeta({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Render the selected backup file and parsed preview. */
 export function ConfigImportPreview({
   selectedFile,
   preview,

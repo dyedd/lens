@@ -28,14 +28,6 @@ _ChannelSignature = tuple[object, ...] | None
 
 
 class HealthTracker:
-    """Compose the cooldown ledger and success-rate scores behind one interface.
-
-    Owns configuration reconciliation (signature diffing, policy re-clamping)
-    and dispatches observations to the two timelines it composes; the cooldown
-    state machine lives in ``cooldown.CooldownLedger`` and windowed scoring in
-    ``health_scores.HealthScores``.
-    """
-
     def __init__(
         self,
         *,
@@ -57,7 +49,6 @@ class HealthTracker:
         self._channel_signature: _ChannelSignature = None
         self._channel_execution_signatures: dict[str, tuple[object, ...]] = {}
         self._credential_signatures: dict[tuple[str, str], str] = {}
-        # (channel, model, fault protocol) -> {credential id: last failure time}
         self._escalations: dict[tuple[str, str, str], dict[str, float]] = {}
 
     def configure(
@@ -436,7 +427,6 @@ def _target_credential_key(target: RouteTarget) -> CredentialKey:
 def _most_restrictive_state(
     states: Iterable[CooldownState | None],
 ) -> CooldownState | None:
-    """Admin views show a channel by its most restrictive client protocol."""
     return max(
         (state for state in states if state is not None),
         key=lambda state: (state.unavailable_until, state.last_failure_at),
@@ -477,7 +467,6 @@ def build_channel_health(
     *,
     now: float,
 ) -> ChannelHealth:
-    """Project the runtime cooldown and score timelines into admin DTOs."""
     fault_protocols = ("",)
     configured_models = _configured_model_names(channel)
     model_names = configured_models | {

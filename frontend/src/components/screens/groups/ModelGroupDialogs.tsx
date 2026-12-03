@@ -46,7 +46,6 @@ interface DeleteGroupDialogProps {
   remove: (item: ModelGroup) => void;
 }
 
-/** Render the create or edit dialog for a model group. */
 export function GroupEditorDialog(props: GroupEditorDialogProps) {
   const {
     dialogOpen,
@@ -58,11 +57,15 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
     setForm,
     candidates,
   } = props;
+  const description = editingId ? form.name.trim() : "";
 
   return (
     <>
       <Sheet open={dialogOpen} onOpenChange={setDialogOpen}>
-        <SheetContent className="flex flex-col gap-0 sm:max-w-[480px]">
+        <SheetContent
+          {...(description ? {} : { "aria-describedby": undefined })}
+          className="flex flex-col gap-0 sm:max-w-[480px]"
+        >
           <SheetHeader>
             <SheetTitle>
               {editingId
@@ -73,9 +76,9 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                   ? "新建模型组"
                   : "Create model group"}
             </SheetTitle>
-            {editingId && form.name.trim() ? (
+            {description ? (
               <SheetDescription className="truncate font-mono">
-                {form.name.trim()}
+                {description}
               </SheetDescription>
             ) : null}
           </SheetHeader>
@@ -227,6 +230,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
       <Sheet open={candidates.sheetOpen} onOpenChange={candidates.setSheetOpen}>
         <SheetContent
           side="right"
+          aria-describedby={undefined}
           showOverlay={false}
           className="flex flex-col gap-0 sm:right-[480px] sm:max-w-[480px]"
         >
@@ -256,7 +260,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
               expandedChannels={candidates.expandedChannels}
               existingItemKeys={candidates.existingItemKeys}
               toggleChannel={candidates.toggleChannel}
-              addCandidate={candidates.addCandidate}
+              onAddCandidates={candidates.addCandidates}
               candidateIsError={candidates.isError}
               candidateListError={candidates.error}
             />
@@ -276,7 +280,6 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
   );
 }
 
-/** Render the confirmation dialog for deleting a model group. */
 export function DeleteGroupDialog({
   deleteTarget,
   locale,

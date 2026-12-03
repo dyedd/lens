@@ -73,7 +73,6 @@ type Props = {
   initialStatusFilter?: ModelStatusFilter;
 };
 
-/** Renders the model binding table for one channel. */
 export function ChannelModelsDialog({
   children,
   open,

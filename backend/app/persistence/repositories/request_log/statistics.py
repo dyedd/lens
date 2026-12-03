@@ -284,7 +284,6 @@ class RequestLogStatistics:
         ]
         daily_buckets = self.daily_stats_by_local_bucket(daily_rows, time_zone)
         model_buckets = self.model_rows_by_local_bucket(model_rows, "%Y%m%d", time_zone)
-        # Two binds per model key stay below the SQLite 999-parameter limit.
         daily_entities: dict[str, RequestLogDailyStatsEntity] = {}
         for dates in batched(daily_buckets, 400, strict=False):
             entities = await session.scalars(

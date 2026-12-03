@@ -42,7 +42,6 @@ class SiteRows:
 
 
 def format_site_updated_at(value: datetime | None) -> str | None:
-    """Format a site timestamp as UTC ISO-8601."""
     if value is None:
         return None
     if value.tzinfo is None:
@@ -68,7 +67,6 @@ def credential_pairs(
 
 
 def build_site_configs(rows: SiteRows) -> list[SiteConfig]:
-    """Map persisted site rows to the shared site configuration model."""
     if not rows.sites:
         return []
 
@@ -179,7 +177,6 @@ def build_site_configs(rows: SiteRows) -> list[SiteConfig]:
 async def fetch_site_rows(
     session: AsyncSession, site_ids: list[str] | None = None
 ) -> SiteRows:
-    """Load sites and their related configuration rows in stable order."""
     site_query = select(SiteEntity).order_by(SiteEntity.name.asc())
     if site_ids is not None:
         site_query = site_query.where(SiteEntity.id.in_(site_ids))

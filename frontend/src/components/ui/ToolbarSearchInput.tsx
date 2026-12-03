@@ -3,10 +3,8 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/classNames";
 
-/** Dummy form owner so nested toolbar search never submits a parent <form>. */
 const TOOLBAR_SEARCH_FORM_ID = "lens-toolbar-search-unbound";
 
-/** Render a toolbar search field with an optional clear action. */
 export function ToolbarSearchInput({
   value,
   onChange,

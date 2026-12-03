@@ -16,7 +16,6 @@ type DashboardHeaderActionsContextValue = {
 export const DashboardHeaderActionsContext =
   createContext<DashboardHeaderActionsContextValue | null>(null);
 
-/** Creates the shared state used to populate dashboard header actions. */
 export function useDashboardHeaderActionsState() {
   const [actions, setActions] = useState<ReactNode>(null);
   const value = useMemo(() => ({ setActions }), []);
@@ -24,7 +23,6 @@ export function useDashboardHeaderActionsState() {
   return { actions, value };
 }
 
-/** Publishes page-specific actions to the dashboard header. */
 export function DashboardHeaderActions({ children }: { children: ReactNode }) {
   const context = useContext(DashboardHeaderActionsContext);
 

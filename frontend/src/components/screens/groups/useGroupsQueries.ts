@@ -18,7 +18,6 @@ type GroupsQueryOptions = {
   locale: "zh-CN" | "en-US";
 };
 
-/** Load model group data and derive query-backed display metadata. */
 export function useGroupsQueries({ editingId, locale }: GroupsQueryOptions) {
   const queryClient = useQueryClient();
   const groupsQuery = useModelGroupsQuery();
@@ -90,7 +89,6 @@ export function useGroupsQueries({ editingId, locale }: GroupsQueryOptions) {
   };
 }
 
-/** Manage model group filters and derive the visible sorted rows. */
 export function useGroupFilters(
   groupRows: GroupRow[],
   locale: "zh-CN" | "en-US",

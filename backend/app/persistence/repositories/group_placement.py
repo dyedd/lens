@@ -9,16 +9,13 @@ from app.core.model_group_matching import (
     MatchRegexOperator,
     matches_model_group,
 )
-from app.models.channels import ChannelConfig
 from app.models.model_groups import (
+    ModelGroupItemView,
     ModelGroupView,
     UnplacedModelProvider,
     UnplacedModelView,
 )
 
-from .group_read import list_ready_channel_items
-
-# Mirrors the model_groups.name column length.
 MAX_GROUP_NAME_LENGTH = 120
 
 
@@ -29,16 +26,12 @@ def model_match_key(name: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class GroupCoverage:
-    """The names a group claims when spotting unplaced and near-named models."""
-
     id: str
     name: str
     is_route_group: bool
-    # The group's own regex combines with its name according to this operator.
     patterns: tuple[re.Pattern[str], ...]
     match_regex_operator: MatchRegexOperator
-    # Members and exclusions both count: an exclusion is a placement decision.
-    model_names: frozenset[str]
+    covered_model_names: frozenset[str]
 
 
 def build_group_coverage(
@@ -52,21 +45,20 @@ def build_group_coverage(
         is_route_group=bool(group.route_group_id),
         patterns=patterns,
         match_regex_operator=match_regex_operator,
-        model_names=frozenset(
+        covered_model_names=frozenset(
             item.model_name for item in (*group.items, *group.excluded_items)
         ),
     )
 
 
 def build_unplaced_models(
-    groups: Sequence[GroupCoverage], channels: list[ChannelConfig]
+    groups: Sequence[GroupCoverage], ready_items: Sequence[ModelGroupItemView]
 ) -> list[UnplacedModelView]:
-    """Return READY channel model names that no execution group covers."""
     covered_keys = {
         name.casefold()
         for group in groups
         if not group.is_route_group
-        for name in group.model_names
+        for name in group.covered_model_names
     }
 
     def is_covered(model_name: str) -> bool:
@@ -85,14 +77,14 @@ def build_unplaced_models(
     for group in groups:
         for key in {
             model_match_key(group.name),
-            *(model_match_key(name) for name in group.model_names),
+            *(model_match_key(name) for name in group.covered_model_names),
         }:
             groups_by_key[key].append(group)
 
     providers_by_name: dict[str, dict[tuple[str, str], UnplacedModelProvider]] = (
         defaultdict(dict)
     )
-    for item in list_ready_channel_items(channels):
+    for item in ready_items:
         if is_covered(item.model_name):
             continue
         provider = providers_by_name[item.model_name].setdefault(

@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 
-/** Slices an in-memory row list into pages for `TablePagination`. */
 export function useClientPagination<Row>(rows: Row[], initialPageSize = 25) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);

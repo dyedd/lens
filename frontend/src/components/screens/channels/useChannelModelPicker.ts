@@ -34,7 +34,6 @@ import type { FormState, Locale, PickerModelItem } from "./channelTypes";
 
 export type RemoteModelItem = PickerModelItem & {
   credentialName: string;
-  /** Key label plus masked value. */
   credentialTitle: string;
   baseUrl: string;
 };
@@ -42,7 +41,6 @@ export type RemoteModelItem = PickerModelItem & {
 export type RemoteModelCatalog = {
   items: RemoteModelItem[];
   boundSources: Set<string>;
-  /** Distinct keys queried across every URL. */
   credentialCount: number;
 };
 
@@ -50,7 +48,6 @@ const DETECTION_CHUNK_SIZE = 1000;
 
 type CredentialModelRule = { credentialId: string; pattern: string };
 
-/** Owns upstream catalog discovery and import into the channel form. */
 export function useChannelModelPicker({
   form,
   setForm,

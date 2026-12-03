@@ -23,7 +23,6 @@ _OPENAI_MARKERS = ("gpt", "codex", "o1", "o3", "o4", "davinci")
 
 
 def model_family(model: str) -> str:
-    """Name the provider family a model name belongs to."""
     name = (model or "").lower()
     if "claude" in name or "anthropic" in name:
         return ANTHROPIC
@@ -37,7 +36,6 @@ def model_family(model: str) -> str:
 
 
 def sealed_by(value: str) -> str:
-    """Name the provider family that sealed ``value``, if it is recognisable."""
     value = (value or "").strip()
     lowered = value.lower()
     for prefix, family in (

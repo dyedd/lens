@@ -183,7 +183,6 @@ export function useChannelPersistence({
   };
 }
 
-/** Owns the batch channel import workflow. */
 export function useChannelTransfer({
   locale,
   invalidateChannelData,

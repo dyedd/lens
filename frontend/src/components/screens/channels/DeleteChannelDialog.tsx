@@ -11,7 +11,6 @@ type Props = {
   removeSite: (site: Site) => void;
 };
 
-/** Renders the confirmation dialog for deleting a channel. */
 export function DeleteChannelDialog({
   deleteTarget,
   locale,

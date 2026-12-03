@@ -1,13 +1,10 @@
-"""按名称和规则归组，并移除目标已不存在的成员。
-
-手动成员保留其归组关系，但同样要求目标存在。归组结果写入数据库，
-读取和路由不再根据名称推断成员关系。
-"""
+"""按名称和规则归组；手动成员保留归组关系，直到目标不再存在。"""
 
 from __future__ import annotations
 
 import re
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -52,12 +49,10 @@ _AUTO_SOURCES = frozenset(
 )
 
 type MemberKey = tuple[str, str, str]
-# 同一密钥的模型共享排除状态，新增地址或协议不能将它重新加入。
-type ExclusionKey = tuple[str, str]
+type CredentialModelKey = tuple[str, str]
 
 
 def _matches_group(state: _GroupMemberState, model_name: str) -> bool:
-    """Whether the group's name and current inline rules accept a model name."""
     return matches_model_group(
         state.entity.name, model_name, state.patterns, state.match_regex_operator
     )
@@ -70,9 +65,7 @@ def _row_key(row: ModelGroupItemEntity) -> MemberKey:
 @dataclass(slots=True)
 class _GroupMemberState:
     entity: ModelGroupEntity
-    # The group's own regex combines with its name according to this operator.
     patterns: tuple[re.Pattern[str], ...]
-    # Members in route order; exclusions are kept apart and never reordered.
     members: list[ModelGroupItemEntity]
     excluded: list[ModelGroupItemEntity]
     match_regex_operator: MatchRegexOperator = "or"
@@ -81,10 +74,10 @@ class _GroupMemberState:
     def keys(self) -> set[MemberKey]:
         return {_row_key(row) for row in (*self.members, *self.excluded)}
 
-    def exclusion_keys(self) -> set[ExclusionKey]:
+    def exclusion_keys(self) -> set[CredentialModelKey]:
         return {(row.credential_id, row.model_name) for row in self.excluded}
 
-    def model_names(self) -> frozenset[str]:
+    def covered_model_names(self) -> frozenset[str]:
         return frozenset(row.model_name for row in (*self.members, *self.excluded))
 
 
@@ -126,10 +119,9 @@ class _ReconcileRun:
         items: list[ModelGroupItemView],
         source: ModelGroupMemberSource,
     ) -> None:
-        """Save READY channel items as members at the end of the group."""
         existing_keys = state.keys()
         exclusion_keys = state.exclusion_keys()
-        enabled_by_member: dict[ExclusionKey, bool] = {}
+        enabled_by_member: dict[CredentialModelKey, bool] = {}
         for row in state.members:
             member_key = (row.credential_id, row.model_name)
             enabled_by_member[member_key] = enabled_by_member.get(
@@ -199,7 +191,7 @@ async def reconcile_group_members(
     """
     run = await _start_reconcile_run(session, channels)
     _join_matching_members(run)
-    await _place_uncovered_models(run, channels, placement_names, into_group_id)
+    await _place_uncovered_models(run, placement_names, into_group_id)
     for row in run.deleted_rows:
         await session.delete(row)
     for state in run.groups.values():
@@ -271,7 +263,6 @@ async def _start_reconcile_run(
 
 
 def _join_matching_members(run: _ReconcileRun) -> None:
-    """Join the members a group's rules (or its name) match, prune dead ones."""
     for state in run.groups.values():
         for row in list(state.members):
             dead_target = (
@@ -304,11 +295,9 @@ def _join_matching_members(run: _ReconcileRun) -> None:
 
 async def _place_uncovered_models(
     run: _ReconcileRun,
-    channels: list[ChannelConfig],
     placement_names: set[str] | None,
     into_group_id: str | None = None,
 ) -> None:
-    """Join same-named groups and create own groups for conflict-free models."""
     route_groups = (
         (
             await run.session.execute(
@@ -325,7 +314,7 @@ async def _place_uncovered_models(
             is_route_group=False,
             patterns=state.patterns,
             match_regex_operator=state.match_regex_operator,
-            model_names=state.model_names(),
+            covered_model_names=state.covered_model_names(),
         )
         for state in run.groups.values()
     ] + [
@@ -335,7 +324,7 @@ async def _place_uncovered_models(
             is_route_group=True,
             patterns=(),
             match_regex_operator="or",
-            model_names=frozenset(),
+            covered_model_names=frozenset(),
         )
         for entity in route_groups
     ]
@@ -349,21 +338,17 @@ async def _place_uncovered_models(
             select(ModelGroupAutoCreateExclusionEntity.model_name)
         )
     }
-    item_name_keys = {id(item): item.model_name.casefold() for item in run.ready_items}
-    for view in build_unplaced_models(coverage, channels):
+    ready_items_by_name: dict[str, list[ModelGroupItemView]] = defaultdict(list)
+    for item in run.ready_items:
+        ready_items_by_name[item.model_name.casefold()].append(item)
+    for view in build_unplaced_models(coverage, run.ready_items):
         is_requested = placement_names is None or view.model_name in placement_names
         if not is_requested:
             run.report.pending.append(view)
             continue
         view_name_key = view.model_name.casefold()
-        items = [
-            item
-            for item in run.ready_items
-            if item_name_keys[id(item)] == view_name_key
-        ]
+        items = ready_items_by_name[view_name_key]
         if target is not None:
-            # An explicit "join this group" is a manual membership: a later
-            # reconcile must keep it even when the names differ.
             run.add(target, items, ModelGroupMemberSource.MANUAL)
             continue
         same_named = groups_by_name.get(view_name_key)
@@ -397,5 +382,4 @@ async def _place_uncovered_models(
         run.report.created_groups.append(
             ModelGroupRefView(id=entity.id, name=entity.name)
         )
-        # The group is named after the model, so the new group takes it.
         run.add(state, items, ModelGroupMemberSource.PLACEMENT)

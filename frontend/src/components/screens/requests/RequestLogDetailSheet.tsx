@@ -307,7 +307,6 @@ function statusLabel(
   return titleForLocale(locale, ...labels[status]);
 }
 
-/** Request log detail sheet. */
 export function RequestLogDetailSheet({
   item,
   detail,

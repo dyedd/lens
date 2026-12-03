@@ -10,7 +10,6 @@ interface ModelGroupExcludedMembersProps {
   restoreExcludedMember: (foldKey: string) => void;
 }
 
-/** List members kept out of the group so they can be brought back. */
 export function ModelGroupExcludedMembers({
   locale,
   excludedMembers,

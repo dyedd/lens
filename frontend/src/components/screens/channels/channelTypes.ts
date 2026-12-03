@@ -72,7 +72,6 @@ export type AggregatedModelMember = {
   key: string;
   credentialId: string;
   credentialName: string;
-  /** Key label plus masked value. */
   credentialTitle: string;
   baseUrl: string;
   protocols: ProtocolKind[];

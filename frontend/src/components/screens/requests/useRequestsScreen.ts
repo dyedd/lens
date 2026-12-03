@@ -39,7 +39,6 @@ import {
   type StatusFilter,
 } from "./requestView";
 
-/** Manage request log filters, queries, and actions. */
 export function useRequestsScreen() {
   const queryClient = useQueryClient();
   const { locale } = useI18n();

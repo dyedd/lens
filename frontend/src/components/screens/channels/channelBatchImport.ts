@@ -41,17 +41,14 @@ export const BATCH_IMPORT_TEMPLATE: SiteBatchImportPayload = {
   ],
 };
 
-/** Serializes the example channel import payload as formatted JSON. */
 export function batchImportTemplateText(): string {
   return JSON.stringify(BATCH_IMPORT_TEMPLATE, null, 2);
 }
 
-/** Reports whether a value is a non-array object record. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Parses and validates the top-level shape of a channel import payload. */
 export function parseBatchImportPayload(
   text: string,
   locale: Locale,
@@ -99,7 +96,6 @@ export function importReasonLabel(
   return reason;
 }
 
-/** Formats a channel import status for the requested locale. */
 export function importStatusLabel(
   status: SiteBatchImportItemResult["status"],
   locale: Locale,

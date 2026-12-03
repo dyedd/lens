@@ -22,13 +22,11 @@ type UserAgentProduct = {
   version: string;
 };
 
-/** Format a user-agent product name for display. */
 function formatUserAgentProductName(value: string) {
   if (value.toLowerCase() === "edg") return "Edge";
   return value;
 }
 
-/** Parse visible products from a raw user-agent string. */
 function parseUserAgentProducts(raw: string) {
   return Array.from(raw.matchAll(USER_AGENT_PRODUCT_PATTERN))
     .map<UserAgentProduct>((match) => ({
@@ -40,7 +38,6 @@ function parseUserAgentProducts(raw: string) {
     );
 }
 
-/** Select the preferred client product from parsed user-agent products. */
 function selectUserAgentProduct(products: UserAgentProduct[]) {
   for (const preferredName of PREFERRED_USER_AGENT_PRODUCTS) {
     const matchedProduct = products.find(
@@ -51,7 +48,6 @@ function selectUserAgentProduct(products: UserAgentProduct[]) {
   return products[0] ?? null;
 }
 
-/** Extract a platform label from a user-agent string. */
 function formatUserAgentPlatform(raw: string) {
   const match = raw.match(USER_AGENT_PLATFORM_PATTERN);
   const platform = match?.[1]?.toLowerCase();
@@ -74,7 +70,6 @@ function formatUserAgentPlatform(raw: string) {
   return null;
 }
 
-/** Format a user agent into a localized client and platform label. */
 export function formatUserAgentDisplay(
   value: string,
   locale: "zh-CN" | "en-US",

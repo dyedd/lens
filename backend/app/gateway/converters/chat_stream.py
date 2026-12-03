@@ -195,7 +195,7 @@ class ChatToolCalls:
                 force_header=True,
             )
 
-        has_object_end = False
+        fragment_closes_object = False
         for char in incoming_arguments:
             if state.argument_escaped:
                 state.argument_escaped = False
@@ -210,9 +210,8 @@ class ChatToolCalls:
                 state.argument_depth += 1
             elif char == "}":
                 state.argument_depth -= 1
-                has_object_end |= state.argument_depth == 0
-        # 只在对象可能闭合时验证完整 JSON，避免每段重读此前全部参数。
-        if not state.arguments_complete and not has_object_end:
+                fragment_closes_object |= state.argument_depth == 0
+        if not state.arguments_complete and not fragment_closes_object:
             state.argument_parts.append(incoming_arguments)
             return [_ToolCallUpdate(state, source_index, value, force_header)]
 
@@ -393,7 +392,6 @@ async def repair_chat_tool_call_stream(
     *,
     event_format: str = "sse",
 ) -> AsyncIterator[bytes]:
-    """Repair malformed OpenAI Chat tool-call indices in a stream."""
     tool_calls = ChatToolCalls()
     buffer = b""
     async for chunk in raw_iterator:

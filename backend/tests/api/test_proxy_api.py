@@ -941,6 +941,185 @@ def test_upstream_error_uses_fallback(
     assert [attempt["status_code"] for attempt in log["attempts"]] == [status_code, 200]
 
 
+@pytest.mark.parametrize(
+    ("request_part", "expected_status"),
+    [
+        pytest.param(
+            {
+                "inlineData": {
+                    "mimeType": "image/png",
+                    "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0XkAAAAASUVORK5CYII=",
+                }
+            },
+            200,
+            id="inline-data",
+        ),
+        pytest.param(
+            {
+                "inline_data": {
+                    "mime_type": "image/png",
+                    "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0XkAAAAASUVORK5CYII=",
+                }
+            },
+            200,
+            id="inline-data-protojson",
+        ),
+        pytest.param(
+            {
+                "fileData": {
+                    "mimeType": "image/png",
+                    "fileUri": "https://files.example.test/image.png",
+                }
+            },
+            200,
+            id="file-data",
+        ),
+        pytest.param(
+            {
+                "file_data": {
+                    "mime_type": "image/png",
+                    "file_uri": "https://files.example.test/image.png",
+                }
+            },
+            200,
+            id="file-data-protojson",
+        ),
+        pytest.param(
+            {
+                "functionResponse": {
+                    "name": "inspect",
+                    "response": {"result": "file returned"},
+                    "parts": [
+                        {
+                            "fileData": {
+                                "mimeType": "application/pdf",
+                                "fileUri": "https://files.example.test/report.pdf",
+                            }
+                        }
+                    ],
+                }
+            },
+            200,
+            id="tool-result-media",
+        ),
+        pytest.param(
+            {
+                "function_response": {
+                    "name": "inspect",
+                    "response": {"result": "file returned"},
+                    "parts": [
+                        {
+                            "file_data": {
+                                "mime_type": "application/pdf",
+                                "file_uri": "https://files.example.test/report.pdf",
+                            }
+                        }
+                    ],
+                }
+            },
+            200,
+            id="tool-result-media-protojson",
+        ),
+        pytest.param({"text": "Inspect this"}, 502, id="tool-schema-properties"),
+    ],
+)
+def test_gemini_fallback_group_requires_media(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    create_site: Callable[..., dict[str, Any]],
+    create_model_group: Callable[..., dict[str, Any]],
+    create_gateway_key: Callable[..., dict[str, Any]],
+    request_part: dict[str, Any],
+    expected_status: int,
+) -> None:
+    groups = {}
+    for model_name in ("gemini-primary", "gemini-fallback"):
+        create_site(
+            valid_site_payload(
+                name=model_name,
+                base_id=f"base-{model_name}",
+                credential_id=f"key-{model_name}",
+                protocol_config_id=f"pc-{model_name}",
+                protocols=[ProtocolKind.GEMINI.value],
+                model_name=model_name,
+            )
+        )
+        groups[model_name] = create_model_group(
+            name=model_name,
+            items=[
+                {
+                    "channel_id": f"pc-{model_name}_gemini",
+                    "credential_id": f"key-{model_name}",
+                    "model_name": model_name,
+                    "enabled": True,
+                }
+            ],
+        )["id"]
+    updated = client.put(
+        f"/api/admin/model-groups/{groups['gemini-primary']}",
+        headers=admin_headers,
+        json={"fallback_group_ids": [groups["gemini-fallback"]]},
+    )
+    assert updated.status_code == 200, updated.text
+
+    sent_paths: list[str] = []
+    request_body = {
+        "contents": [{"role": "user", "parts": [request_part]}],
+        "tools": [
+            {
+                "functionDeclarations": [
+                    {
+                        "name": "inspect",
+                        "parameters": {
+                            "type": "OBJECT",
+                            "properties": {
+                                "inlineData": {"type": "STRING"},
+                                "fileData": {"type": "STRING"},
+                                "image": {"type": "STRING"},
+                            },
+                        },
+                    }
+                ]
+            }
+        ],
+    }
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        request = httpx.Request("POST", upstream.url)
+        sent_paths.append(request.url.path)
+        assert json.loads(body_bytes)["contents"] == request_body["contents"]
+        if request.url.path.endswith("/gemini-primary:generateContent"):
+            return httpx.Response(
+                500, json={"error": {"message": "primary failed"}}, request=request
+            )
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "ok"}]}}]},
+            request=request,
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    response = client.post(
+        "/v1beta/models/gemini-primary:generateContent",
+        headers=gateway_headers(create_gateway_key()),
+        json=request_body,
+    )
+
+    assert response.status_code == expected_status, response.text
+    expected_paths = ["/v1beta/models/gemini-primary:generateContent"]
+    if expected_status == 200:
+        assert response.json()["candidates"][0]["content"]["parts"] == [{"text": "ok"}]
+        expected_paths.append("/v1beta/models/gemini-fallback:generateContent")
+    assert sent_paths == expected_paths
+
+
 def test_proxy_routes_accept_supported_request_shapes(
     client,
     monkeypatch,

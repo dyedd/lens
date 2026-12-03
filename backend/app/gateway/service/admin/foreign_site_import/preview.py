@@ -19,7 +19,6 @@ _LENS_BACKUP_WARNING = (
     "This is a Lens backup file; restore it with the Lens backup import instead"
 )
 
-# 各格式解析函数的输入形状由 detection 保证: ccload 收 CSV 文本, 其余收结构化对象。
 _PARSERS = {
     "metapi": parse_metapi_sites,
     "sub2api": parse_sub2api_sites,
@@ -30,7 +29,6 @@ _PARSERS = {
 
 
 def build_foreign_site_import_preview(raw: bytes) -> ForeignSiteImportPreview:
-    """Detect a foreign backup file and build the preview plus import payload."""
     format_id, content = detect_foreign_format(raw)
     if format_id == "lens":
         return ForeignSiteImportPreview(

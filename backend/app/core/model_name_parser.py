@@ -13,8 +13,6 @@ _MODEL_SUFFIX_RE = re.compile(r"^(?P<base>.+?)\s*\((?P<suffix>[^()]*)\)$")
 
 @dataclass(frozen=True, slots=True)
 class ParsedModelName:
-    """A model name with an optional explicit reasoning intent."""
-
     base_model: str
     reasoning_effort: str | None = None
     reasoning_budget: int | None = None

@@ -49,7 +49,6 @@ function formatTaskTime(
     : titleForLocale(locale, "未执行", "Never");
 }
 
-/** Render cron jobs as a compact table with enable/run actions. */
 export function CronjobsTable({
   locale,
   tasks,

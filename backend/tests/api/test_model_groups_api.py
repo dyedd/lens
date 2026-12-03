@@ -968,7 +968,6 @@ def test_merge_model_group_folds_source_into_target(
     create_site,
 ) -> None:
     create_site(valid_site_payload())
-    # Automatic placement already owns the name "gpt-4o"; use a free name.
     target = _create_group(client, admin_headers, name="gpt-4o-merged")
     source = _create_group(
         client,
@@ -1327,7 +1326,6 @@ def test_place_models_into_existing_group_joins_conflicted_model(
     unplaced = client.get("/api/admin/unplaced-models", headers=admin_headers).json()
     assert unplaced["items"] == []
 
-    # A later site save re-runs the reconcile; the explicit membership stays.
     client.put(
         f"/api/admin/sites/{site['id']}",
         headers=admin_headers,

@@ -18,7 +18,6 @@ export type ConfigImportResultRow = {
   value: number;
 };
 
-/** Render affected row counts from a completed backup import. */
 export function ConfigImportResultSummary({
   rows,
   locale,

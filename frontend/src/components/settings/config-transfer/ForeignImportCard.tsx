@@ -31,7 +31,6 @@ function formatLabel(locale: Locale, format: ForeignSiteFormat) {
   return titleForLocale(locale, zh, en);
 }
 
-/** Render the foreign backup migration card: recognize, select, and add channels. */
 export function ForeignImportCard({ locale }: { locale: Locale }) {
   const {
     file,

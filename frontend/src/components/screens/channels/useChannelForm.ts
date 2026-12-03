@@ -94,7 +94,6 @@ function validateChannelForm(form: FormState, locale: Locale) {
   return true;
 }
 
-/** Warns before closing a tab with unsaved channel edits. */
 function useUnsavedChannelGuard(
   isDialogOpen: boolean,
   hasUnsavedChanges: boolean,
@@ -111,7 +110,6 @@ function useUnsavedChannelGuard(
   }, [hasUnsavedChanges, isDialogOpen]);
 }
 
-/** Owns the channel editor form and its local mutations. */
 export function useChannelForm(locale: Locale) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSiteId, setEditingSiteId] = useState<string | null>(null);

@@ -35,7 +35,6 @@ type Props = {
   locale: Locale;
   channelName: string;
   loading: boolean;
-  /** 后台正在补齐已加入模型的上下文。 */
   importing: boolean;
   onOpenChange: (open: boolean) => void;
   onLoad: (signal: AbortSignal) => Promise<RemoteModelCatalog | null>;
@@ -49,7 +48,6 @@ function statusLabel(status: CatalogRow["status"], locale: Locale) {
   return locale === "zh-CN" ? "未添加" : "Not added";
 }
 
-/** Lets the admin pick upstream models across every URL and key. */
 export function ChannelRemoteModelsDialog({
   open,
   locale,

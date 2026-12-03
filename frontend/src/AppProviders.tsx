@@ -6,7 +6,6 @@ import { Toaster as SonnerToaster } from "@/components/ui/Sonner";
 import { I18nProvider } from "@/lib/I18nContext";
 import { ThemeProvider } from "@/lib/ThemeContext";
 
-/** Provides shared localization, theme, and error contexts. */
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
 

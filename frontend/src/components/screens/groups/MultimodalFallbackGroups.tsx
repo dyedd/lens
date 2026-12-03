@@ -30,7 +30,6 @@ type Props = {
   onChange: (ids: string[]) => void;
 };
 
-/** Pick ordered multimodal fallback model groups for one source group. */
 export function MultimodalFallbackGroups({
   locale,
   options,

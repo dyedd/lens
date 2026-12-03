@@ -7,7 +7,6 @@ import type { SettingsDraft } from "./settingsDraft";
 
 type HeaderItem = HeaderRuleDraft;
 
-/** Provide stable immutable update actions for a settings draft. */
 export function useSettingsDraftActions(
   setDraft: Dispatch<SetStateAction<SettingsDraft>>,
 ) {

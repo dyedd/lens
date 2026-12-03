@@ -9,8 +9,6 @@ from .targets import RouteTarget, TargetKey, target_key
 
 
 class RetryAction(StrEnum):
-    """Name the dimension the failover loop advances after a failed attempt."""
-
     RETRY_KEY = "retry_key"
     RETRY_CHANNEL = "retry_channel"
     TERMINAL = "terminal"
@@ -18,8 +16,6 @@ class RetryAction(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class FailurePolicy:
-    """Decide what a failure cools and which dimension to advance."""
-
     category: ErrorCategory
     scope: CooldownScope
     action: RetryAction
@@ -40,7 +36,6 @@ def policy_for(
     scope: CooldownScope,
     action: str | RetryAction | None = None,
 ) -> FailurePolicy:
-    """Build the policy for an already classified failure."""
     return FailurePolicy(
         category=category,
         scope=scope,
@@ -53,7 +48,6 @@ def _ordered_tiers(
     failed: RouteTarget | None,
     action: RetryAction,
 ) -> list[list[RouteTarget]]:
-    """Rank untried targets by how far the action wants to move."""
     if failed is None:
         return [list(remaining)]
     if action is RetryAction.RETRY_KEY:

@@ -12,7 +12,6 @@ PRICE_PAYLOAD_FIELDS = (
 
 
 def canonical_model_price_key(value: str | None) -> str:
-    """Build a stable model identifier for price lookup."""
     return (value or "").strip().lower()
 
 
@@ -64,7 +63,6 @@ def _litellm_price(
 def build_litellm_price_index(
     payload: dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
-    """Build Lens prices from LiteLLM's model price JSON."""
     index: dict[str, dict[str, Any]] = {}
     exact_keys = {canonical_model_price_key(str(model_id)) for model_id in payload}
     for model_id, model_payload in payload.items():
@@ -139,7 +137,6 @@ def build_litellm_price_index(
 def build_group_price_payloads(
     group_names: list[str], price_index: dict[str, dict[str, Any]]
 ) -> list[dict[str, float | str]]:
-    """Build price payloads for model groups present in a price index."""
     payloads: list[dict[str, float | str]] = []
     seen: set[str] = set()
 

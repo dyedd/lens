@@ -93,7 +93,6 @@ def build_upstream_request(
     model_group_headers: list[HeaderRule] | None = None,
     path_suffix: str | None = None,
 ) -> UpstreamRequest:
-    """Build an authenticated request for an upstream channel."""
     api_key = resolve_channel_api_key(channel, credential_id=credential_id)
     context_model_name = str(body.get("model") or "")
 
@@ -183,7 +182,6 @@ def _forward_client_headers(
 
 
 def build_upstream_auth_headers(channel: ChannelConfig, api_key: str) -> dict[str, str]:
-    """Build protocol-native auth headers."""
     if channel.protocol == ProtocolKind.GEMINI:
         return {"x-goog-api-key": api_key}
     if channel.protocol == ProtocolKind.ANTHROPIC:
@@ -254,7 +252,6 @@ def _protocol_base_url(channel: ChannelConfig) -> str:
 def resolve_channel_api_key(
     channel: ChannelConfig, credential_id: str | None = None
 ) -> str:
-    """Resolve an API key for a channel."""
     if credential_id:
         for item in channel.keys:
             if item.id == credential_id and item.key.strip():
@@ -278,7 +275,6 @@ def resolve_proxy_url(
     channel_proxy: str,
     global_proxy_url: str | None = None,
 ) -> str | None:
-    """Resolve the effective proxy URL for one upstream endpoint."""
     if proxy_mode == ChannelProxyMode.DIRECT:
         return None
     if proxy_mode == ChannelProxyMode.CUSTOM:
@@ -290,7 +286,6 @@ def resolve_proxy_url(
 def resolve_upstream_proxy_url(
     channel: ChannelConfig, global_proxy_url: str | None = None
 ) -> str | None:
-    """Resolve the effective proxy URL for a channel."""
     return resolve_proxy_url(
         channel.proxy_mode, channel.channel_proxy, global_proxy_url
     )

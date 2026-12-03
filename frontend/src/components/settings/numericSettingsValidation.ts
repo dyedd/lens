@@ -221,7 +221,6 @@ const NUMERIC_SETTING_RULES: ReadonlyArray<{
   },
 ];
 
-/** Validate all numeric settings before saving. */
 export function validateNumericSettings(
   draft: SettingsDraft,
   locale: Locale,

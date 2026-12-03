@@ -17,8 +17,6 @@ from ..models.upstream_rules import (
 
 @dataclass(frozen=True, slots=True)
 class RuleContext:
-    """The upstream request identity used by every rule layer."""
-
     path: str
     model_name: str
     protocol: str
@@ -26,8 +24,6 @@ class RuleContext:
 
 @dataclass(frozen=True, slots=True)
 class RuleLayer:
-    """One ordered source of upstream request rules."""
-
     name: str
     headers: Sequence[HeaderRule] = ()
     params: Sequence[ParamOverrideRule] = ()
@@ -44,7 +40,6 @@ class RuleEvaluationError(ValueError):
 def request_rule_context(
     url: str, *, model_name: str, protocol: ProtocolKind
 ) -> RuleContext:
-    """Build the context from the final upstream URL and target model."""
     return RuleContext(
         path=urlsplit(url).path,
         model_name=model_name,

@@ -8,7 +8,6 @@ import type { RequestLogItem } from "@/lib/api/requests";
 import { titleForLocale } from "@/lib/I18nContext";
 import { formatErrorSummary } from "./requestView";
 
-/** Render the localized lifecycle outcome badge for a request. */
 export function RequestOutcomeBadge({
   status,
   statusCode,

@@ -71,7 +71,6 @@ def extract_context_windows(payload: Mapping[str, Any]) -> dict[str, int]:
             continue
         index[name] = window
 
-    # 使用去掉供应商路径后的模型名作为别名。
     aliases: dict[str, int] = {}
     for name, window in index.items():
         if "/" not in name:

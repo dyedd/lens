@@ -176,12 +176,10 @@ function getModelFamilyDefinition(name: string) {
   return null;
 }
 
-/** Resolves a stable family key for a model name. */
 export function getModelFamilyKey(name: string) {
   return getModelFamilyDefinition(name)?.key || getRawModelPrefix(name);
 }
 
-/** Resolves a display label for a model family. */
 export function getModelFamilyLabel(name: string) {
   const definition = getModelFamilyDefinition(name);
   if (definition) return definition.label;
@@ -189,7 +187,6 @@ export function getModelFamilyLabel(name: string) {
   return prefix ? prefix[0].toUpperCase() + prefix.slice(1) : prefix;
 }
 
-/** Returns the avatar component associated with a model family. */
 export function getModelGroupAvatar(name: string): AvatarComponent {
   const definition = getModelFamilyDefinition(name);
   if (definition) {

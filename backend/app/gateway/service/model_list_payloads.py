@@ -26,7 +26,6 @@ def build_openai_models_payload(
     gateway_key: GatewayApiKey,
     protocols: frozenset[ProtocolKind] | set[ProtocolKind] = OPENAI_LIST_PROTOCOLS,
 ) -> dict[str, Any]:
-    """Build an OpenAI-compatible model list from visible groups."""
     names = _filtered_group_names(groups, gateway_key, protocols)
     return {
         "object": "list",
@@ -45,7 +44,6 @@ def build_openai_models_payload(
 def build_gemini_models_payload(
     groups: list[ModelGroupView], gateway_key: GatewayApiKey
 ) -> dict[str, Any]:
-    """Build a Gemini-compatible model list from visible groups."""
     names = _filtered_group_names(groups, gateway_key, {ProtocolKind.GEMINI})
     return {
         "models": [

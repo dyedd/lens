@@ -319,7 +319,6 @@ function ResultCell({
   );
 }
 
-/** Renders request logs as a compact table and mobile summaries. */
 export function RequestsTable({
   locale,
   items,

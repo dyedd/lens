@@ -45,7 +45,6 @@ class BackupStore:
         include_request_logs: bool,
         include_gateway_api_keys: bool,
     ) -> ConfigBackupDump:
-        """Export the selected persisted configuration to a backup model."""
         async with self._session_factory() as session:
             settings_rows = (
                 (

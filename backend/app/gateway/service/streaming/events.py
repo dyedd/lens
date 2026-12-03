@@ -378,7 +378,6 @@ def _extract_stream_cooldown_seconds(error_obj: Any) -> float | None:
 
 
 def _infer_stream_error_category(error_obj: Any) -> ErrorCategory:
-    """Map a stream error payload to the closest ErrorCategory."""
     if error_obj is None:
         return ErrorCategory.SERVER
     try:

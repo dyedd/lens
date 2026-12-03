@@ -30,7 +30,6 @@ const REFRESH_QUERY_KEYS = [
   ["overview-attribution"],
 ] as const;
 
-/** Manage loading, editing, refreshing, and saving application settings. */
 export function useSettingsDraft(locale: Locale) {
   const queryClient = useQueryClient();
   const settingsQuery = useQuery({

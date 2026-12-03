@@ -12,7 +12,6 @@ type SelectionActionBarProps = {
   className?: string;
 };
 
-/** Contextual horizontal action bar displayed when table or card rows are selected. */
 export function SelectionActionBar({
   locale,
   count,

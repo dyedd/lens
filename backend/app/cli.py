@@ -77,7 +77,6 @@ def _backend_dir() -> Path:
 
 
 def _repo_dir() -> Path:
-    """Return the repository root, which holds `.env`, `data/`, and `frontend/`."""
     return _backend_dir().parent
 
 
@@ -89,17 +88,14 @@ def _alembic_cfg() -> Config:
 
 
 def db_upgrade(args: argparse.Namespace) -> None:
-    """Upgrade the database to the requested Alembic revision."""
     command.upgrade(_alembic_cfg(), args.revision)
 
 
 def db_downgrade(args: argparse.Namespace) -> None:
-    """Downgrade the database to the requested Alembic revision."""
     command.downgrade(_alembic_cfg(), args.revision)
 
 
 def db_revision(args: argparse.Namespace) -> None:
-    """Create a new Alembic migration revision."""
     command.revision(
         _alembic_cfg(),
         message=args.message,
@@ -108,17 +104,14 @@ def db_revision(args: argparse.Namespace) -> None:
 
 
 def db_current(_args: argparse.Namespace) -> None:
-    """Display the current database revision."""
     command.current(_alembic_cfg(), verbose=True)
 
 
 def db_history(_args: argparse.Namespace) -> None:
-    """Display the database migration history."""
     command.history(_alembic_cfg(), verbose=True)
 
 
 def db_stamp(args: argparse.Namespace) -> None:
-    """Stamp the database with the requested Alembic revision."""
     command.stamp(_alembic_cfg(), args.revision)
 
 
@@ -128,13 +121,10 @@ def _seed_initial_admin(
     *,
     password_file: Path | None = None,
 ) -> bool:
-    """Create the admin when none exists; return whether a new account was written."""
     from .persistence.repositories import AdminRepository
 
     generated = password is None
     password = password or secrets.token_urlsafe(24)
-    # A password the operator supplied needs no file, and a generated one
-    # lands where the Docker deployment documents it; see README.md.
     seed_file = password_file
     if seed_file is None and generated:
         seed_file = _data_dir() / "admin-password"
@@ -203,9 +193,6 @@ def _run_pnpm(frontend_dir: Path, *args: str) -> None:
 
 
 def _data_dir() -> Path:
-    """Return where the deployment keeps its data files, matching the Docker volume."""
-    # pydantic-settings resolves a relative SQLite path against the working
-    # directory, so the directory before it is what this process writes into.
     database_url = to_async_database_url(settings.database_url)
     sqlite_prefix = "sqlite+aiosqlite:///"
     if sqlite_prefix in database_url:
@@ -214,7 +201,6 @@ def _data_dir() -> Path:
 
 
 def serve(args: argparse.Namespace) -> None:
-    """Start the Lens API server."""
     import uvicorn
 
     from .api import create_app
@@ -228,13 +214,11 @@ def serve(args: argparse.Namespace) -> None:
 
 
 def migrate(_args: argparse.Namespace | None) -> None:
-    """Upgrade the database, then write the admin or its initial password."""
     command.upgrade(_alembic_cfg(), "head")
     _seed_initial_admin()
 
 
 def setup(_args: argparse.Namespace) -> None:
-    """Migrate the database and build the UI for a source checkout."""
     migrate(None)
     frontend_dir = _repo_dir() / "frontend"
     if frontend_dir.is_dir():
@@ -244,7 +228,6 @@ def setup(_args: argparse.Namespace) -> None:
 
 
 def dev(_args: argparse.Namespace) -> None:
-    """Start Vite, which proxies the API to this Python process."""
     import uvicorn
 
     from .api import create_app
@@ -257,8 +240,6 @@ def dev(_args: argparse.Namespace) -> None:
         print("Frontend dependencies not found; installing with pnpm...", flush=True)
         _run_pnpm(frontend_dir, "install")
 
-    # Vite proxies /api, /v1 and /v1beta to this process, so it holds the only
-    # backend port; see frontend/vite.config.ts.
     server = uvicorn.Server(
         uvicorn.Config(
             create_app(),
@@ -282,8 +263,6 @@ def dev(_args: argparse.Namespace) -> None:
         ["dev"],
         {
             **os.environ,
-            # Vite exposes every VITE_* value to the client bundle, so only the
-            # proxy target is passed; see frontend/vite.config.ts.
             "VITE_LENS_DEV_BACKEND": f"http://127.0.0.1:{settings.port}",
         },
     )
@@ -325,7 +304,6 @@ def dev(_args: argparse.Namespace) -> None:
 
 
 def seed_admin(args: argparse.Namespace) -> None:
-    """Create the initial administrator when none exists."""
     created = _seed_initial_admin(
         args.username, args.password, password_file=args.password_file
     )
@@ -334,7 +312,6 @@ def seed_admin(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Parse CLI arguments and dispatch the selected Lens command."""
     parser = argparse.ArgumentParser(prog="lens", description="Lens CLI")
     subparsers = parser.add_subparsers(dest="group")
 

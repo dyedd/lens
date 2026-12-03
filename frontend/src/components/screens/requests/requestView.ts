@@ -105,7 +105,6 @@ export function isRequestLogAgent(
   );
 }
 
-/** Read whether relay body logging is enabled from settings. */
 export function parseRelayLogBodyEnabled(settings: SettingItem[] | undefined) {
   const item = settings?.find(
     (setting) => setting.key === RELAY_LOG_BODY_ENABLED,
@@ -113,7 +112,6 @@ export function parseRelayLogBodyEnabled(settings: SettingItem[] | undefined) {
   return item?.value.trim().toLowerCase() === "true";
 }
 
-/** Format a millisecond duration for display. */
 export function formatMs(value: number | null | undefined) {
   if (value === null || value === undefined) return "-";
   if (value < 1000) return `${value} ms`;
@@ -152,7 +150,6 @@ export function formatMoney(value: number | null | undefined) {
   return `$${(value ?? 0).toFixed(6)}`;
 }
 
-/** Format a monetary value or a pending placeholder. */
 export function formatMaybeMoney(
   value: number | null | undefined,
   pending: boolean,
@@ -165,7 +162,6 @@ export function formatCount(value: number) {
   return value.toLocaleString();
 }
 
-/** Format a count or a pending placeholder. */
 export function formatMaybeCount(value: number, pending: boolean) {
   if (pending && !value) return "-";
   return formatCount(value);
@@ -185,7 +181,6 @@ export function shortenGatewayKeyId(value?: string | null) {
   return `${value.slice(0, 4)}...${value.slice(-4)}`;
 }
 
-/** Format the gateway API key label for a request log. */
 export function formatGatewayKeyLabel(
   item: Pick<RequestLogItem, "gateway_key_id" | "gateway_key_remark">,
   locale: "zh-CN" | "en-US",
@@ -215,7 +210,6 @@ export function formatInternalCredentialLabel(
   return credentialName || shortenGatewayKeyId(item.credential_id);
 }
 
-/** Format a channel credential label for a request log. */
 export function formatChannelCredentialLabel(
   item: Pick<
     RequestLogItem,
@@ -239,7 +233,6 @@ export function formatChannelCredentialLabel(
     : channelLabel;
 }
 
-/** Format a localized channel filter option label. */
 export function channelFilterOptionLabel(
   item: RequestLogFilterOption,
   locale: "zh-CN" | "en-US",
@@ -250,7 +243,6 @@ export function channelFilterOptionLabel(
   return item.label.trim() || item.id;
 }
 
-/** Format a localized gateway key filter option label. */
 export function gatewayKeyFilterOptionLabel(
   item: RequestLogFilterOption,
   locale: "zh-CN" | "en-US",
@@ -274,7 +266,6 @@ export function filterOptionsWithSelected(
   return [{ id: selectedId, label: selectedId }, ...options];
 }
 
-/** Resolve the model name displayed for a request. */
 export function getRequestModelDisplayName(
   item: Pick<
     RequestLogItem,
@@ -308,7 +299,6 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-/** Parse a JSON value and return null when parsing fails. */
 export function tryParseJsonValue(value: string) {
   try {
     return JSON.parse(value) as JsonValue;
@@ -328,7 +318,6 @@ export function formatHtmlErrorContent(value: string) {
     .trim();
 }
 
-/** Extract the first string value of common error shapes, or null. */
 function knownErrorMessage(value: JsonValue): string | null {
   if (typeof value === "string") return value;
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -358,7 +347,6 @@ function parseErrorJson(raw: string): JsonValue | null {
   return null;
 }
 
-/** Collapse a JSON or text error into a single display line. */
 export function formatErrorSummary(value: string | null | undefined) {
   const raw = value?.trim();
   if (!raw) return null;
@@ -376,7 +364,6 @@ export function formatErrorSummary(value: string | null | undefined) {
   );
 }
 
-/** Format JSON, HTML, or text errors for readable display. */
 export function formatErrorDisplay(value: string | null | undefined) {
   const raw = value?.trim();
   if (!raw) return null;

@@ -1,14 +1,4 @@
-"""History repairs applied before a request is rendered.
-
-Converted histories break rules the target enforces, and the upstream answers
-with an opaque 400 instead of the real cause. Four repairs cover every pair of
-the four chat protocols:
-
-* split parallel calls are merged back into one assistant turn;
-* a tool result that lost its ``call_id`` takes the id of the call it answers;
-* every call gets a result and every result a call;
-* each result sits right after the assistant turn that issued its call.
-"""
+"""Repair call identifiers and dialogue order before rendering tool histories."""
 
 from __future__ import annotations
 
@@ -25,7 +15,6 @@ INTERRUPTED = "Tool call was interrupted before it returned a result."
 
 
 def repair_history(messages: list[Message]) -> list[Message]:
-    """Run the repairs in dependency order."""
     messages = _join_split_calls(messages)
     messages = _fill_call_ids(messages)
     messages = _pair_calls_and_results(messages)
@@ -69,7 +58,6 @@ def _join_split_calls(messages: list[Message]) -> list[Message]:
 
 
 def _fill_call_ids(messages: list[Message]) -> list[Message]:
-    """Give a result without a ``call_id`` the id of the call it answers."""
     pending: list[str] = []
     for message in messages:
         if message.role is MessageRole.ASSISTANT:
@@ -88,7 +76,6 @@ def _fill_call_ids(messages: list[Message]) -> list[Message]:
 
 
 def _pair_calls_and_results(messages: list[Message]) -> list[Message]:
-    """Answer every call and find a home for every stray result."""
     answered = {
         part.call_id
         for message in messages
@@ -119,7 +106,6 @@ def _pair_calls_and_results(messages: list[Message]) -> list[Message]:
 
 
 def _demote_stray_results(messages: list[Message], calls: set[str]) -> list[Message]:
-    """Keep a result with no call as plain user text instead of dropping it."""
     demoted: list[Message] = []
     for message in messages:
         if message.role is not MessageRole.TOOL:
@@ -147,7 +133,6 @@ def _demote_stray_results(messages: list[Message], calls: set[str]) -> list[Mess
 
 
 def _align_results(messages: list[Message]) -> list[Message]:
-    """Move each result right after the assistant turn that issued its call."""
     if not any(message.role is MessageRole.TOOL for message in messages):
         return messages
 

@@ -42,8 +42,6 @@ class _HealthWindow:
 
 
 class HealthScores:
-    """Own the sliding-window success rates that weight route selection."""
-
     def __init__(
         self,
         *,

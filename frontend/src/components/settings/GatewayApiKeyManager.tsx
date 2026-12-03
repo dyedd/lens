@@ -25,7 +25,6 @@ const GatewayApiKeyDialog = lazyComponent(() =>
   ),
 );
 
-/** Renders gateway API key management controls and status. */
 export function GatewayApiKeyManager({ locale }: { locale: Locale }) {
   const queryClient = useQueryClient();
   const timeZone = useAppTimeZone();

@@ -2,7 +2,6 @@ import { createContext, useContext, useMemo, useState } from "react";
 
 export type Locale = "zh-CN" | "en-US";
 
-/** Selects localized copy for the active locale. */
 export function titleForLocale(locale: Locale, zh: string, en: string) {
   return locale === "zh-CN" ? zh : en;
 }
@@ -79,7 +78,6 @@ type I18nValue = {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
-/** Provides the persisted locale and translated application copy. */
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() => {
     if (typeof window === "undefined") return "zh-CN";
@@ -111,7 +109,6 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
-/** Returns the active localization context. */
 export function useI18n() {
   const value = useContext(I18nContext);
   if (!value) {

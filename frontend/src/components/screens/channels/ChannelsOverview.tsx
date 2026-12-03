@@ -88,7 +88,6 @@ type Props = {
   onBulkDelete: (sites: Site[]) => void;
 };
 
-/** Renders the channel list as a toolbar and table. */
 export function ChannelsOverview({
   locale,
   visibleSites,

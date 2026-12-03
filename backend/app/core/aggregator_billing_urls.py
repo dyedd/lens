@@ -15,7 +15,6 @@ def _remove_endpoint(parsed_url: URL, endpoint: str) -> URL:
 
 
 def resolve_sub2api_billing_url(base_url: str) -> str:
-    """Build the Sub2API billing endpoint from an upstream base URL."""
     parsed_url = URL(canonicalize_base_url(base_url))
     path = parsed_url.path.rstrip("/")
     if path.endswith("/sub2api/billing"):
@@ -29,7 +28,6 @@ def resolve_sub2api_billing_url(base_url: str) -> str:
 
 
 def resolve_newapi_pricing_url(base_url: str) -> str:
-    """Build the NewAPI pricing endpoint from an upstream base URL."""
     parsed_url = URL(canonicalize_base_url(base_url))
     path = parsed_url.path.rstrip("/")
     if path.endswith("/api/pricing"):

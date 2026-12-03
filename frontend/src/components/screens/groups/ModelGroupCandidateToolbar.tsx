@@ -13,15 +13,12 @@ interface ModelGroupCandidateToolbarProps {
   changeCandidateSearch: (value: string) => void;
   refetchCandidates: () => unknown;
   isFetchingCandidates: boolean;
-  /** Treat the search text as a regex when true. */
   candidateRegex: boolean;
   onCandidateRegexChange: (value: boolean) => void;
-  /** Adds every candidate the current search shows. */
   onAddAllCandidates: () => void;
   visibleCandidateCount: number;
 }
 
-/** Render candidate search and refresh actions. */
 export function ModelGroupCandidateToolbar({
   locale,
   candidateSearch,

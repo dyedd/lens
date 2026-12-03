@@ -42,7 +42,6 @@ export const CHART_COLORS = [
   "#0e8ca8",
 ] as const;
 
-/** Format a number using compact dashboard notation. */
 export function formatCompact(value: number, digits = 1) {
   if (value >= 1_000_000_000)
     return `${(value / 1_000_000_000).toFixed(digits)}B`;
@@ -50,7 +49,6 @@ export function formatCompact(value: number, digits = 1) {
   if (value >= 1_000) return `${(value / 1_000).toFixed(digits)}K`;
   return String(Math.round(value));
 }
-/** Format a dollar value for overview cards and charts. */
 export function formatMoney(value: number) {
   return value >= 1000
     ? `$${formatCompact(value, 2)}`
@@ -74,17 +72,14 @@ export function formatDuration(ms: number, isChinese = false) {
   if (ms >= 1000) return `${(ms / 1000).toFixed(1)}${isChinese ? "秒" : "s"}`;
   return `${Math.round(ms)}${isChinese ? "毫秒" : "ms"}`;
 }
-/** Convert an attribution rate from 0..1 to a display percentage. */
 export function formatRate(rate: number | null) {
   return rate === null ? "—" : `${(rate * 100).toFixed(1)}%`;
 }
-/** Format an overview trend bucket for chart axes. */
 export function formatTrendLabel(bucket: string) {
   return bucket.length >= 10
     ? `${bucket.slice(8, 10)}:00`
     : `${bucket.slice(4, 6)}/${bucket.slice(6, 8)}`;
 }
-/** Parse compact date keys into ISO date strings. */
 export function parseDateKey(value: string) {
   return value.includes("-")
     ? value
@@ -92,17 +87,14 @@ export function parseDateKey(value: string) {
       ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`
       : value;
 }
-/** Convert a local date to an ISO date key. */
 export function toLocalDateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
-/** Return a new date offset by the requested day count. */
 export function addDays(date: Date, days: number) {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
   return next;
 }
-/** Find the Monday that begins a heatmap week. */
 export function startOfHeatmapWeek(date: Date) {
   const day = date.getDay();
   return addDays(date, day === 0 ? -6 : 1 - day);

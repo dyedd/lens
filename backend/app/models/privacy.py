@@ -41,7 +41,6 @@ class PrivacyRegexRule(StrictBaseModel):
     @classmethod
     def validate_pattern(cls, pattern: str) -> str:
         try:
-            # note (Codex): Width analysis rejects zero-length matches without executing user patterns.
             if regex_parser.parse(pattern, 0).getwidth()[0] == 0:
                 raise ValueError("Privacy patterns must consume text")
             compiled = regex.compile(pattern, regex.VERSION1)

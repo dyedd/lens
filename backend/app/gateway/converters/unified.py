@@ -1,17 +1,4 @@
-"""Unified protocol intermediate representation for chat-style requests.
-
-Every spoke parses a wire request into these types and builds a wire request
-from them, so any client protocol can reach any upstream protocol without a
-per-pair converter. Provider-specific state (Anthropic thinking signatures,
-Responses reasoning items, Gemini thought signatures) is carried in
-``opaque`` fields together with its ``origin`` protocol, and replayed only
-when the target protocol matches that origin.
-
-Fields that only some protocols can express (custom and namespace tools,
-server-side tools, multimodal tool results, prompt-cache breakpoints) keep a
-protocol-neutral shape here so a spoke can either render them natively or
-degrade them through :mod:`capabilities` instead of failing the whole request.
-"""
+"""Represent chat requests across protocols and retain the origin of opaque reasoning state."""
 
 from __future__ import annotations
 
@@ -50,8 +37,6 @@ class ToolKind(str, Enum):
 
 
 class ServerToolKind(str, Enum):
-    """Tools executed by the provider rather than by the client."""
-
     WEB_SEARCH = "web_search"
     FILE_SEARCH = "file_search"
     CODE_INTERPRETER = "code_interpreter"
@@ -65,23 +50,15 @@ class ServerToolKind(str, Enum):
 
 
 class ReasoningKind(str, Enum):
-    """What a reasoning part's opaque state stands for."""
-
     NONE = "none"
-    # Anthropic ``thinking.signature``.
     SIGNATURE = "signature"
-    # Anthropic ``redacted_thinking.data``.
     REDACTED = "redacted"
-    # Responses ``reasoning.encrypted_content``.
     ENCRYPTED = "encrypted"
-    # Gemini ``thoughtSignature``.
     THOUGHT_SIGNATURE = "thought_signature"
 
 
 @dataclass(slots=True)
 class Citation:
-    """A source annotation attached to generated text."""
-
     url: str = ""
     title: str = ""
     start_index: int | None = None
@@ -91,8 +68,6 @@ class Citation:
 
 @dataclass(slots=True)
 class Refusal:
-    """A refusal the model produced instead of text."""
-
     text: str = ""
 
 
@@ -100,9 +75,6 @@ class Refusal:
 class TextPart:
     text: str
     cache_breakpoint: bool = False
-    # Raw ``cache_control`` object as the source protocol wrote it, so a Claude
-    # target can replay its exact shape (``{"type": "ephemeral", "ttl": "1h"}``)
-    # instead of rebuilding it from a boolean.
     cache_control: dict[str, Any] | None = None
     citations: list[Citation] = field(default_factory=list)
 
@@ -132,8 +104,6 @@ class FilePart:
 
 @dataclass(slots=True)
 class AudioPart:
-    """Inline audio data or a URL reference."""
-
     media_type: str = ""
     data: str = ""
     url: str = ""
@@ -172,8 +142,6 @@ class ToolCallPart:
     origin: ProtocolKind | None = None
     opaque: str = ""
     kind: ToolKind = ToolKind.FUNCTION
-    # Declaring namespace for namespaced tools; flat protocols concatenate it
-    # into the wire name and restore it on the way back.
     namespace: str = ""
     cache_control: dict[str, Any] | None = None
 
@@ -232,12 +200,7 @@ ContentPart = (
 class Message:
     role: MessageRole
     parts: list[ContentPart] = field(default_factory=list)
-    # True when the source protocol sent this message as a bare string rather
-    # than a content array; builders emit the same shape to match the wire
-    # contract the client already speaks.
     plain_text_content: bool = False
-    # A breakpoint the source put on the message itself; Anthropic only accepts
-    # it on content blocks, so builders sink it onto the last part.
     cache_control: dict[str, Any] | None = None
 
 
@@ -248,7 +211,6 @@ class ToolDefinition:
     parameters: dict[str, Any] | None = None
     strict: bool | None = None
     kind: ToolKind = ToolKind.FUNCTION
-    # Free-form input grammar for custom tools (``{"type": "grammar", ...}``).
     format: dict[str, Any] | None = None
     namespace: str = ""
     cache_control: dict[str, Any] | None = None
@@ -256,8 +218,6 @@ class ToolDefinition:
 
 @dataclass(slots=True)
 class ServerToolDefinition:
-    """A provider-executed tool the client asked for."""
-
     kind: ServerToolKind = ServerToolKind.OTHER
     name: str = ""
     options: dict[str, Any] = field(default_factory=dict)
@@ -275,13 +235,10 @@ class ToolChoice:
 
 @dataclass(slots=True)
 class ReasoningIntent:
-    """Requested reasoning behaviour, in protocol-neutral terms."""
-
     enabled: bool | None = None
     effort: str | None = None
     budget_tokens: int | None = None
     summarized: bool = False
-    # Responses ``reasoning.summary`` value (``auto``, ``concise``, ``detailed``).
     summary: str | None = None
 
 

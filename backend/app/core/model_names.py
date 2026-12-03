@@ -1,10 +1,4 @@
-"""Whole-name matching for model selection and routing.
-
-A filter matches whole names, so ``gpt-4`` covers exactly ``gpt-4`` while
-``gpt-4.*`` covers the family. A filter without regex characters is a literal name compared
-case-insensitively, which keeps ``claude-3.5-sonnet`` from turning its dot
-into a wildcard.
-"""
+"""Match complete model names, treating dots as literals in plain names."""
 
 from __future__ import annotations
 
@@ -20,21 +14,14 @@ _INLINE_MODIFIER = re.compile(r"\(\?([aiLmsux]+)\)")
 
 
 class ModelPatternKind(str, Enum):
-    """How a filter should be applied."""
-
     EMPTY = "empty"
-    # "*": every upstream model passes.
     ALL = "all"
-    # No regex characters: compare the name itself.
     LITERAL = "literal"
-    # A usable regex over whole names.
     REGEX = "regex"
-    # Not compilable; matching allows every name.
     INVALID = "invalid"
 
 
 def _split_inline_modifier(pattern: str) -> tuple[str, str]:
-    """Split a leading ``(?i)``-style modifier from the pattern body."""
     match = _INLINE_MODIFIER.match(pattern)
     if match is None:
         return "", pattern
@@ -43,13 +30,10 @@ def _split_inline_modifier(pattern: str) -> tuple[str, str]:
 
 @lru_cache(maxsize=512)
 def _compile_model_pattern(pattern: str) -> re.Pattern[str] | None:
-    """Compile a filter into an anchored, case-insensitive regex."""
     trimmed = pattern.strip()
     if not trimmed or trimmed == "*":
         return None
     _, body = _split_inline_modifier(trimmed)
-    # Anchors are implied by whole-name matching, so a leading ``^`` or a
-    # trailing ``$`` is redundant.
     body = body.strip().removeprefix("^").removesuffix("$")
     try:
         return re.compile(rf"^(?:{body})$", re.IGNORECASE)
@@ -58,7 +42,6 @@ def _compile_model_pattern(pattern: str) -> re.Pattern[str] | None:
 
 
 def classify_model_pattern(pattern: str) -> ModelPatternKind:
-    """Return how a filter should be applied."""
     trimmed = pattern.strip()
     if not trimmed:
         return ModelPatternKind.EMPTY
@@ -74,7 +57,6 @@ def classify_model_pattern(pattern: str) -> ModelPatternKind:
 
 
 def matches_model_pattern(pattern: str, value: str) -> bool:
-    """Whether one model name passes a filter."""
     kind = classify_model_pattern(pattern)
     if kind is ModelPatternKind.EMPTY:
         return False

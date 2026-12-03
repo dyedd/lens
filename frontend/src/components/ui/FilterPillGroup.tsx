@@ -15,7 +15,6 @@ type FilterPillGroupProps<T extends string> = {
   className?: string;
 };
 
-/** Quiet inline filter tabs without nested pill boxes. */
 export function FilterPillGroup<T extends string>({
   value,
   options,

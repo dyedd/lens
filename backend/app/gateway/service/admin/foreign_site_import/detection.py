@@ -11,7 +11,6 @@ from .....models.foreign_imports import ForeignSiteFormat
 
 _SUB2API_TYPES = {"sub2api-data", "sub2api-bundle"}
 
-# CLIProxyAPI config.yaml 的提供商 key 段, 出现任一即认格式。
 _CLI_PROXY_API_SECTIONS = (
     "openai-compatibility",
     "claude-api-key",
@@ -72,7 +71,6 @@ def _decode_yaml_object(text: str) -> Any:
 
 
 def _unwrap_response_envelope(payload: dict[str, Any]) -> dict[str, Any]:
-    """Unwrap a re-saved `{code, message, data}` API response."""
     data = payload.get("data")
     if isinstance(data, dict) and set(payload) <= {"code", "message", "data"}:
         return data

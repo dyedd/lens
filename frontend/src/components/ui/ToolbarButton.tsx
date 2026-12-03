@@ -2,7 +2,6 @@ import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/classNames";
 
-/** Ghost control used in list toolbars. */
 export function ToolbarButton({
   className,
   ...props

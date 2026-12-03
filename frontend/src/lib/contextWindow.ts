@@ -31,7 +31,6 @@ export function parseContextWindowInput(
   return isSupportedContextWindow(tokens) ? tokens : undefined;
 }
 
-/** Formats a token count compactly: 1000000 → "1M", 131072 → "128K". */
 export function formatContextWindow(tokens: number): string {
   if (tokens % 1_000_000 === 0) return `${tokens / 1_000_000}M`;
   if (tokens % 1_048_576 === 0) return `${tokens / 1_048_576}M`;
@@ -41,7 +40,6 @@ export function formatContextWindow(tokens: number): string {
   return `${Number((tokens / 1_000).toFixed(1))}K`;
 }
 
-/** Labels where a resolved context window came from. */
 export function contextWindowSourceLabel(
   source: ContextWindowSource,
   locale: string,

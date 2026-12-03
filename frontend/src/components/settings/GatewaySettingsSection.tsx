@@ -8,7 +8,6 @@ import type { useSettingsDraft } from "./useSettingsDraft";
 
 type SettingsDraftController = ReturnType<typeof useSettingsDraft>;
 
-/** Render the gateway settings tab content. */
 export function GatewaySettingsSection({
   locale,
   settings,

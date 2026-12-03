@@ -1,15 +1,4 @@
-"""Degradations for parts a target protocol cannot carry.
-
-A converter that meets such a part has three choices: drop it, replace it with
-text, or refuse the request. Dropping silently loses data; refusing fails a
-request that was almost entirely expressible. The rule used here works per user
-turn: a part the target cannot carry is dropped and the rest of the turn still
-goes out, but a turn left with nothing is refused, because an emptied turn
-breaks the conversation and hides the cause behind a confusing upstream error.
-
-Two other losses have a reversible stand-in: a free-form custom tool becomes a
-single-string function, and a namespaced tool name flattens to ``ns__tool``.
-"""
+"""Adapt unsupported parts and reject user turns emptied by conversion."""
 
 from __future__ import annotations
 
@@ -30,23 +19,19 @@ class ContentDrops:
     _sent: int = 0
 
     def drop(self, part_type: str) -> None:
-        """Record a part of the current turn that cannot be sent."""
         if not self._turn:
             self._turn = part_type
 
     def keep(self, count: int) -> None:
-        """Record how many parts of the current turn will be sent."""
         self._sent += count
 
     def end_turn(self) -> None:
-        """Close the current turn, remembering if a drop emptied it."""
         if self._turn and not self._sent and not self._emptied:
             self._emptied = self._turn
         self._turn = ""
         self._sent = 0
 
     def raise_if_empty(self) -> None:
-        """Raise for the first user turn a drop left empty."""
         if self._emptied:
             raise UnsupportedContentError(
                 f"{self._emptied} content cannot be sent to this upstream protocol"
@@ -101,10 +86,5 @@ def namespaced_name(namespace: str, name: str) -> str:
 
 
 def as_reminder(text: str) -> str:
-    """Wrap a mid-conversation instruction so it reads as a directive.
-
-    Only Anthropic and Responses keep system content outside the turn history.
-    The others receive it in place, wrapped so the model does not read it as
-    something the user said.
-    """
+    """Wrap a mid-conversation instruction so it reads as a directive."""
     return f"<system-reminder>\n{text}\n</system-reminder>"

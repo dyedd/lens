@@ -29,7 +29,6 @@ import {
   modelGroupReasonsForState,
 } from "./modelGroupFormatting";
 
-/** Render a selectable model group candidate. */
 export function CandidateRow({
   candidates,
   active,
@@ -73,7 +72,6 @@ export function CandidateRow({
   );
 }
 
-/** Render a grouped model member with reorder and removal controls. */
 export function FoldedMemberRow({
   member,
   isDragging,

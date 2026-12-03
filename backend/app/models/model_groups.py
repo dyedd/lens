@@ -73,7 +73,6 @@ class ModelGroup(StrictBaseModel):
     strategy: RoutingStrategy
     route_group_id: str = ""
     route_group_name: str = ""
-    # The group name always matches as a case-insensitive substring.
     match_regex: str = Field(default="", max_length=MAX_MATCH_REGEX_LENGTH)
     match_regex_operator: MatchRegexOperator = "or"
     # Legacy shared-rule references; kept for old backups and upgrades.

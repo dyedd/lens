@@ -9,7 +9,6 @@ AGENT_CLAUDE_CODE = "claude_code"
 AGENT_OTHER = "other"
 AGENT_UNKNOWN = "unknown"
 
-# Ordered matching table: first matching substring classifies the User-Agent.
 AGENT_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("opencode", "OpenCode", ("opencode",)),
     (AGENT_CODEX, "Codex", ("codex",)),
@@ -47,7 +46,6 @@ AGENT_LABELS: dict[str, str] = {
 
 
 def classify_user_agent(value: str | None) -> str:
-    """Map an inbound User-Agent header to a normalized agent key."""
     normalized = (value or "").strip().lower()
     if not normalized:
         return AGENT_UNKNOWN
@@ -58,7 +56,6 @@ def classify_user_agent(value: str | None) -> str:
 
 
 def agent_label(key: str) -> str:
-    """Return the human-readable label for a normalized agent key."""
     return AGENT_LABELS.get(key, key or AGENT_LABELS[AGENT_UNKNOWN])
 
 

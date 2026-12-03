@@ -23,8 +23,6 @@ class ImportedStatsDailyEntity(Base):
     __tablename__ = "imported_stats_daily"
 
     date: Mapped[str] = mapped_column(String(8), primary_key=True)
-    # Wall-clock instant the snapshot was imported; live logs created after it
-    # on the same local day are new activity and still count.
     imported_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     input_token: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     output_token: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

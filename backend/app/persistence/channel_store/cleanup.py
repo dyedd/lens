@@ -36,7 +36,6 @@ async def cleanup_deleted_protocol_configs(
 async def cleanup_invalid_group_items(
     session: AsyncSession, protocol_config_ids: set[str]
 ) -> None:
-    """Delete members that no longer resolve to configured models."""
     if not protocol_config_ids:
         return
     matching_model = (

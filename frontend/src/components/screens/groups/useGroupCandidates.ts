@@ -75,7 +75,6 @@ export function useGroupCandidates({
         },
       ),
     enabled: dialogOpen && !form.route_group_id,
-    // Keep the list visible while edits to the same group are re-evaluated.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === editingId ? previous : undefined,
   });
@@ -122,42 +121,42 @@ export function useGroupCandidates({
     });
   }
 
-  /** Adding a member by hand also lifts its exclusion. */
-  function addCandidate(candidate: ModelGroupCandidateItem) {
-    const newFormItems = candidatePayloadToFormItems(candidate);
+  function addCandidates(selectedCandidates: ModelGroupCandidateItem[]) {
+    const newFormItems = selectedCandidates.flatMap(
+      candidatePayloadToFormItems,
+    );
     setForm((current) => {
-      const existingKeys = new Set(
-        current.items.map((item) => modelGroupItemKey(item)),
-      );
-      const itemsToAdd = newFormItems.filter(
-        (item) => !existingKeys.has(modelGroupItemKey(item)),
-      );
+      const existingKeys = new Set(current.items.map(modelGroupItemKey));
+      const itemsToAdd = newFormItems.filter((item) => {
+        const key = modelGroupItemKey(item);
+        if (existingKeys.has(key)) return false;
+        existingKeys.add(key);
+        return true;
+      });
+      if (!itemsToAdd.length) return current;
       const addedKeys = new Set(
         itemsToAdd.map(
           (item) => `${modelFoldKey(item)}::${item.credential_id}`,
         ),
       );
-      return itemsToAdd.length
-        ? {
-            ...current,
-            items: [...current.items, ...itemsToAdd],
-            excluded_items: current.excluded_items.filter(
-              (item) =>
-                !addedKeys.has(`${modelFoldKey(item)}::${item.credential_id}`),
-            ),
-          }
-        : current;
+      return {
+        ...current,
+        items: [...current.items, ...itemsToAdd],
+        excluded_items: current.excluded_items.filter(
+          (item) =>
+            !addedKeys.has(`${modelFoldKey(item)}::${item.credential_id}`),
+        ),
+      };
     });
   }
 
-  /** Adds every candidate the current search or regex shows. */
   function addAllVisibleCandidates() {
-    for (const candidate of filteredCandidates) addCandidate(candidate);
+    addCandidates(filteredCandidates);
   }
 
   return {
     addAllVisibleCandidates,
-    addCandidate,
+    addCandidates,
     candidateRegex,
     candidateSearch,
     error,

@@ -19,7 +19,6 @@ from app.models.request_logs import RequestLogInput
 
 
 def run_async(awaitable: Any) -> Any:
-    """Run an awaitable to completion in a fresh event loop."""
     return asyncio.run(awaitable)
 
 
@@ -34,7 +33,6 @@ def valid_site_payload(
     model_enabled: bool = True,
     tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Build a valid site API payload with optional field overrides."""
     protocol_values = protocols or [ProtocolKind.OPENAI_CHAT.value]
     return {
         "name": name,
@@ -71,12 +69,10 @@ def valid_site_payload(
 
 
 def gateway_headers(key: dict[str, Any]) -> dict[str, str]:
-    """Build bearer authorization headers for a gateway API key."""
     return {"Authorization": f"Bearer {key['api_key']}"}
 
 
 def openai_chat_channel_id(protocol_config_id: str = "pc-1") -> str:
-    """Build the runtime OpenAI chat channel identifier used by tests."""
     return compose_runtime_channel_id(protocol_config_id, ProtocolKind.OPENAI_CHAT)
 
 
@@ -98,7 +94,6 @@ def seed_request_log(
     billing_mode: str = "tokens",
     billing_units: int = 0,
 ) -> Any:
-    """Insert a representative request log through the current repository."""
     return run_async(
         app_state.request_log_store.commands.create_request_log(
             RequestLogInput(
@@ -154,7 +149,6 @@ def seed_request_log(
 
 
 def assert_error(response: Any, status_code: int, message: str | None = None) -> None:
-    """Assert the standard API error response shape and optional message."""
     assert response.status_code == status_code, response.text
     payload = response.json()
     assert "error" in payload
@@ -163,7 +157,6 @@ def assert_error(response: Any, status_code: int, message: str | None = None) ->
 
 
 def json_response(payload: dict[str, Any], status_code: int = 200) -> JSONResponse:
-    """Create a JSON response for gateway test doubles."""
     return JSONResponse(payload, status_code=status_code)
 
 
@@ -271,7 +264,6 @@ def create_model_group(
             "param_override": [],
             "items": items or [],
         }
-        # Site saves auto-place a same-named group; configure that one instead.
         existing = next(
             (
                 group

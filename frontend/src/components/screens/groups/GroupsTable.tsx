@@ -151,7 +151,6 @@ function GroupMembersPopover({
   );
 }
 
-/** Renders the model group table. */
 export function GroupsTable({
   locale,
   items,

@@ -83,7 +83,6 @@ function SettingsHeaderActions({
   );
 }
 
-/** Render application, gateway, appearance, and account settings. */
 export function SettingsScreen() {
   const { locale } = useI18n();
   const settings = useSettingsDraft(locale);

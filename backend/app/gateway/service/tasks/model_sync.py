@@ -193,7 +193,6 @@ async def _sync_credential_models(
         try:
             catalog = await fetch_upstream_model_list(channel)
         except ModelDiscoveryError as exc:
-            # Reuse failures so every outlet sees the same catalog result.
             catalogs[catalog_key] = exc
             raise
         catalogs[catalog_key] = catalog

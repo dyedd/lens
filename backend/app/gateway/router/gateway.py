@@ -14,13 +14,10 @@ from .health import HealthTracker
 from .routing import RoutePlanner, RouteSelection
 from .targets import RouteTarget, TargetKey, target_key
 
-# 冷却到期后的探测在该目标上独占多久，避免全部请求同时涌入。
 PROBE_LEASE_SECONDS = 60.0
 
 
 class GatewayRouter:
-    """Select gateway routes and track their runtime health."""
-
     def __init__(
         self,
         *,
@@ -49,7 +46,6 @@ class GatewayRouter:
         affinity_seconds: float = 0.0,
         routing_environment_signature: tuple[str, str],
     ) -> None:
-        """Apply runtime cooldown and health-scoring settings."""
         with self._lock:
             if self._health.configure(
                 health_scoring_enabled=health_scoring_enabled,
@@ -75,7 +71,6 @@ class GatewayRouter:
         cursor_key: str | None = None,
         required_context_tokens: int | None = None,
     ) -> RouteSelection:
-        """Select a primary route and its ordered candidates."""
         with self._lock:
             self._routes.discard_channels(self._health.reconcile_channels(channels))
             return self._routes.select(
@@ -91,7 +86,6 @@ class GatewayRouter:
             )
 
     def snapshot(self, channels: list[ChannelConfig]) -> RouterSnapshot:
-        """Build a snapshot of route ordering and channel health."""
         with self._lock:
             self._routes.discard_channels(self._health.reconcile_channels(channels))
             now = monotonic()
@@ -131,7 +125,6 @@ class GatewayRouter:
 
     @property
     def cooldown_detection_rules(self) -> tuple[CompiledCooldownDetectionRule, ...]:
-        """Return the compiled upstream error detection rules."""
         with self._lock:
             return self._health.cooldown_detection_rules
 
@@ -149,7 +142,6 @@ class GatewayRouter:
         was_probe: bool = False,
         retry_action: RetryAction | None = None,
     ) -> None:
-        """Record failure for its target or credential fault domain."""
         with self._lock:
             self._health.record_failure(
                 channel_id,

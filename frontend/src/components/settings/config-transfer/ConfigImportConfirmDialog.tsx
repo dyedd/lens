@@ -26,7 +26,6 @@ import {
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 import type { ConfigBackupPreview } from "./backupPreview";
 
-/** Confirm replacement of the current configuration from a backup. */
 export function ConfigImportConfirmDialog({
   open,
   onOpenChange,

@@ -37,7 +37,6 @@ class CompiledCooldownDetectionRule:
 def compile_detection_rules(
     rules: tuple[object, ...] | list[object],
 ) -> tuple[CompiledCooldownDetectionRule, ...]:
-    """Compile validated detection rule patterns once while loading settings."""
     compiled: list[CompiledCooldownDetectionRule] = []
     for order, rule in enumerate(rules):
         body_regex = rule.body_regex
