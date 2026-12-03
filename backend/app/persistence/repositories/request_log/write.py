@@ -4,6 +4,7 @@ import json
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import defer
 
 from app.core.runtime_channel_ids import protocol_config_id_from_runtime_channel_id
 from app.core.time_zone import load_time_zone
@@ -192,7 +193,12 @@ class RequestLogMaintenance:
             rows = (
                 (
                     await session.execute(
-                        select(RequestLogEntity).where(
+                        select(RequestLogEntity)
+                        .options(
+                            defer(RequestLogEntity.request_content),
+                            defer(RequestLogEntity.response_content),
+                        )
+                        .where(
                             RequestLogEntity.lifecycle_status.in_(
                                 REQUEST_LOG_RUNNING_STATUSES
                             )

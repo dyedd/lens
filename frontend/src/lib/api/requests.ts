@@ -234,9 +234,11 @@ function isRequestLogDetail(value: unknown): value is RequestLogDetail {
 
 export async function requestLogPage(
   params: URLSearchParams,
+  signal?: AbortSignal,
 ): Promise<RequestLogPage> {
   const value = await apiRequest<unknown>(
     `/admin/request-logs/page?${params.toString()}`,
+    { signal },
   );
   if (!isRequestLogPage(value)) {
     throw new ApiError("Invalid request log page response from API", 200);
@@ -246,9 +248,11 @@ export async function requestLogPage(
 
 export async function requestLogFilterOptions(
   params: URLSearchParams,
+  signal?: AbortSignal,
 ): Promise<RequestLogFilterOptions> {
   const value = await apiRequest<unknown>(
     `/admin/request-logs/filter-options?${params.toString()}`,
+    { signal },
   );
   if (!isRequestLogFilterOptions(value)) {
     throw new ApiError("Invalid request log filter options from API", 200);
@@ -256,8 +260,13 @@ export async function requestLogFilterOptions(
   return value;
 }
 
-export async function requestLogDetail(id: number): Promise<RequestLogDetail> {
-  const value = await apiRequest<unknown>(`/admin/request-logs/${id}`);
+export async function requestLogDetail(
+  id: number,
+  signal?: AbortSignal,
+): Promise<RequestLogDetail> {
+  const value = await apiRequest<unknown>(`/admin/request-logs/${id}`, {
+    signal,
+  });
   if (!isRequestLogDetail(value)) {
     throw new ApiError("Invalid request log detail response from API", 200);
   }

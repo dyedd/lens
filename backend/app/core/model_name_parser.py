@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -71,6 +72,18 @@ def clean_reasoning_effort(value: Any) -> str | None:
     if any(char.isspace() for char in trimmed_value):
         return None
     return trimmed_value
+
+
+def saved_reasoning_effort(content: str | None) -> str | None:
+    if not content:
+        return None
+    try:
+        body = json.loads(content)
+        return (
+            extract_request_reasoning_effort(body) if isinstance(body, dict) else None
+        )
+    except (ValueError, RecursionError):
+        return None
 
 
 def extract_request_reasoning_effort(

@@ -14,6 +14,7 @@ from app.core.model_group_matching import (
     MatchRegexOperator,
     compile_model_group_pattern,
     matches_model_group,
+    matching_groups_by_model,
 )
 from app.core.model_group_status import (
     ModelGroupChannelLookup,
@@ -263,6 +264,22 @@ async def _start_reconcile_run(
 
 
 def _join_matching_members(run: _ReconcileRun) -> None:
+    matches = matching_groups_by_model(
+        (
+            (
+                state.entity.id,
+                state.entity.name,
+                state.patterns,
+                state.match_regex_operator,
+            )
+            for state in run.groups.values()
+        ),
+        (item.model_name for item in run.ready_items),
+    )
+    items_by_group: dict[str, list[ModelGroupItemView]] = defaultdict(list)
+    for item in run.ready_items:
+        for group_id in matches[item.model_name]:
+            items_by_group[group_id].append(item)
     for state in run.groups.values():
         for row in list(state.members):
             dead_target = (
@@ -282,15 +299,8 @@ def _join_matching_members(run: _ReconcileRun) -> None:
             ):
                 run.report.removed.append(run.describe(state, row))
                 run.delete(state, row)
-        run.add(
-            state,
-            [
-                item
-                for item in run.ready_items
-                if _matches_group(state, item.model_name)
-            ],
-            ModelGroupMemberSource.PLACEMENT,
-        )
+        if items := items_by_group.get(state.entity.id):
+            run.add(state, items, ModelGroupMemberSource.PLACEMENT)
 
 
 async def _place_uncovered_models(

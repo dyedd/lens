@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from time import monotonic
 
 from ...core.cooldown_rules import CompiledCooldownDetectionRule
+from ...core.model_group_status import ChannelSnapshot
 from ...models.channels import ChannelConfig
 from ...models.protocols import ProtocolKind
 from ...models.routing import ChannelCredentialHealth, ChannelHealth, ModelHealth
@@ -47,6 +48,7 @@ class HealthTracker:
         self._routing_environment_signature: tuple[str, str] | None = None
         self._next_stale_prune_at = 0.0
         self._channel_signature: _ChannelSignature = None
+        self._snapshot: ChannelSnapshot | None = None
         self._channel_execution_signatures: dict[str, tuple[object, ...]] = {}
         self._credential_signatures: dict[tuple[str, str], str] = {}
         self._escalations: dict[tuple[str, str, str], dict[str, float]] = {}
@@ -273,7 +275,15 @@ class HealthTracker:
     ) -> ChannelHealth:
         return build_channel_health(self._cooldowns, self._scores, channel, now=now)
 
-    def reconcile_channels(self, channels: list[ChannelConfig]) -> set[str]:
+    def reconcile_channels(
+        self, channels: list[ChannelConfig] | ChannelSnapshot
+    ) -> set[str]:
+        if channels is self._snapshot:
+            self._prune_stale_states(now=monotonic())
+            return set()
+        snapshot = channels if isinstance(channels, ChannelSnapshot) else None
+        if isinstance(channels, ChannelSnapshot):
+            channels = channels.channels
         execution_signatures = {
             channel.id: _channel_execution_signature(channel) for channel in channels
         }
@@ -301,6 +311,7 @@ class HealthTracker:
             for channel in channels
         )
         now = monotonic()
+        self._snapshot = snapshot
         if signature == self._channel_signature:
             self._prune_stale_states(now=now)
             return set()

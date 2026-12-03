@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from app.core.model_group_matching import (
     MatchRegexOperator,
-    matches_model_group,
+    matching_groups_by_model,
 )
 from app.models.model_groups import (
     ModelGroupItemView,
@@ -61,17 +61,21 @@ def build_unplaced_models(
         for name in group.covered_model_names
     }
 
-    def is_covered(model_name: str) -> bool:
-        return model_name.casefold() in covered_keys or any(
-            not group.is_route_group
-            and matches_model_group(
-                group.name,
-                model_name,
-                group.patterns,
-                group.match_regex_operator,
-            )
+    unmatched_names = {
+        item.model_name
+        for item in ready_items
+        if item.model_name.casefold() not in covered_keys
+    }
+    if not unmatched_names:
+        return []
+    matched = matching_groups_by_model(
+        (
+            (group.id, group.name, group.patterns, group.match_regex_operator)
             for group in groups
-        )
+            if not group.is_route_group
+        ),
+        unmatched_names,
+    )
 
     groups_by_key: dict[str, list[GroupCoverage]] = defaultdict(list)
     for group in groups:
@@ -85,7 +89,7 @@ def build_unplaced_models(
         defaultdict(dict)
     )
     for item in ready_items:
-        if is_covered(item.model_name):
+        if item.model_name not in matched or matched[item.model_name]:
             continue
         provider = providers_by_name[item.model_name].setdefault(
             (item.site_id or item.protocol_config_id, item.credential_id),

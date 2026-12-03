@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { FileJson, Upload } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -21,6 +21,14 @@ export function ConfigImportCard({ locale }: { locale: Locale }) {
   const timeZone = useAppTimeZone();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewRequestId = useRef(0);
+  const previewWorker = useRef<Worker | null>(null);
+  useEffect(
+    () => () => {
+      previewRequestId.current++;
+      previewWorker.current?.terminate();
+    },
+    [],
+  );
   const [isPreviewPending, setIsPreviewPending] = useState(false);
 
   const [isImporting, setIsImporting] = useState(false);
@@ -101,6 +109,8 @@ export function ConfigImportCard({ locale }: { locale: Locale }) {
   }, [importResult, locale]);
 
   async function handleFileChange(file: File | null) {
+    previewWorker.current?.terminate();
+    previewWorker.current = null;
     const requestId = ++previewRequestId.current;
     setSelectedFile(file);
     setConfirmImportOpen(false);
@@ -113,11 +123,16 @@ export function ConfigImportCard({ locale }: { locale: Locale }) {
       return;
     }
 
-    let rawValue: string;
-    try {
-      rawValue = await file.text();
-    } catch {
-      if (requestId === previewRequestId.current) {
+    function finish(result: ConfigBackupPreview | "invalid" | "unreadable") {
+      if (requestId !== previewRequestId.current) return;
+      previewWorker.current?.terminate();
+      previewWorker.current = null;
+      setIsPreviewPending(false);
+      if (result === "invalid")
+        setPreviewError(
+          titleForLocale(locale, "备份文件格式无效", "Invalid backup file"),
+        );
+      else if (result === "unreadable")
         setPreviewError(
           titleForLocale(
             locale,
@@ -125,23 +140,33 @@ export function ConfigImportCard({ locale }: { locale: Locale }) {
             "Could not read backup file",
           ),
         );
-        setIsPreviewPending(false);
-      }
-      return;
+      else setPreview(result);
     }
-    if (requestId !== previewRequestId.current) return;
-    setIsPreviewPending(false);
-
-    let nextPreview: ConfigBackupPreview;
     try {
-      nextPreview = parseBackupPreview(rawValue);
-    } catch {
-      setPreviewError(
-        titleForLocale(locale, "备份文件格式无效", "Invalid backup file"),
+      if (file.size > 1024 * 1024) {
+        const worker = new Worker(
+          new URL("./backupPreview.worker.ts", import.meta.url),
+          { type: "module" },
+        );
+        previewWorker.current = worker;
+        worker.onmessage = ({
+          data,
+        }: MessageEvent<ConfigBackupPreview | "invalid" | "unreadable">) =>
+          finish(data);
+        worker.onerror = () => finish("unreadable");
+        worker.postMessage(file);
+      } else {
+        const text = await file.text();
+        if (requestId !== previewRequestId.current) return;
+        finish(parseBackupPreview(text));
+      }
+    } catch (error) {
+      finish(
+        error instanceof Error && error.message === "Invalid backup file"
+          ? "invalid"
+          : "unreadable",
       );
-      return;
     }
-    setPreview(nextPreview);
   }
 
   async function handleImport() {

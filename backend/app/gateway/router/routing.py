@@ -5,6 +5,7 @@ from time import monotonic
 from typing import Protocol
 
 from ...core.errors import RoutingError
+from ...core.model_group_status import ChannelSnapshot
 from ...core.runtime_channel_ids import protocol_config_id_from_runtime_channel_id
 from ...models.channels import ChannelConfig
 from ...models.protocols import ProtocolKind, RoutingStrategy
@@ -107,7 +108,7 @@ class RoutePlanner:
 
     def select(
         self,
-        channels: list[ChannelConfig],
+        channels: list[ChannelConfig] | ChannelSnapshot,
         protocol: ProtocolKind,
         *,
         requested_model: str | None = None,
@@ -255,7 +256,7 @@ class RoutePlanner:
 
     def _build_active_pool(
         self,
-        channels: list[ChannelConfig],
+        channels: list[ChannelConfig] | ChannelSnapshot,
         protocol: ProtocolKind,
         requested_model: str | None,
         allowed_channel_ids: set[str] | None = None,

@@ -37,6 +37,7 @@ from app.persistence.group_rule_codec import (
 from app.persistence.regex_rule_references import parse_rule_ids
 
 from ...core.model_group_status import (
+    ChannelSnapshot,
     ModelGroupChannelLookup,
     build_model_group_channel_lookups,
     evaluate_model_group_item,
@@ -280,7 +281,7 @@ def _recommended_candidate_items(
 async def hydrate_groups(
     session: AsyncSession,
     entities: list[ModelGroupEntity],
-    channels: list[ChannelConfig],
+    channels: list[ChannelConfig] | ChannelSnapshot,
     *,
     include_route_groups: bool = False,
 ) -> list[ModelGroupView]:
@@ -358,7 +359,7 @@ async def _load_model_prices_by_keys(
 async def load_group_items(
     session: AsyncSession,
     group_ids: list[str],
-    channels: list[ChannelConfig],
+    channels: list[ChannelConfig] | ChannelSnapshot,
 ) -> GroupItemViews:
     item_views = GroupItemViews(
         members={group_id: [] for group_id in group_ids}, excluded={}
@@ -382,10 +383,13 @@ async def load_group_items(
         .all()
     )
 
-    channel_ids = {row.channel_id for row in rows}
-    channels_by_id = build_model_group_channel_lookups(
-        channel for channel in channels if channel.id in channel_ids
-    )
+    if isinstance(channels, ChannelSnapshot):
+        channels_by_id = channels.by_id
+    else:
+        channel_ids = {row.channel_id for row in rows}
+        channels_by_id = build_model_group_channel_lookups(
+            channel for channel in channels if channel.id in channel_ids
+        )
     for row in rows:
         item = ModelGroupItemInput(
             channel_id=row.channel_id,

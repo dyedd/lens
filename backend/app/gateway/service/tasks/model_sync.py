@@ -111,6 +111,7 @@ async def _sync_site_models(
         address = base_urls[config.base_url_id]
         if address.kind == "models":
             continue
+        model_credential_ids = {model.credential_id for model in config.models}
         for credential_id in config.credential_ids:
             if (
                 requested_credential_ids is not None
@@ -127,6 +128,8 @@ async def _sync_site_models(
                 status=ChannelModelSyncStatus.UNCHANGED,
             )
             items.append(item)
+            if credential_id not in model_credential_ids:
+                continue
             try:
                 await _sync_credential_models(
                     state,
@@ -152,8 +155,6 @@ async def _sync_credential_models(
     item: ChannelModelSyncResultItem,
     catalogs: dict[tuple[str, str], UpstreamModelList | ModelDiscoveryError],
 ) -> None:
-    if not any(model.credential_id == credential.id for model in config.models):
-        return
     source = next(
         (
             url

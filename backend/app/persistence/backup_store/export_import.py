@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import codecs
 import json
-from typing import Any
+from collections.abc import Iterator
+from io import Reader
+from typing import Any, BinaryIO
 from urllib.parse import urlparse
+
+import ijson
+from ijson.common import ObjectBuilder
 
 from app.core.errors import InvalidInputError
 from app.core.model_group_matching import combine_model_group_patterns
-from app.models.backups import ConfigBackupDump
+from app.models.backups import ConfigBackupDump, ConfigBackupRequestLog
 
 _LEGACY_GROUP_KEYS = ("match_models", "source_tags", "new_member_position", "origin")
 _LEGACY_SITE_KEYS = (
@@ -60,14 +66,13 @@ def _migrate_legacy_group_fields(data: object) -> object:
     return data
 
 
-def _migrate_legacy_sites(data: object) -> object:
+def _migrate_legacy_sites(data: object, legacy_protocols: dict[str, str]) -> object:
     """兼容退役字段和 Auto 协议，并保留原有成员与日志引用。"""
     if not isinstance(data, dict):
         return data
     sites = data.get("sites")
     if not isinstance(sites, list):
         return data
-    legacy_protocols: dict[str, str] = {}
     for site in sites:
         if not isinstance(site, dict):
             continue
@@ -213,7 +218,66 @@ def _migrate_legacy_channel_reference(
 def parse_dump(payload: bytes) -> ConfigBackupDump:
     try:
         data = _migrate_legacy_group_fields(json.loads(payload))
-        data = _migrate_legacy_sites(data)
+        protocols: dict[str, str] = {}
+        data = _migrate_legacy_sites(data, protocols)
         return ConfigBackupDump.model_validate(data)
     except ValueError as exc:
+        raise InvalidInputError("Invalid backup file") from exc
+
+
+def _backup_reader(file: BinaryIO) -> Reader[bytes]:
+    file.seek(0)
+    encoding = json.detect_encoding(file.read(4))
+    file.seek(0)
+    if encoding == "utf-8":
+        return file
+    chunks = iter(lambda: file.read(65_536), b"")
+    return ijson.from_iter(
+        text.encode("utf-8") for text in codecs.iterdecode(chunks, encoding)
+    )
+
+
+def parse_backup_header(
+    file: BinaryIO,
+) -> tuple[ConfigBackupDump, dict[str, str]]:
+    """Validate backup settings while skipping stored request log values."""
+    try:
+        events = ijson.parse(_backup_reader(file))
+        if next(events, None) != ("", "start_map", None):
+            raise InvalidInputError("Invalid backup file")
+        builder = ObjectBuilder()
+        builder.event("start_map", None)
+        seen_logs = False
+        for prefix, event, value in events:
+            if prefix == "" and event == "map_key" and value == "request_logs":
+                if seen_logs or next(events, None) != (
+                    "request_logs",
+                    "start_array",
+                    None,
+                ):
+                    raise InvalidInputError("Invalid backup file")
+                seen_logs = True
+                for log_prefix, log_event, _ in events:
+                    if log_prefix == "request_logs" and log_event == "end_array":
+                        break
+            else:
+                builder.event(event, value)
+        protocols: dict[str, str] = {}
+        payload = _migrate_legacy_group_fields(builder.value)
+        payload = _migrate_legacy_sites(payload, protocols)
+        return ConfigBackupDump.model_validate(payload), protocols
+    except (ijson.JSONError, RecursionError, ValueError, UnicodeError) as exc:
+        raise InvalidInputError("Invalid backup file") from exc
+
+
+def iter_backup_logs(
+    file: BinaryIO, protocols: dict[str, str]
+) -> Iterator[ConfigBackupRequestLog]:
+    """Validate and yield request logs without retaining earlier records."""
+    try:
+        for value in ijson.items(_backup_reader(file), "request_logs.item"):
+            if protocols and isinstance(value, dict):
+                _migrate_legacy_backup_references({"request_logs": [value]}, protocols)
+            yield ConfigBackupRequestLog.model_validate(value)
+    except (ijson.JSONError, RecursionError, ValueError, UnicodeError) as exc:
         raise InvalidInputError("Invalid backup file") from exc

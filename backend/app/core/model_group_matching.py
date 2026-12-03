@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from typing import Literal
 
 MatchRegexOperator = Literal["and", "or"]
@@ -78,3 +79,36 @@ def matches_model_group(
         if operator == "and"
         else name_matches or regex_matches
     )
+
+
+def matching_groups_by_model(
+    rules: Iterable[tuple[str, str, Sequence[re.Pattern[str]], MatchRegexOperator]],
+    model_names: Iterable[str],
+) -> dict[str, set[str]]:
+    """Index literal group names by length and evaluate regexes on original names."""
+    names: dict[int, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    patterns_by_id = {}
+    for group_id, name, patterns, operator in rules:
+        if name.strip():
+            key = name.casefold()
+            names[len(key)][key].append(group_id)
+        if patterns:
+            patterns_by_id[group_id] = (patterns, operator)
+    result: dict[str, set[str]] = {}
+    for model in dict.fromkeys(model_names):
+        folded = model.casefold()
+        matches = {
+            group_id
+            for length, groups in names.items()
+            for start in range(len(folded) - length + 1)
+            for group_id in groups.get(folded[start : start + length], ())
+        }
+        for group_id, (patterns, operator) in patterns_by_id.items():
+            if operator == "and" and group_id in matches:
+                if not any(pattern.search(model) for pattern in patterns):
+                    matches.remove(group_id)
+            elif operator == "or" and group_id not in matches:
+                if any(pattern.search(model) for pattern in patterns):
+                    matches.add(group_id)
+        result[model] = matches
+    return result

@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 
+from app.core.errors import InvalidInputError
+
 from ...models.backups import ConfigBackupRequestLogAttempt
 from ..cronjob_store import decode_weekdays
 from ..json_columns import load_json_column
@@ -16,7 +18,10 @@ def parse_backup_datetime(value: str) -> datetime:
     trimmed_value = value.strip()
     if trimmed_value.endswith("Z"):
         trimmed_value = trimmed_value[:-1] + "+00:00"
-    parsed = datetime.fromisoformat(trimmed_value)
+    try:
+        parsed = datetime.fromisoformat(trimmed_value)
+    except ValueError as exc:
+        raise InvalidInputError("Invalid backup file") from exc
     if parsed.tzinfo is None:
         return parsed
     return parsed.astimezone(UTC).replace(tzinfo=None)
