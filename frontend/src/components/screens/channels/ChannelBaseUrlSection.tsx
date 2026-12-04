@@ -80,9 +80,11 @@ export function ChannelBaseUrlSection({
         />
       </div>
       <div className="pt-1">
-        <button
+        <Button
           type="button"
-          className="flex h-8 w-full items-center justify-between rounded-md text-left text-[13px] font-normal text-muted-foreground hover:text-foreground"
+          variant="ghost"
+          size="sm"
+          className="h-8 w-full justify-between px-0 text-left text-[13px] font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
           onClick={() => {
             if (!extraOpen && extraUrls.length === 0) onAdd();
             setExtraOpen((open) => !open);
@@ -102,7 +104,7 @@ export function ChannelBaseUrlSection({
               extraOpen && "rotate-180",
             )}
           />
-        </button>
+        </Button>
         {extraOpen ? (
           <div className="space-y-3 pt-1">
             {extraUrls.map((baseUrl, extraIndex) => {
@@ -110,7 +112,7 @@ export function ChannelBaseUrlSection({
               return (
                 <div
                   key={baseUrl.id}
-                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_1.5rem] items-center gap-2 rounded-md bg-muted/35 p-2.5 sm:grid-cols-[10rem_minmax(0,1fr)_auto_1.5rem]"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_1.5rem] items-center gap-2 rounded-md bg-muted/35 p-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto_1.5rem]"
                 >
                   <Select
                     value={baseUrl.kind}

@@ -110,7 +110,11 @@ function GroupMembersPopover({
             ? `${group.site_count} 个渠道 · ${group.credential_count} 个密钥`
             : `${group.site_count} channels · ${group.credential_count} keys`}
           {group.problem_member_count > 0 ? (
-            <Badge variant="destructive">{group.problem_member_count}</Badge>
+            <Badge variant="secondary" className="tabular-nums">
+              {locale === "zh-CN"
+                ? `${group.problem_member_count} 异常`
+                : `${group.problem_member_count} issues`}
+            </Badge>
           ) : null}
         </Button>
       </PopoverTrigger>
@@ -261,15 +265,17 @@ export function GroupsTable({
                   {group.similar_groups.length ? (
                     <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           disabled={busy}
-                          className="shrink-0 rounded-4xl"
+                          className="h-auto shrink-0 rounded-4xl p-0 hover:bg-transparent"
                         >
                           <Badge variant="outline" className="hover:bg-muted">
                             {locale === "zh-CN" ? "疑似重复" : "Similar"}
                           </Badge>
-                        </button>
+                        </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">
                         <DropdownMenuLabel className="text-xs text-muted-foreground">
@@ -403,7 +409,7 @@ export function GroupsTable({
                         aria-label={
                           locale === "zh-CN" ? "删除模型组" : "Delete group"
                         }
-                        className="text-muted-foreground shadow-none hover:bg-destructive/10 hover:text-destructive"
+                        className="text-muted-foreground shadow-none hover:text-foreground"
                         onClick={() => onDelete(group)}
                       >
                         <Trash2 className="size-3.5" />

@@ -396,7 +396,7 @@ function ChannelModelsBody({
           />
         </div>
         <DialogFooter className="shrink-0 items-center justify-between gap-2 px-5 py-3">
-          <span className="mr-auto font-mono text-xs tabular-nums text-muted-foreground">
+          <span className="mr-auto text-xs tabular-nums text-muted-foreground">
             {locale === "zh-CN"
               ? `显示 ${visibleModels.length} / ${models.length} 个模型`
               : `Showing ${visibleModels.length} of ${models.length} models`}

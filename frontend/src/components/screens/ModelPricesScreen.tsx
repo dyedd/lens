@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { LockKeyhole, Pencil, RefreshCw, Search, Unlock } from "lucide-react";
+import { LockKeyhole, Pencil, RefreshCw, Unlock } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/shell/PageHeader";
 import { Alert, AlertDescription } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import {
@@ -12,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { Field, FieldLabel } from "@/components/ui/Field";
+import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
 import { Input } from "@/components/ui/Input";
 import { TablePagination } from "@/components/ui/Pagination";
 import {
@@ -30,6 +32,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/Table";
+import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { useModelGroupsQuery } from "@/hooks/useModelGroupsQuery";
 import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
@@ -369,71 +372,53 @@ export function ModelPricesScreen() {
 
   return (
     <section className="space-y-4 pb-10">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">{isChinese ? "价格" : "Pricing"}</h1>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="text-muted-foreground hover:text-foreground"
-          disabled={groups.isFetching || syncing}
-          onClick={() => void syncPrices()}
-          aria-label={isChinese ? "同步价格" : "Sync prices"}
-        >
-          <RefreshCw
-            className={
-              groups.isFetching || syncing ? "animate-spin" : undefined
-            }
-          />
-          {isChinese ? "同步价格" : "Sync prices"}
-        </Button>
-      </header>
+      <PageHeader
+        title={isChinese ? "价格" : "Pricing"}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
+            disabled={groups.isFetching || syncing}
+            onClick={() => void syncPrices()}
+            aria-label={isChinese ? "同步价格" : "Sync prices"}
+          >
+            <RefreshCw
+              className={
+                groups.isFetching || syncing ? "animate-spin" : undefined
+              }
+            />
+            {isChinese ? "同步价格" : "Sync prices"}
+          </Button>
+        }
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label={isChinese ? "计费模式筛选" : "Billing mode filter"}
-          className="inline-flex flex-wrap items-center gap-1"
-        >
-          {(
-            [
-              ["all", isChinese ? "全部" : "All"],
-              ["tokens", isChinese ? "按 Token" : "Token"],
-              ["non_tokens", isChinese ? "按张" : "Per image"],
-              ["free", isChinese ? "免费" : "Free"],
-            ] as const
-          ).map(([value, label]) => {
-            const active = priceTab === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setPriceTab(value)}
-                className={
-                  active
-                    ? "inline-flex h-7 items-center rounded-lg bg-muted px-2.5 text-[13px] font-medium text-foreground"
-                    : "inline-flex h-7 items-center rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-                }
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            value={search}
-            aria-label={searchPlaceholder}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              resetPage();
-            }}
-            placeholder={searchPlaceholder}
-          />
-        </div>
+        <FilterPillGroup
+          value={priceTab}
+          ariaLabel={isChinese ? "计费模式筛选" : "Billing mode filter"}
+          onValueChange={setPriceTab}
+          options={[
+            { value: "all", label: isChinese ? "全部" : "All" },
+            { value: "tokens", label: isChinese ? "按 Token" : "Token" },
+            { value: "non_tokens", label: isChinese ? "按张" : "Per image" },
+            { value: "free", label: isChinese ? "免费" : "Free" },
+          ]}
+        />
+        <ToolbarSearchInput
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            resetPage();
+          }}
+          onClear={() => {
+            setSearch("");
+            resetPage();
+          }}
+          placeholder={searchPlaceholder}
+          clearLabel={isChinese ? "清除搜索" : "Clear search"}
+          className="w-full sm:w-64"
+        />
       </div>
       {visibleModes.map((mode) => {
         const modeRows = rowsByMode(mode);

@@ -1,9 +1,9 @@
-import { RefreshCw, Search } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
-import { Input } from "@/components/ui/Input";
 import { TablePagination } from "@/components/ui/Pagination";
+import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import type { HealthItem } from "@/lib/api/sites";
 import { cn } from "@/lib/classNames";
 import { titleForLocale } from "@/lib/I18nContext";
@@ -142,16 +142,14 @@ export function HealthOverview({
             </Button>
           ) : null}
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            onChange={(event) => onSearchChange(event.target.value)}
-            className="pl-8"
-          />
-        </div>
+        <ToolbarSearchInput
+          value={search}
+          onChange={onSearchChange}
+          onClear={() => onSearchChange("")}
+          placeholder={searchPlaceholder}
+          clearLabel={titleForLocale(locale, "清除搜索", "Clear search")}
+          className="w-full sm:w-72"
+        />
       </section>
 
       <HealthTable

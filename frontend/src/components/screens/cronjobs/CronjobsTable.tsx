@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/Tooltip";
 import type { CronjobItem } from "@/lib/api/cronjobs";
 import { formatLogDateTime } from "@/lib/datetime";
+import { formatErrorSummary } from "@/lib/errorFormatting";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
 import { cronjobScheduleLabel, cronjobTitle } from "./cronjobView";
@@ -192,7 +193,7 @@ export function CronjobsTable({
                         side="top"
                         className="max-w-sm whitespace-pre-wrap"
                       >
-                        {task.last_error}
+                        {formatErrorSummary(task.last_error) ?? task.last_error}
                       </TooltipContent>
                     ) : null}
                   </Tooltip>

@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useForeignImport } from "@/hooks/useForeignImport";
 import type { ForeignSiteFormat } from "@/lib/api/foreignImports";
 import type { SiteBatchImportResult } from "@/lib/api/sites";
+import { formatErrorSummary } from "@/lib/errorFormatting";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
 const FORMAT_LABELS: Record<ForeignSiteFormat, [string, string]> = {
@@ -61,12 +62,12 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
 
   function importOutcomeReason(item: SiteBatchImportResult["items"][number]) {
     const reasonLabels = SKIP_REASON_LABELS[item.reason];
-    return (
+    const raw =
       item.errors[0]?.message ??
       (reasonLabels
         ? titleForLocale(locale, reasonLabels[0], reasonLabels[1])
-        : item.reason)
-    );
+        : item.reason);
+    return formatErrorSummary(raw) ?? raw;
   }
 
   return (
@@ -257,12 +258,27 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                 {importResult.items
                   .filter((item) => item.status !== "created")
                   .map((item) => (
-                    <p
+                    <div
                       key={item.index}
-                      className="text-xs text-muted-foreground"
+                      className="flex flex-wrap items-center gap-2 text-xs"
                     >
-                      {item.name}: {importOutcomeReason(item)}
-                    </p>
+                      <Badge
+                        variant={
+                          item.status === "error" ? "destructive" : "secondary"
+                        }
+                        className="shrink-0 font-normal"
+                      >
+                        {item.status === "error"
+                          ? titleForLocale(locale, "失败", "Error")
+                          : titleForLocale(locale, "已跳过", "Skipped")}
+                      </Badge>
+                      <span className="font-medium text-foreground">
+                        {item.name}
+                      </span>
+                      <span className="min-w-0 break-words text-muted-foreground">
+                        {importOutcomeReason(item)}
+                      </span>
+                    </div>
                   ))}
               </div>
             ) : null}

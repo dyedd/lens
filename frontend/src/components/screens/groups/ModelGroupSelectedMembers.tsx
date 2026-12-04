@@ -66,7 +66,7 @@ export function ModelGroupSelectedMembers({
           <h4 className="text-sm font-semibold text-card-foreground">
             {locale === "zh-CN" ? "渠道成员" : "Channel members"}
           </h4>
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          <span className="text-xs tabular-nums text-muted-foreground">
             {foldedMembers.length}
           </span>
         </div>

@@ -1,4 +1,5 @@
-import { FileJson } from "lucide-react";
+import { AlertCircle, FileJson } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import {
   Item,
@@ -10,6 +11,7 @@ import {
   ItemTitle,
 } from "@/components/ui/Item";
 import { Spinner } from "@/components/ui/Spinner";
+import { formatErrorSummary } from "@/lib/errorFormatting";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 import type { ConfigBackupPreview } from "./backupPreview";
 import { formatExportedAt } from "./backupPreview";
@@ -53,12 +55,12 @@ export function ConfigImportPreview({
   return (
     <>
       {previewError ? (
-        <p
-          role="alert"
-          className="rounded-md bg-muted/35 px-3 py-2 text-xs leading-5 text-muted-foreground"
-        >
-          {previewError}
-        </p>
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertDescription>
+            {formatErrorSummary(previewError) ?? previewError}
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       {selectedFile ? (

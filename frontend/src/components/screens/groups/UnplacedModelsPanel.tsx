@@ -233,11 +233,13 @@ export function UnplacedModelsPanel({
             />
           ) : null}
           <div className="min-w-0">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               aria-expanded={isOpen}
               onClick={() => setIsOpen((current) => !current)}
-              className="flex items-center gap-1 text-xs font-medium"
+              className="h-6 gap-1 px-1 text-xs font-medium hover:bg-transparent"
             >
               <ChevronDown
                 className={cn(
@@ -249,7 +251,7 @@ export function UnplacedModelsPanel({
               <span className="tabular-nums text-muted-foreground">
                 {unplacedModels.length}
               </span>
-            </button>
+            </Button>
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">

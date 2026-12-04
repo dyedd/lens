@@ -42,6 +42,7 @@ import {
 import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
 import type { SiteCredential } from "@/lib/api/sites";
 import { credentialLabel } from "@/lib/credentialLabels";
+import { formatErrorSummary } from "@/lib/errorFormatting";
 import { formatEndpointLabel } from "./channelDisplay";
 import { addApiKeyDraft } from "./channelForm";
 import { rebuildProtocolConfigs } from "./channelFormConversion";
@@ -535,69 +536,84 @@ export function ChannelCredentialSection({
                     </PopoverContent>
                   </Popover>
                   {credential.rate_source !== "none" ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Select
-                        value={
-                          configs.some(
-                            (config) =>
-                              config.id ===
-                                credential.rate_protocol_config_id &&
-                              config.credential_ids.includes(credential.id),
-                          )
-                            ? credential.rate_protocol_config_id
-                            : ""
-                        }
-                        onValueChange={(value) =>
-                          updateKey(credential.id, {
-                            rate_protocol_config_id: value,
-                            ...CLEARED_RATE_STATUS,
-                          })
-                        }
-                      >
-                        <SelectTrigger
-                          className="h-7 min-w-0 flex-1 px-2 text-xs"
-                          aria-label={isZh ? "倍率查询地址" : "Rate endpoint"}
-                        >
-                          <SelectValue
-                            placeholder={
-                              isZh ? "选择倍率查询地址" : "Choose rate endpoint"
-                            }
-                          />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {configs
-                            .filter((config) =>
-                              config.credential_ids.includes(credential.id),
+                    <div className="space-y-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Select
+                          value={
+                            configs.some(
+                              (config) =>
+                                config.id ===
+                                  credential.rate_protocol_config_id &&
+                                config.credential_ids.includes(credential.id),
                             )
-                            .map((config) => (
-                              <SelectItem key={config.id} value={config.id}>
-                                {formatEndpointLabel(
-                                  form.base_urls.find(
-                                    (url) => url.id === config.base_url_id,
-                                  )!,
-                                  locale,
-                                )}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
-                      {credential.rate_source === "newapi" ? (
-                        <Input
-                          className="h-7 w-20 shrink-0 px-2 text-xs"
-                          value={credential.rate_group}
-                          placeholder={isZh ? "分组" : "Group"}
-                          aria-label={isZh ? "NewAPI 分组" : "NewAPI group"}
-                          onChange={(event) =>
+                              ? credential.rate_protocol_config_id
+                              : ""
+                          }
+                          onValueChange={(value) =>
                             updateKey(credential.id, {
-                              rate_group: event.target.value,
+                              rate_protocol_config_id: value,
                               ...CLEARED_RATE_STATUS,
                             })
                           }
-                        />
-                      ) : (
-                        <div className="w-20 shrink-0" aria-hidden="true" />
-                      )}
-                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        >
+                          <SelectTrigger
+                            className="h-7 min-w-0 flex-1 px-2 text-xs"
+                            aria-label={isZh ? "倍率查询地址" : "Rate endpoint"}
+                          >
+                            <SelectValue
+                              placeholder={
+                                isZh
+                                  ? "选择倍率查询地址"
+                                  : "Choose rate endpoint"
+                              }
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {configs
+                              .filter((config) =>
+                                config.credential_ids.includes(credential.id),
+                              )
+                              .map((config) => (
+                                <SelectItem key={config.id} value={config.id}>
+                                  {formatEndpointLabel(
+                                    form.base_urls.find(
+                                      (url) => url.id === config.base_url_id,
+                                    )!,
+                                    locale,
+                                  )}
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                        {credential.rate_source === "newapi" ? (
+                          <Input
+                            className="h-7 w-20 shrink-0 px-2 text-xs"
+                            value={credential.rate_group}
+                            placeholder={isZh ? "分组" : "Group"}
+                            aria-label={isZh ? "NewAPI 分组" : "NewAPI group"}
+                            onChange={(event) =>
+                              updateKey(credential.id, {
+                                rate_group: event.target.value,
+                                ...CLEARED_RATE_STATUS,
+                              })
+                            }
+                          />
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="shrink-0"
+                          disabled={!canSyncRates || needsGroup || isSyncing}
+                          onClick={() => void syncRate(credential.id)}
+                        >
+                          <RefreshCcw
+                            className={isSyncing ? "animate-spin" : undefined}
+                          />
+                          {isZh ? "查询倍率" : "Sync rate"}
+                        </Button>
+                      </div>
+                      <div className="flex min-w-0 items-center gap-1.5">
                         {credential.rate_multiplier !== null ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -618,16 +634,23 @@ export function ChannelCredentialSection({
                           </Tooltip>
                         ) : null}
                         {credential.rate_last_error ? (
-                          <TruncatedTooltip
-                            content={credential.rate_last_error}
-                            contentClassName="max-w-sm"
-                          >
-                            <span className="min-w-0 truncate text-xs text-destructive">
-                              {credential.rate_last_error}
-                            </span>
-                          </TruncatedTooltip>
+                          (() => {
+                            const rateErrorSummary =
+                              formatErrorSummary(credential.rate_last_error) ??
+                              credential.rate_last_error;
+                            return (
+                              <TruncatedTooltip
+                                content={rateErrorSummary}
+                                contentClassName="max-w-sm whitespace-pre-wrap"
+                              >
+                                <span className="min-w-0 flex-1 truncate text-xs text-destructive">
+                                  {rateErrorSummary}
+                                </span>
+                              </TruncatedTooltip>
+                            );
+                          })()
                         ) : credential.rate_multiplier === null ? (
-                          <span className="truncate text-xs text-muted-foreground">
+                          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                             {canSyncRates
                               ? isZh
                                 ? "未同步"
@@ -638,19 +661,6 @@ export function ChannelCredentialSection({
                           </span>
                         ) : null}
                       </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        className="shrink-0"
-                        disabled={!canSyncRates || needsGroup || isSyncing}
-                        onClick={() => void syncRate(credential.id)}
-                      >
-                        <RefreshCcw
-                          className={isSyncing ? "animate-spin" : undefined}
-                        />
-                        {isZh ? "查询倍率" : "Sync rate"}
-                      </Button>
                     </div>
                   ) : null}
                 </div>

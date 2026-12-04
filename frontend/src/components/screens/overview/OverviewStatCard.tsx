@@ -24,12 +24,12 @@ export function OverviewStatCard({ view }: Props) {
   const Icon = view.icon;
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-col justify-between rounded-xl border border-border/55 bg-card px-4 py-4 transition-colors hover:border-border/90 hover:bg-card/80 sm:px-5">
+    <div className="flex h-full w-full min-w-0 flex-col justify-between rounded-xl bg-muted/55 px-4 py-4 transition-colors hover:bg-muted/75 sm:px-5">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate font-medium">{view.title}</span>
         <Icon className="size-3.5 shrink-0 text-foreground/45" />
       </div>
-      <p className="mt-2 truncate font-mono text-2xl font-medium tracking-tight tabular-nums text-card-foreground">
+      <p className="mt-2 truncate text-base font-semibold tracking-tight tabular-nums text-card-foreground md:text-lg">
         {view.value}
       </p>
       {view.details?.length ? (

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
   Select,
@@ -111,14 +112,16 @@ export function ScheduleEditor({
           {WEEKDAYS.map((weekday) => {
             const selected = draft.weekdays.includes(weekday.value);
             return (
-              <button
+              <Button
                 key={weekday.value}
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 className={cn(
-                  "size-7 rounded-md text-[13px] transition-colors",
+                  "size-7 text-[13px] font-normal",
                   selected
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-muted text-foreground hover:bg-muted"
+                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                 )}
                 aria-pressed={selected}
                 onClick={() => {
@@ -129,7 +132,7 @@ export function ScheduleEditor({
                 }}
               >
                 {titleForLocale(locale, weekday.zh, weekday.en)}
-              </button>
+              </Button>
             );
           })}
         </div>

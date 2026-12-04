@@ -110,9 +110,11 @@ export function ChannelBasicInfoSection({
             {form.tags.map((tag) => (
               <Badge key={tag} variant="secondary" className="pr-1">
                 {tag}
-                <button
+                <Button
                   type="button"
-                  className="inline-flex size-4 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                   aria-label={
                     locale === "zh-CN" ? `移除标签 ${tag}` : `Remove tag ${tag}`
                   }
@@ -124,7 +126,7 @@ export function ChannelBasicInfoSection({
                   }
                 >
                   <X className="size-3.5" />
-                </button>
+                </Button>
               </Badge>
             ))}
             <Popover

@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import {
   Tooltip,
   TooltipContent,
@@ -22,12 +23,14 @@ export function CredentialBadges({ keys, totalCount, details, locale }: Props) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           aria-label={
             locale === "zh-CN" ? "查看模型来源" : "View model sources"
           }
-          className="flex h-7 min-w-0 items-center gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="h-7 min-w-0 gap-1 px-0 text-left font-normal hover:bg-transparent"
         >
           {coversAllKeys ? (
             <Badge variant="secondary">
@@ -51,7 +54,7 @@ export function CredentialBadges({ keys, totalCount, details, locale }: Props) {
               +{hiddenCount}
             </span>
           ) : null}
-        </button>
+        </Button>
       </TooltipTrigger>
       <TooltipContent side="top" className="flex-col items-start gap-0.5">
         {details.map((line) => (
