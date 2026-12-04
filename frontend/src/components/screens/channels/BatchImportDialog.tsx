@@ -365,13 +365,13 @@ export function BatchImportDialog({
                 ) : (
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/35 p-2.5">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="secondary">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <Badge variant="secondary" className="shrink-0">
                           {FORMAT_LABELS[foreign.preview.format]?.[
                             isZh ? 0 : 1
                           ] ?? foreign.preview.format}
                         </Badge>
-                        <span className="truncate text-xs font-medium text-foreground">
+                        <span className="min-w-0 truncate text-xs font-medium text-foreground">
                           {foreign.file?.name}
                         </span>
                       </div>
@@ -379,6 +379,7 @@ export function BatchImportDialog({
                         type="button"
                         variant="ghost"
                         size="xs"
+                        className="shrink-0"
                         onClick={() => foreignFileInputRef.current?.click()}
                       >
                         <RotateCcw className="size-3.5" />

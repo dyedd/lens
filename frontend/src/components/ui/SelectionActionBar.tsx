@@ -31,7 +31,7 @@ export function SelectionActionBar({
       )}
     >
       <div className="flex items-center gap-2">
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-primary px-1.5 font-mono text-xs font-medium tabular-nums text-primary-foreground">
+        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground">
           {count}
         </span>
         <span className="font-medium text-foreground">

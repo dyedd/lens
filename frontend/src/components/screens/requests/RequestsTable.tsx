@@ -127,15 +127,17 @@ function ModelCell({ item, locale }: { item: RequestLogItem; locale: Locale }) {
           ) : null}
         </div>
       </TooltipTrigger>
-      <TooltipContent side="top">
+      <TooltipContent side="top" className="max-w-sm">
         <div className="min-w-52 space-y-1 text-xs">
           {lines.map((line) => (
             <div
               key={line.label}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-8"
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-6"
             >
-              <span className="text-left">{line.label}</span>
-              <span className="whitespace-nowrap text-right">{line.value}</span>
+              <span className="whitespace-nowrap text-left">{line.label}</span>
+              <span className="min-w-0 break-words text-right [overflow-wrap:anywhere]">
+                {line.value}
+              </span>
             </div>
           ))}
         </div>
@@ -344,7 +346,7 @@ function ResultCell({
   cancellingId?: number;
 }) {
   return (
-    <div className="grid w-max gap-1">
+    <div className="grid w-max max-w-full gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
         <RequestOutcomeBadge
           status={item.lifecycle_status}
@@ -453,7 +455,7 @@ export function RequestsTable({
                     #{item.id}
                   </span>
                 </div>
-                <div className="flex items-end justify-between gap-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
                   <ResultCell item={item} locale={locale} />
                   <LatencyCell
                     item={item}
@@ -461,7 +463,7 @@ export function RequestsTable({
                     elapsedMs={elapsedMs}
                   />
                 </div>
-                <div className="flex items-end justify-between gap-3 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-end justify-between gap-3 text-xs text-muted-foreground">
                   <span>
                     {formatLogDateTime(item.created_at, locale, timeZone)}
                   </span>

@@ -381,9 +381,9 @@ export function ChannelCredentialSection({
                   key={credential.id}
                   className="space-y-1.5 border-b border-border/40 px-2.5 py-1.5 text-xs last:border-b-0"
                 >
-                  <div className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)_6.25rem_1.5rem] items-center gap-2">
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6.25rem_1.5rem] items-center gap-2 sm:grid-cols-[5rem_minmax(0,1fr)_6.25rem_1.5rem]">
                     <Input
-                      className="h-7 w-full min-w-0 px-2 text-xs"
+                      className="col-span-full h-7 w-full min-w-0 px-2 text-xs sm:col-span-1"
                       value={credential.name}
                       placeholder={isZh ? "备注" : "Remark"}
                       aria-label={credentialLabel(credential, index, locale)}

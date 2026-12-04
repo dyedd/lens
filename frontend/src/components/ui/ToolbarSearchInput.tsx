@@ -42,7 +42,10 @@ export function ToolbarSearchInput({
         placeholder={placeholder}
         autoComplete="off"
         enterKeyHint="search"
-        className={cn("h-8 pl-9", value ? "pr-9" : "pr-3")}
+        className={cn(
+          "h-8 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
+          value ? "pr-9" : "pr-3",
+        )}
       />
       {value ? (
         <Button

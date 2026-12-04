@@ -34,6 +34,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  TruncatedTooltip,
 } from "@/components/ui/Tooltip";
 import type { ModelGroup, RoutingStrategy } from "@/lib/api/groups";
 import { getModelGroupAvatar } from "@/lib/ModelIcons";
@@ -257,11 +258,17 @@ export function GroupsTable({
                 </div>
               </TableCell>
               <TableCell className="py-1.5">
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex max-w-[10.5rem] min-w-0 items-center gap-2 overflow-hidden sm:max-w-[14rem] lg:max-w-[17rem] 2xl:max-w-[22rem]">
                   <Avatar size={16} />
-                  <span className="min-w-0 truncate font-mono text-sm font-medium">
-                    {group.name}
-                  </span>
+                  <TruncatedTooltip
+                    content={group.name}
+                    side="top"
+                    contentClassName="max-w-sm break-all font-mono"
+                  >
+                    <span className="min-w-0 truncate font-mono text-sm font-medium">
+                      {group.name}
+                    </span>
+                  </TruncatedTooltip>
                   {group.similar_groups.length ? (
                     <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>

@@ -38,9 +38,22 @@ export function RequestOutcomeBadge({
   const isFailure = status === "failed" || privacyStatus === "blocked";
   const variant = isFailure ? "destructive" : "secondary";
 
-  const content = (
+  const reason =
+    status === "failed"
+      ? [
+          statusCode === null || statusCode === undefined
+            ? null
+            : `HTTP ${statusCode}`,
+          formatErrorSummary(errorMessage),
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : "";
+
+  const badge = (
     <Badge
       variant={variant}
+      tabIndex={reason ? 0 : undefined}
       className={cn(
         "h-5 gap-1.5 px-2 text-xs font-normal",
         isActive &&
@@ -63,23 +76,11 @@ export function RequestOutcomeBadge({
       ) : null}
     </Badge>
   );
-  if (status !== "failed") return content;
-
-  const reason = [
-    statusCode === null || statusCode === undefined
-      ? null
-      : `HTTP ${statusCode}`,
-    formatErrorSummary(errorMessage),
-  ]
-    .filter(Boolean)
-    .join("\n");
-  if (!reason) return content;
+  if (!reason) return badge;
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex">{content}</span>
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
       <TooltipContent className="max-w-sm whitespace-pre-wrap" side="bottom">
         {reason}
       </TooltipContent>

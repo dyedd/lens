@@ -35,7 +35,7 @@ export function OverviewStatCard({ view }: Props) {
       {view.details?.length ? (
         <dl
           className={cn(
-            "mt-3 grid grid-cols-2 gap-x-4 gap-y-1 pt-1 text-xs",
+            "mt-3 grid grid-cols-1 gap-x-4 gap-y-1 pt-1 text-xs",
             view.detailsColumns === 2 && "grid-cols-2",
           )}
         >

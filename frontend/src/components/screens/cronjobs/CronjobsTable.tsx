@@ -123,6 +123,17 @@ export function CronjobsTable({
               task.status === "running" ||
               togglingTaskId === task.id ||
               runningTaskId === task.id;
+            const statusTime = (
+              <>
+                {task.status === "succeeded" ? (
+                  <Check className="size-3.5 shrink-0" />
+                ) : null}
+                {task.status === "failed" ? (
+                  <X className="size-3.5 shrink-0" />
+                ) : null}
+                {formatTaskTime(locale, task.next_run_at, timeZone)}
+              </>
+            );
             return (
               <TableRow
                 key={task.id}
@@ -175,28 +186,29 @@ export function CronjobsTable({
                     )}
                   />
                 </TableCell>
-                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="inline-flex items-center gap-1">
-                        {task.status === "succeeded" ? (
-                          <Check className="size-3.5 shrink-0" />
-                        ) : null}
-                        {task.status === "failed" ? (
-                          <X className="size-3.5 shrink-0" />
-                        ) : null}
-                        {formatTaskTime(locale, task.next_run_at, timeZone)}
-                      </span>
-                    </TooltipTrigger>
-                    {task.last_error ? (
+                <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                  {task.last_error ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-xs outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                        >
+                          {statusTime}
+                        </button>
+                      </TooltipTrigger>
                       <TooltipContent
                         side="top"
                         className="max-w-sm whitespace-pre-wrap"
                       >
                         {formatErrorSummary(task.last_error) ?? task.last_error}
                       </TooltipContent>
-                    ) : null}
-                  </Tooltip>
+                    </Tooltip>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      {statusTime}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
                   <Tooltip>

@@ -248,7 +248,7 @@ export function GroupsOverview({
                 resetPage();
               }}
             >
-              <SelectTrigger className="h-8 w-auto min-w-[104px] border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground">
+              <SelectTrigger className="h-8 w-auto min-w-[104px] max-w-[11rem] border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground sm:max-w-[14rem]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

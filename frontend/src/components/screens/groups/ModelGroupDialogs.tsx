@@ -232,7 +232,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
           side="right"
           aria-describedby={undefined}
           showOverlay={false}
-          className="flex flex-col gap-0 sm:right-[480px] sm:max-w-[480px]"
+          className="flex flex-col gap-0 sm:max-w-[480px] min-[960px]:right-[480px]"
         >
           <SheetHeader>
             <SheetTitle>

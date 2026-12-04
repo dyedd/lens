@@ -106,15 +106,19 @@ export function ChannelBasicInfoSection({
           >
             {locale === "zh-CN" ? "标签" : "Tags"}
           </Label>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {form.tags.map((tag) => (
-              <Badge key={tag} variant="secondary" className="pr-1">
-                {tag}
+              <Badge
+                key={tag}
+                variant="secondary"
+                className="min-w-0 max-w-full pr-1"
+              >
+                <span className="min-w-0 truncate">{tag}</span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="size-4 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                   aria-label={
                     locale === "zh-CN" ? `移除标签 ${tag}` : `Remove tag ${tag}`
                   }

@@ -1,6 +1,7 @@
 import { AlertCircle, ArrowRight, Terminal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -28,6 +29,7 @@ import {
   formatCacheHitRate,
   formatChannelCredentialLabel,
   formatCount,
+  formatErrorSummary,
   formatGatewayKeyLabel,
   formatInternalCredentialLabel,
   formatMoney,
@@ -239,11 +241,11 @@ function buildFailureSummaryEntries(
     const entries: FailureSummaryEntry[] = [];
     const seen = new Set<string>();
     for (const attempt of failedAttempts) {
-      const dedupeKey = `${attempt.channel_id}|${attempt.credential_id ?? ""}|${attempt.model_name ?? ""}|${attempt.status_code ?? ""}`;
-      if (seen.has(dedupeKey)) continue;
-      seen.add(dedupeKey);
       const skipped = isCooldownSkip(attempt);
       const rawMessage = attempt.error_message?.trim() ?? "";
+      const dedupeKey = `${attempt.channel_id}|${attempt.credential_id ?? ""}|${attempt.model_name ?? ""}|${attempt.status_code ?? ""}|${skipped ? "1" : "0"}|${rawMessage}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
       const parsed = rawMessage ? parseErrorDetail(rawMessage) : null;
       entries.push({
         key: `${dedupeKey}-${entries.length}`,
@@ -293,8 +295,6 @@ function FailureSummaryBlock({
   if (entries.length === 0) return null;
 
   const attemptCount = detail?.attempts.length ?? record.attempt_count;
-  const showSingleRawFallback =
-    entries.length === 1 && !entries[0].channel && entries[0].hasRawDetail;
 
   return (
     <section className="space-y-2.5 rounded-xl bg-muted/45 p-3.5">
@@ -307,7 +307,7 @@ function FailureSummaryBlock({
               ·{" "}
               {titleForLocale(
                 locale,
-                `尝试 ${attemptCount} 次`,
+                `${attemptCount} 次尝试`,
                 `${attemptCount} attempts`,
               )}
             </span>
@@ -331,7 +331,7 @@ function FailureSummaryBlock({
 
       <div className="divide-y divide-border/50">
         {entries.map((entry) => {
-          const canToggleRaw = showSingleRawFallback && entry.hasRawDetail;
+          const canToggleRaw = entry.hasRawDetail;
           const isExpanded = expandedKey === entry.key;
           return (
             <div
@@ -617,15 +617,19 @@ export function RequestLogDetailSheet({
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
           {error ? (
-            <p className="text-xs text-muted-foreground">
-              {error instanceof Error
-                ? error.message
-                : titleForLocale(
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertDescription className="text-xs">
+                {(error instanceof Error
+                  ? (formatErrorSummary(error.message) ?? error.message)
+                  : null) ||
+                  titleForLocale(
                     locale,
                     "无法读取日志详情",
                     "Unable to read log detail",
                   )}
-            </p>
+              </AlertDescription>
+            </Alert>
           ) : null}
           {!record && loading ? (
             <p className="text-xs text-muted-foreground">

@@ -92,8 +92,84 @@ describe("request error formatting", () => {
   it("does not parse the same JSON payload again for a summary fallback", () => {
     const parse = vi.spyOn(JSON, "parse");
 
-    expect(formatErrorSummary('{"code":503}')).toBe("{");
+    expect(formatErrorSummary('{"code":503}')).toBe("code: 503");
     expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it("summarizes non-standard JSON and FastAPI validation payloads concisely", () => {
+    expect(
+      formatErrorSummary(
+        '{"detail":[{"type":"missing","loc":["body","model"],"msg":"Field required","input":{}}]}',
+      ),
+    ).toBe("body.model: Field required");
+    expect(
+      parseErrorDetail('{"error":{"code":429,"type":"rate_limit_error"}}'),
+    ).toMatchObject({
+      summary: "code: 429, type: rate_limit_error",
+      hasRawDetail: true,
+    });
+    expect(formatErrorSummary('[{"message":"Upstream rejected"}]')).toBe(
+      "Upstream rejected",
+    );
+    expect(formatErrorSummary("{}")).toBe("{}");
+    expect(formatErrorSummary("[]")).toBe("[]");
+  });
+
+  it("extracts readable summaries from HTML error payloads", () => {
+    const nginxHtml =
+      "<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx</center></body></html>";
+    expect(formatErrorSummary(nginxHtml)).toBe("502 Bad Gateway");
+    expect(parseErrorDetail(nginxHtml)).toMatchObject({
+      summary: "502 Bad Gateway",
+      hasRawDetail: true,
+    });
+
+    expect(
+      formatErrorSummary(
+        "<html><body><h1>Service Unavailable</h1><p>Try again later</p></body></html>",
+      ),
+    ).toBe("Service Unavailable");
+
+    expect(
+      formatErrorSummary(
+        "<html><head><style>body{color:red}</style></head><body><script>bad()</script><p>Gateway &amp; proxy timeout</p></body></html>",
+      ),
+    ).toBe("Gateway & proxy timeout");
+
+    expect(formatErrorSummary("<html><head></head><body></body></html>")).toBe(
+      "HTML error response",
+    );
+
+    expect(parseAggregatedErrorSegments('ch-a: {"code":503}')).toMatchObject([
+      {
+        channel: "ch-a",
+        detail: {
+          summary: "code: 503",
+          hasRawDetail: true,
+        },
+      },
+    ]);
+
+    expect(
+      parseAggregatedErrorSegments(
+        'ch-a: <!DOCTYPE html><html><title>502 Bad Gateway</title></html>; ch-b: {"detail":[{"loc":["body","model"],"msg":"Field required"}]}',
+      ),
+    ).toMatchObject([
+      {
+        channel: "ch-a",
+        detail: {
+          summary: "502 Bad Gateway",
+          hasRawDetail: true,
+        },
+      },
+      {
+        channel: "ch-b",
+        detail: {
+          summary: "body.model: Field required",
+          hasRawDetail: true,
+        },
+      },
+    ]);
   });
 
   it("formats HTML boundaries and leaves plain text unchanged", () => {

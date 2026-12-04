@@ -269,7 +269,7 @@ export function AttributionVisualGrid({
                   className={cn(
                     "h-7 max-w-[180px] gap-1.5 rounded-lg px-2 text-xs font-medium",
                     active
-                      ? "bg-pure text-pure-foreground ring-1 ring-border/50 hover:bg-pure dark:bg-card dark:hover:bg-card"
+                      ? "bg-pure text-pure-foreground ring-1 ring-border/50 hover:bg-pure dark:bg-pure dark:hover:bg-pure"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     entry.isOther && "cursor-default opacity-80",
                   )}

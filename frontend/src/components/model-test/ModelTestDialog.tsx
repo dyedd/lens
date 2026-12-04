@@ -169,7 +169,7 @@ export function ModelTestDialog({
                 <Badge
                   variant={result.success ? "secondary" : "destructive"}
                   className={cn(
-                    "h-5 gap-1 px-2 font-mono text-xs font-normal tabular-nums",
+                    "h-5 gap-1 px-2 text-xs font-normal tabular-nums",
                     result.success && "text-foreground/85",
                   )}
                 >

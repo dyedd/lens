@@ -33,6 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
+import { TruncatedTooltip } from "@/components/ui/Tooltip";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { useModelGroupsQuery } from "@/hooks/useModelGroupsQuery";
 import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
@@ -247,7 +248,9 @@ function PriceEditor({
             </Field>
             <div
               className={
-                mode === "tokens" ? "grid grid-cols-2 gap-5" : "grid gap-5"
+                mode === "tokens"
+                  ? "grid grid-cols-1 gap-5 sm:grid-cols-2"
+                  : "grid gap-5"
               }
             >
               {fields.map(({ key, zh, en }) => (
@@ -442,9 +445,7 @@ export function ModelPricesScreen() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="min-w-[210px]">
-                    {isChinese ? "模型" : "Model"}
-                  </TableHead>
+                  <TableHead>{isChinese ? "模型" : "Model"}</TableHead>
                   {fields.map(({ key, zh, en }) => (
                     <TableHead key={key} className="text-right">
                       <div>{isChinese ? zh : en}</div>
@@ -457,7 +458,7 @@ export function ModelPricesScreen() {
                       </div>
                     </TableHead>
                   ))}
-                  <TableHead className="w-[56px]" />
+                  <TableHead className="w-[84px]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -466,11 +467,17 @@ export function ModelPricesScreen() {
                   return (
                     <TableRow key={group.id}>
                       <TableCell className="py-1.5">
-                        <div className="flex h-7 min-w-0 items-center gap-2">
+                        <div className="flex h-7 max-w-[9.5rem] min-w-0 items-center gap-2 overflow-hidden sm:max-w-[14rem] lg:max-w-[15.5rem] 2xl:max-w-[22rem]">
                           <Avatar size={16} />
-                          <span className="truncate text-sm font-medium">
-                            {group.name}
-                          </span>
+                          <TruncatedTooltip
+                            content={group.name}
+                            side="top"
+                            contentClassName="max-w-sm break-all font-mono"
+                          >
+                            <span className="min-w-0 truncate text-sm font-medium">
+                              {group.name}
+                            </span>
+                          </TruncatedTooltip>
                           {group.manual_override ? (
                             <LockKeyhole className="size-3.5 shrink-0 text-muted-foreground" />
                           ) : null}
@@ -489,50 +496,52 @@ export function ModelPricesScreen() {
                         </TableCell>
                       ))}
                       <TableCell className="py-1.5 text-right">
-                        {group.manual_override ? (
+                        <div className="flex items-center justify-end gap-0.5">
+                          {group.manual_override ? (
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              className="h-7 w-7 text-muted-foreground shadow-none"
+                              aria-label={`${isChinese ? "恢复自动同步" : "Restore automatic sync"} ${group.name}`}
+                              onClick={async () => {
+                                try {
+                                  await apiRequest(
+                                    `/admin/model-prices/${encodeURIComponent(group.name)}/restore-automatic`,
+                                    { method: "POST" },
+                                  );
+                                  await refresh();
+                                  toast.success(
+                                    isChinese
+                                      ? "已恢复自动同步"
+                                      : "Automatic sync restored",
+                                  );
+                                } catch (error) {
+                                  toast.error(
+                                    getApiErrorMessage(
+                                      error,
+                                      isChinese
+                                        ? "恢复自动同步失败"
+                                        : "Failed to restore automatic sync",
+                                    ),
+                                  );
+                                }
+                              }}
+                            >
+                              <Unlock className="size-3.5 stroke-1" />
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             size="icon-sm"
                             variant="ghost"
                             className="h-7 w-7 text-muted-foreground shadow-none"
-                            aria-label={`${isChinese ? "恢复自动同步" : "Restore automatic sync"} ${group.name}`}
-                            onClick={async () => {
-                              try {
-                                await apiRequest(
-                                  `/admin/model-prices/${encodeURIComponent(group.name)}/restore-automatic`,
-                                  { method: "POST" },
-                                );
-                                await refresh();
-                                toast.success(
-                                  isChinese
-                                    ? "已恢复自动同步"
-                                    : "Automatic sync restored",
-                                );
-                              } catch (error) {
-                                toast.error(
-                                  getApiErrorMessage(
-                                    error,
-                                    isChinese
-                                      ? "恢复自动同步失败"
-                                      : "Failed to restore automatic sync",
-                                  ),
-                                );
-                              }
-                            }}
+                            aria-label={`${isChinese ? "编辑" : "Edit"} ${group.name}`}
+                            onClick={() => setEditing(group)}
                           >
-                            <Unlock className="size-3.5 stroke-1" />
+                            <Pencil className="size-3.5 stroke-1" />
                           </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          className="h-7 w-7 text-muted-foreground shadow-none"
-                          aria-label={`${isChinese ? "编辑" : "Edit"} ${group.name}`}
-                          onClick={() => setEditing(group)}
-                        >
-                          <Pencil className="size-3.5 stroke-1" />
-                        </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
