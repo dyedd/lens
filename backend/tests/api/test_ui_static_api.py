@@ -99,3 +99,50 @@ def test_vite_module_uses_javascript_content_type_when_system_reports_plain_text
     assert asset.status_code == 200, asset.text
     assert asset.headers["content-type"] == "text/javascript"
     assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_custom_vite_ui_static_dir_serves_spa_routes_and_js_mime(
+    app_state: AppState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    static_dir = tmp_path / "vite-ui"
+    assets_dir = static_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (static_dir / "index.html").write_text(
+        '<link rel="canonical" /><div id="root"></div>', encoding="utf-8"
+    )
+    (assets_dir / "app.js").write_text("export default 1;", encoding="utf-8")
+    monkeypatch.setattr(responses, "guess_type", lambda _path: ("text/plain", None))
+
+    with TestClient(
+        create_app(ui_static_dir=str(static_dir), state=app_state),
+        base_url="https://lens.test",
+    ) as client:
+        login = client.get("/login")
+        spa_route = client.get("/channels")
+        asset = client.get("/assets/app.js")
+
+    assert login.status_code == 200
+    assert '<link rel="canonical" href="https://lens.test/login" />' in login.text
+    assert spa_route.status_code == 200
+    assert '<div id="root"></div>' in spa_route.text
+    assert asset.status_code == 200
+    assert asset.headers["content-type"] == "text/javascript"
+    assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_custom_next_bundle_direct_js_uses_javascript_content_type(
+    app_state: AppState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    static_dir = tmp_path / "next-ui"
+    (static_dir / "_next" / "static").mkdir(parents=True)
+    (static_dir / "index.html").write_text("<h1>Home</h1>", encoding="utf-8")
+    (static_dir / "worker.mjs").write_text("export {};", encoding="utf-8")
+    monkeypatch.setattr(responses, "guess_type", lambda _path: ("text/plain", None))
+
+    with TestClient(
+        create_app(ui_static_dir=str(static_dir), state=app_state),
+    ) as client:
+        worker = client.get("/worker.mjs")
+
+    assert worker.status_code == 200
+    assert worker.headers["content-type"].split(";")[0] == "text/javascript"

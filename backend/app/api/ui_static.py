@@ -12,15 +12,32 @@ FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
 _IMMUTABLE_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 
+def _is_js_module_path(path: str | Path) -> bool:
+    return Path(path).suffix.lower() in (".js", ".mjs")
+
+
+def _static_file_response(file_path: Path) -> FileResponse:
+    media_type = "text/javascript" if _is_js_module_path(file_path) else None
+    return FileResponse(file_path, media_type=media_type)
+
+
 class _ImmutableStaticFiles(StaticFiles):
     async def get_response(self, path: str, scope: Scope) -> Response:
         response = await super().get_response(path, scope)
         if response.status_code in (200, 304):
             response.headers["Cache-Control"] = _IMMUTABLE_ASSET_CACHE_CONTROL
-        if isinstance(response, FileResponse) and path.endswith((".js", ".mjs")):
+        if isinstance(response, FileResponse) and _is_js_module_path(path):
             # Windows file associations can map JavaScript modules to text/plain.
             response.headers["Content-Type"] = "text/javascript"
         return response
+
+
+def _is_vite_bundle(static_dir: Path) -> bool:
+    return (
+        (static_dir / "assets").is_dir()
+        and (static_dir / "index.html").is_file()
+        and not (static_dir / "_next").is_dir()
+    )
 
 
 def register(app: FastAPI, static_dir_value: str = "") -> None:
@@ -32,6 +49,9 @@ def register(app: FastAPI, static_dir_value: str = "") -> None:
     static_dir = Path(static_dir_value)
     if not static_dir.is_dir():
         raise RuntimeError(f"UI static directory does not exist: {static_dir}")
+    if _is_vite_bundle(static_dir):
+        _register_vite_bundle(app, static_dir)
+        return
     _register_custom_bundle(app, static_dir)
 
 
@@ -117,7 +137,7 @@ def _resolve_ui_entry(static_dir: Path, static_root: Path, path: str) -> FileRes
     if route_path:
         direct_file = static_dir / route_path
         if direct_file.is_file() and direct_file.resolve().is_relative_to(static_root):
-            return FileResponse(direct_file)
+            return _static_file_response(direct_file)
         for candidate in _rsc_candidates(static_dir, route_path):
             if candidate.is_file() and candidate.resolve().is_relative_to(static_root):
                 return FileResponse(candidate)
