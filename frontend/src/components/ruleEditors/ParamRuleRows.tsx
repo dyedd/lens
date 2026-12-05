@@ -55,11 +55,14 @@ export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
         </Button>
       </div>
       {rules.length ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5 sm:space-y-2">
           {rules.map((rule, index) => (
-            <div key={index} className="flex items-center gap-2">
+            <div
+              key={index}
+              className="grid grid-cols-[6.75rem_minmax(0,1fr)_auto] items-center gap-2 sm:flex"
+            >
               <Input
-                className="min-w-0 flex-1"
+                className="col-span-full min-w-0 sm:flex-1"
                 value={rule.path}
                 onChange={(event) =>
                   updateRule(index, { path: event.target.value })
@@ -76,7 +79,7 @@ export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
                 }
               >
                 <SelectTrigger
-                  className="h-8 w-[5.5rem] shrink-0"
+                  className="h-8 w-full shrink-0 sm:w-[6.75rem]"
                   aria-label={titleForLocale(locale, "动作", "Action")}
                 >
                   <SelectValue />
@@ -91,7 +94,7 @@ export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
                 </SelectContent>
               </Select>
               <Input
-                className="min-w-0 flex-1"
+                className="min-w-0 sm:flex-1"
                 disabled={rule.action === "delete"}
                 value={rule.value}
                 onChange={(event) =>

@@ -193,7 +193,7 @@ function FailoverMemberList({
                   channelGroup.channel_id ||
                   (locale === "zh-CN" ? "未知渠道" : "Unknown channel")}
               </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                 {channelGroup.members.length}
               </span>
             </div>

@@ -14,7 +14,6 @@ function Toaster(props: ToasterProps) {
       className="toaster group"
       closeButton
       position="top-right"
-      richColors
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

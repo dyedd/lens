@@ -12,6 +12,7 @@ import type {
   SiteEndpointProbePayload,
   SiteEndpointProbeResult,
 } from "@/lib/api/sites";
+import { formatErrorSummary } from "@/lib/errorFormatting";
 import type { FormState, Locale } from "./channelTypes";
 
 type Props = {
@@ -71,16 +72,25 @@ export function ChannelEndpointProbe({
             {result.latency_ms} ms
           </span>
         ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="max-w-24 truncate text-xs text-destructive">
-                {isZh ? "失败" : "Failed"}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-sm">
-              {result.error_message}
-            </TooltipContent>
-          </Tooltip>
+          (() => {
+            const errorSummary =
+              formatErrorSummary(result.error_message) ?? result.error_message;
+            return (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="max-w-24 truncate rounded-xs text-xs text-destructive outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                  >
+                    {isZh ? "失败" : "Failed"}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-sm whitespace-pre-wrap">
+                  {errorSummary}
+                </TooltipContent>
+              </Tooltip>
+            );
+          })()
         )
       ) : null}
       <Tooltip>

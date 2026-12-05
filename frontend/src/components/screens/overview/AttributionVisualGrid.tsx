@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Button } from "@/components/ui/Button";
 import {
   type ChartConfig,
   ChartContainer,
@@ -227,7 +228,7 @@ export function AttributionVisualGrid({
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border/55 bg-card p-4 lg:col-span-7">
+      <div className="flex min-w-0 flex-col justify-between rounded-xl bg-muted/55 p-4 lg:col-span-7">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-[13px] font-medium text-muted-foreground">
@@ -240,32 +241,36 @@ export function AttributionVisualGrid({
                   : `${metricLabel} trend`}
             </h4>
             {selectedKey !== null ? (
-              <button
+              <Button
                 type="button"
-                className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+                variant="ghost"
+                size="xs"
+                className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
                 onClick={() => onSelectKey(null)}
               >
                 {zh ? "显示全部" : "Show all"}
-              </button>
+              </Button>
             ) : null}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {series.map((entry) => {
               const active = selectedKey === entry.key;
               return (
-                <button
+                <Button
                   key={entry.id}
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   disabled={entry.isOther}
                   onClick={() => {
                     if (entry.isOther) return;
                     onSelectKey(active ? null : entry.key);
                   }}
                   className={cn(
-                    "inline-flex max-w-[180px] items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition-colors",
+                    "h-7 max-w-[180px] gap-1.5 rounded-lg px-2 text-xs font-medium",
                     active
-                      ? "border-foreground/30 bg-muted text-foreground"
-                      : "border-border/60 bg-card/80 text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      ? "bg-pure text-pure-foreground ring-1 ring-border/50 hover:bg-pure dark:bg-pure dark:hover:bg-pure"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     entry.isOther && "cursor-default opacity-80",
                   )}
                 >
@@ -281,7 +286,7 @@ export function AttributionVisualGrid({
                     />
                   ) : null}
                   <span className="truncate">{entry.label}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -442,13 +447,13 @@ export function AttributionVisualGrid({
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border/55 bg-card p-4 lg:col-span-5">
+      <div className="flex min-w-0 flex-col justify-between rounded-xl bg-muted/55 p-4 lg:col-span-5">
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-[13px] font-medium text-muted-foreground">
               {zh ? "构成占比" : "Share breakdown"}
             </h4>
-            <span className="font-mono text-xs tabular-nums text-muted-foreground">
+            <span className="text-xs tabular-nums text-muted-foreground">
               {rankMetric === "cost"
                 ? formatMoney(totalMetric)
                 : rankMetric === "duration"
@@ -509,7 +514,7 @@ export function AttributionVisualGrid({
                         {entry.label}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-3 font-mono text-xs tabular-nums text-muted-foreground">
+                    <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums text-muted-foreground">
                       <span>{formatMoney(entry.cost)}</span>
                       <span className="w-12 text-right">
                         {formatCompact(entry.tokens)}

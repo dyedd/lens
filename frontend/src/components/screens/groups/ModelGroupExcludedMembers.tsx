@@ -1,4 +1,5 @@
 import { RotateCcw } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { TruncatedTooltip } from "@/components/ui/Tooltip";
 import type { FoldedMember } from "./groupTypes";
@@ -27,9 +28,9 @@ export function ModelGroupExcludedMembers({
         <h4 className="text-sm font-semibold text-card-foreground">
           {isZh ? "未满足条件的成员" : "Filtered-out members"}
         </h4>
-        <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 font-mono text-xs font-medium tabular-nums text-muted-foreground">
+        <Badge variant="secondary" className="tabular-nums">
           {excludedMembers.length}
-        </span>
+        </Badge>
       </div>
       <ul className="flex flex-col divide-y divide-border/50">
         {excludedMembers.map((member) => {

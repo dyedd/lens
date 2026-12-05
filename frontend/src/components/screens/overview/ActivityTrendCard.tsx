@@ -140,7 +140,7 @@ export function ActivityTrendCard({
         : "No requests in this period";
 
   return (
-    <section className="overflow-hidden rounded-xl border border-border/55 bg-card">
+    <section className="overflow-hidden rounded-xl bg-muted/55">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-2">
         <h3 className="page-section-title">
           {zh ? "请求活动" : "Request activity"}

@@ -291,89 +291,14 @@ export function getDistinctUpstreamModelName(
   return upstream && upstream !== primary ? upstream : null;
 }
 
-export type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonValue[]
-  | { [key: string]: JsonValue };
-
-export function tryParseJsonValue(value: string) {
-  try {
-    return JSON.parse(value) as JsonValue;
-  } catch {
-    return null;
-  }
-}
-
-export function formatHtmlErrorContent(value: string) {
-  return value
-    .replace(/>\s*</g, ">\n<")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(
-      /<\/(p|div|section|article|header|footer|main|h1|h2|h3|h4|h5|h6|li|ul|ol|pre|code)>/gi,
-      "$&\n",
-    )
-    .trim();
-}
-
-function knownErrorMessage(value: JsonValue): string | null {
-  if (typeof value === "string") return value;
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const container =
-    typeof value.error === "object" &&
-    value.error !== null &&
-    !Array.isArray(value.error)
-      ? value.error
-      : value;
-  for (const key of ["message", "msg", "detail", "error"]) {
-    const candidate = container[key];
-    if (typeof candidate === "string" && candidate.trim()) {
-      return candidate.trim();
-    }
-  }
-  return null;
-}
-
-/** Parse a payload as JSON, tolerating a text prefix before the object. */
-function parseErrorJson(raw: string): JsonValue | null {
-  const direct = tryParseJsonValue(raw);
-  if (direct !== null) return direct;
-  const jsonStart = raw.indexOf("{");
-  if (jsonStart > 0) return tryParseJsonValue(raw.slice(jsonStart));
-  return null;
-}
-
-export function formatErrorSummary(value: string | null | undefined) {
-  const raw = value?.trim();
-  if (!raw) return null;
-  const parsed = parseErrorJson(raw);
-  const known = knownErrorMessage(parsed);
-  if (known) return known;
-  const display = formatErrorDisplayValue(raw, parsed);
-  if (!display) return null;
-  if (!display.includes("\n")) return display;
-  return (
-    display
-      .split("\n")
-      .map((line) => line.trim())
-      .find(Boolean) || display
-  );
-}
-
-export function formatErrorDisplay(value: string | null | undefined) {
-  const raw = value?.trim();
-  if (!raw) return null;
-  return formatErrorDisplayValue(raw, parseErrorJson(raw));
-}
-
-function formatErrorDisplayValue(raw: string, parsed: JsonValue | null) {
-  if (parsed !== null) return JSON.stringify(parsed, null, 2);
-  if (/<!doctype html|<html|<head|<body|<title/i.test(raw)) {
-    return formatHtmlErrorContent(raw);
-  }
-  return raw;
-}
+export {
+  formatErrorDisplay,
+  formatErrorSummary,
+  formatHtmlErrorContent,
+  type JsonValue,
+  type ParsedErrorDetail,
+  type ParsedErrorSegment,
+  parseAggregatedErrorSegments,
+  parseErrorDetail,
+  tryParseJsonValue,
+} from "@/lib/errorFormatting";

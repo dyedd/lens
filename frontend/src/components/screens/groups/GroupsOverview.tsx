@@ -4,7 +4,6 @@ import {
   History,
   Plus,
   RefreshCw,
-  Search,
   Shuffle,
 } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +18,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
-import { Input } from "@/components/ui/Input";
 import { TablePagination } from "@/components/ui/Pagination";
 import {
   Select,
@@ -29,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/Select";
 import { SelectionActionBar } from "@/components/ui/SelectionActionBar";
+import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { useRowSelection } from "@/hooks/useRowSelection";
 import type {
@@ -249,7 +248,7 @@ export function GroupsOverview({
                 resetPage();
               }}
             >
-              <SelectTrigger className="h-8 w-auto min-w-[104px] border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground">
+              <SelectTrigger className="h-8 w-auto min-w-[104px] max-w-[11rem] border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground sm:max-w-[14rem]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -269,12 +268,12 @@ export function GroupsOverview({
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 aria-label={locale === "zh-CN" ? "排序" : "Sort"}
-                className="h-8 rounded-xl border-border/70 px-2.5 text-[13px] font-medium"
+                className="h-8 px-2 text-[13px] font-medium text-muted-foreground hover:text-foreground"
               >
-                <ArrowDownUp className="size-3.5 text-muted-foreground" />
+                <ArrowDownUp className="size-3.5" />
                 <span>
                   {sortOptions.find((o) => o.value === sortBy)?.label ??
                     (locale === "zh-CN" ? "排序" : "Sort")}
@@ -313,19 +312,20 @@ export function GroupsOverview({
           ) : null}
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            onChange={(event) => {
-              onSearchChange(event.target.value);
-              resetPage();
-            }}
-            className="pl-8"
-          />
-        </div>
+        <ToolbarSearchInput
+          value={search}
+          onChange={(value) => {
+            onSearchChange(value);
+            resetPage();
+          }}
+          onClear={() => {
+            onSearchChange("");
+            resetPage();
+          }}
+          placeholder={searchPlaceholder}
+          clearLabel={locale === "zh-CN" ? "清除搜索" : "Clear search"}
+          className="w-full sm:w-72"
+        />
       </section>
 
       <SelectionActionBar

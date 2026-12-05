@@ -253,27 +253,52 @@ export function BatchImportDialog({
                           </TableHeader>
                           <TableBody>
                             {resultRows.map((row) => {
-                              const reason = row.errors.length
-                                ? row.errors
-                                    .map(
-                                      (error) =>
-                                        `${error.field}: ${error.message}`,
-                                    )
-                                    .join("; ")
-                                : importReasonLabel(row.reason, locale);
+                              const fallbackReason = importReasonLabel(
+                                row.reason,
+                                locale,
+                              );
                               return (
                                 <TableRow key={`${row.index}-${row.status}`}>
-                                  <TableCell>{row.index + 1}</TableCell>
+                                  <TableCell className="tabular-nums">
+                                    {row.index + 1}
+                                  </TableCell>
                                   <TableCell className="max-w-[180px] break-words">
                                     {row.name}
                                   </TableCell>
                                   <TableCell>
-                                    <Badge variant="secondary">
+                                    <Badge
+                                      variant={
+                                        row.status === "error"
+                                          ? "destructive"
+                                          : "secondary"
+                                      }
+                                      className={
+                                        row.status === "created"
+                                          ? "font-normal text-foreground/85"
+                                          : "font-normal"
+                                      }
+                                    >
                                       {importStatusLabel(row.status, locale)}
                                     </Badge>
                                   </TableCell>
                                   <TableCell className="max-w-[320px] whitespace-normal break-words">
-                                    {reason || "-"}
+                                    {row.errors.length ? (
+                                      <ul className="space-y-0.5 text-xs leading-5">
+                                        {row.errors.map((error, index) => (
+                                          <li
+                                            key={`${error.field}-${index}`}
+                                            className="flex flex-wrap items-baseline gap-1"
+                                          >
+                                            <span className="font-mono text-muted-foreground">
+                                              {error.field}:
+                                            </span>
+                                            <span>{error.message}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    ) : (
+                                      fallbackReason || "-"
+                                    )}
                                   </TableCell>
                                 </TableRow>
                               );
@@ -340,13 +365,13 @@ export function BatchImportDialog({
                 ) : (
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/35 p-2.5">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="secondary">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <Badge variant="secondary" className="shrink-0">
                           {FORMAT_LABELS[foreign.preview.format]?.[
                             isZh ? 0 : 1
                           ] ?? foreign.preview.format}
                         </Badge>
-                        <span className="truncate text-xs font-medium text-foreground">
+                        <span className="min-w-0 truncate text-xs font-medium text-foreground">
                           {foreign.file?.name}
                         </span>
                       </div>
@@ -354,6 +379,7 @@ export function BatchImportDialog({
                         type="button"
                         variant="ghost"
                         size="xs"
+                        className="shrink-0"
                         onClick={() => foreignFileInputRef.current?.click()}
                       >
                         <RotateCcw className="size-3.5" />

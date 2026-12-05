@@ -1,12 +1,4 @@
-import {
-  ArrowDownUp,
-  Check,
-  Funnel,
-  RefreshCw,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowDownUp, Check, Funnel, RefreshCw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -18,7 +10,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
-import { Input } from "@/components/ui/Input";
 import { TablePagination } from "@/components/ui/Pagination";
 import {
   Popover,
@@ -32,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/Select";
+import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import type { ProtocolKind } from "@/lib/api/protocols";
 import type {
   RequestLogFilterOption,
@@ -313,7 +305,7 @@ export function RequestsOverview({
                 <Funnel className="size-3.5" />
                 <span>{titleForLocale(locale, "更多条件", "Dimensions")}</span>
                 {secondaryFilterCount ? (
-                  <span className="font-mono text-xs tabular-nums text-foreground">
+                  <span className="text-xs tabular-nums text-foreground">
                     {secondaryFilterCount}
                   </span>
                 ) : null}
@@ -542,12 +534,12 @@ export function RequestsOverview({
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="h-8 rounded-xl border-border/70 px-2.5 text-[13px] font-medium"
+                className="h-8 px-2 text-[13px] font-medium text-muted-foreground hover:text-foreground"
                 aria-label={titleForLocale(locale, "排序", "Sort")}
               >
-                <ArrowDownUp className="size-3.5 text-muted-foreground" />
+                <ArrowDownUp className="size-3.5" />
                 <span>
                   {sortOptions.find((o) => o.value === sortMode)?.label ??
                     titleForLocale(locale, "排序", "Sort")}
@@ -583,16 +575,14 @@ export function RequestsOverview({
           ) : null}
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={keyword}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            onChange={(event) => onKeywordChange(event.target.value)}
-            className="pl-8"
-          />
-        </div>
+        <ToolbarSearchInput
+          value={keyword}
+          onChange={onKeywordChange}
+          onClear={() => onKeywordChange("")}
+          placeholder={searchPlaceholder}
+          clearLabel={titleForLocale(locale, "清除搜索", "Clear search")}
+          className="w-full sm:w-72"
+        />
       </section>
 
       {overviewFilters.length > 0 ? (
