@@ -1,23 +1,57 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from conftest import gateway_headers, valid_site_payload
+from conftest import gateway_headers, run_async, valid_site_payload
 from fastapi.testclient import TestClient
+from sqlalchemy import event, func, select
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import settings
+from app.gateway.converters.spoke_gemini import DUMMY_THOUGHT_SIGNATURE
 from app.gateway.service.app_state import AppState
-from app.gateway.service.privacy_context import PrivacyHistory
+from app.gateway.service.privacy_context import PrivacyContext
 from app.gateway.service.proxy import proxy_upstream
+from app.gateway.service.runtime_types import RequestDeadline
+from app.gateway.service.streaming.capture import StreamCapture
+from app.gateway.service.streaming.privacy import restore_privacy_stream
 from app.gateway.upstream_request import UpstreamRequest
+from app.models.privacy import PrivacyConfig
+from app.models.protocols import ProtocolKind
 from app.models.settings import SettingItem
+from app.persistence import privacy_history as history_store
+from app.persistence.privacy_history import (
+    PrivacyHistory,
+    PrivacyHistoryKind,
+    PrivacyHistoryLimitError,
+    PrivacyHistoryUnavailableError,
+)
+from app.persistence.privacy_history_entities import (
+    PrivacyHistoryMappingEntity,
+    PrivacyHistoryReferenceEntity,
+    PrivacyHistorySessionEntity,
+)
 
 EMAIL = "person@example.test"
 SECRET = "sk-proj-" + "a1b2c3d4" * 5
+
+
+def privacy_history_session_count(app_state: AppState) -> int:
+    async def count() -> int:
+        async with app_state.session_factory() as session:
+            return await session.scalar(
+                select(func.count()).select_from(PrivacyHistorySessionEntity)
+            )
+
+    return run_async(count())
 
 
 def configure(client: Any, admin_headers: dict[str, str], **config: Any) -> None:
@@ -430,7 +464,7 @@ def test_actions_and_preview_isolation(
     if sent:
         assert (EMAIL in sent[0]) == (action == "warn")
     assert EMAIL not in json.dumps(latest_log(client, admin_headers))
-    count = len(app_state.privacy_history.entries)
+    count = privacy_history_session_count(app_state)
     preview = client.post(
         "/api/admin/settings/privacy/preview",
         headers=admin_headers,
@@ -438,7 +472,7 @@ def test_actions_and_preview_isolation(
     )
     assert preview.status_code == 200, preview.text
     assert EMAIL not in preview.text
-    assert len(app_state.privacy_history.entries) == count
+    assert privacy_history_session_count(app_state) == count
     assert (
         client.post(
             "/api/admin/settings/privacy/preview", json={"text": EMAIL}
@@ -916,7 +950,7 @@ def test_signed_gemini_function_call_roundtrip(
         client.post(path, headers=gateway_headers(other_key), json=body).status_code
         == 400
     )
-    app_state.privacy_history.entries.clear()
+    run_async(app_state.privacy_history.clear())
     assert client.post(path, headers=gateway_headers(key), json=body).status_code == 400
     assert calls == 2
 
@@ -1047,6 +1081,7 @@ def test_stream_parallel_tools_and_json_escaping(
 
 def test_response_reference_session_and_key_isolation(
     client: TestClient,
+    peer_client: TestClient,
     admin_headers: dict[str, str],
     create_site: Callable[..., dict[str, Any]],
     create_model_group: Callable[..., dict[str, Any]],
@@ -1084,9 +1119,18 @@ def test_response_reference_session_and_key_isolation(
         outgoing = json.loads(body_bytes)
         if calls == 1:
             token = outgoing["input"]
+        payload = response_body("openai_responses", token)
+        payload["output"].extend(
+            {
+                "type": "reasoning",
+                "encrypted_content": f"signature-{index}",
+                "summary": [],
+            }
+            for index in range(300)
+        )
         return httpx.Response(
             200,
-            json=response_body("openai_responses", token),
+            json=payload,
             request=httpx.Request("POST", upstream.url),
         )
 
@@ -1095,6 +1139,55 @@ def test_response_reference_session_and_key_isolation(
     path, body = request_body("openai_responses", EMAIL)
     headers = {**gateway_headers(key), "x-lens-session-id": "session-a"}
     assert EMAIL in client.post(path, headers=headers, json=body).text
+
+    async def read_stored_history() -> tuple[list[bytes], list[bytes], int, int]:
+        async with app_state.session_factory() as session:
+            session_rows = (
+                await session.scalars(select(PrivacyHistorySessionEntity))
+            ).all()
+            mapping_rows = (
+                await session.scalars(select(PrivacyHistoryMappingEntity))
+            ).all()
+            reference_rows = (
+                await session.scalars(select(PrivacyHistoryReferenceEntity))
+            ).all()
+            assert sum(row.size_bytes for row in session_rows) == (
+                len(session_rows) * history_store.HISTORY_ROW_BYTES
+                + sum(row.size_bytes for row in mapping_rows)
+                + sum(row.size_bytes for row in reference_rows)
+            )
+            return (
+                [row.encrypted_value for row in mapping_rows],
+                [row.encrypted_node for row in reference_rows if row.encrypted_node],
+                len(reference_rows),
+                sum(row.size_bytes for row in session_rows),
+            )
+
+    encrypted_mappings, encrypted_nodes, reference_count, stored_bytes = run_async(
+        read_stored_history()
+    )
+    assert len(encrypted_mappings) == 1
+    assert all(EMAIL.encode() not in value for value in encrypted_mappings)
+    assert all(b"signature-0" not in value for value in encrypted_nodes)
+    assert reference_count == 301
+    assert stored_bytes < 16_000_000
+    response = peer_client.post(
+        path,
+        headers=headers,
+        json={
+            "model": "public-model",
+            "input": [
+                {
+                    "type": "reasoning",
+                    "encrypted_content": "signature-0",
+                    "summary": [],
+                }
+            ],
+            "previous_response_id": "resp-private",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert EMAIL in response.text
     followup = {
         "model": "public-model",
         "input": "continue",
@@ -1117,7 +1210,7 @@ def test_response_reference_session_and_key_isolation(
     forged = {"model": "public-model", "input": token}
     response = client.post(path, headers=gateway_headers(other), json=forged)
     assert token in response.text and EMAIL not in response.text
-    app_state.privacy_history.entries.clear()
+    run_async(app_state.privacy_history.clear())
     assert client.post(path, headers=headers, json=followup).status_code == 400
 
 
@@ -1976,7 +2069,7 @@ def test_stream_session_history_and_active_request_survive_eviction(
                 request=httpx.Request("POST", upstream.url),
             )
         if calls == 2:
-            app_state.privacy_history = PrivacyHistory()
+            await app_state.privacy_history.clear()
         return httpx.Response(
             200,
             json=response_body("openai_chat", token),
@@ -2062,6 +2155,43 @@ def test_builtin_rule_fixes_and_disabled_rules(
     assert "hunter22" in scoped["text"]
     assert "a@b.example" in scoped["text"]
     assert "+8613812345678" not in scoped["text"]
+
+
+@pytest.mark.parametrize("separator", [":", "=", "："])
+def test_secret_assignment_separators_preserve_custom_detection(
+    client: TestClient, admin_headers: dict[str, str], separator: str
+) -> None:
+    """Assignment prefiltering must preserve secrets and delimiter-free custom rules."""
+    response = client.post(
+        "/api/admin/settings/privacy/preview",
+        headers=admin_headers,
+        json={
+            "text": f"password{separator}private-value",
+            "config": {"enabled": True},
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert "private-value" not in response.json()["text"]
+    context = PrivacyContext(
+        PrivacyConfig(enabled=True, regex_rules=[{"pattern": "private-value"}]),
+        "privacy-detection-test",
+    )
+    assert "private-value" not in context.mask_text("private-value")
+    assert "another-value" not in context.mask_text("another-value", "password")
+
+
+def test_restoration_uses_current_mapping_and_preserves_unknown_tokens() -> None:
+    """Restoration must see newly added mappings and keep unknown tokens literal."""
+    context = PrivacyContext(PrivacyConfig(enabled=True), "privacy-restoration-test")
+    first_token = context.mask_text(EMAIL)
+    assert context.restore_text(first_token) == EMAIL
+    second_token = context.mask_text("second@example.test")
+    unknown_token = "[[LENS:email:0000000000]]"
+    assert context.restore_text(f"{first_token} {second_token} {unknown_token}") == (
+        f"{EMAIL} second@example.test {unknown_token}"
+    )
+    shorter_token = first_token[:-4] + "]]"
+    assert context.restore_text(shorter_token) == shorter_token
 
 
 @pytest.mark.parametrize("protocol", ["anthropic", "openai_responses", "gemini"])
@@ -2435,3 +2565,535 @@ def test_responses_stream_reasoning_preserves_item_variants_for_replay(
     )
     assert followup.status_code == 200, followup.text
     assert calls == 2
+
+
+@pytest.mark.parametrize("storage_failure", [False, True])
+def test_stream_reference_commit_and_storage_failure(
+    client: TestClient,
+    peer_client: TestClient,
+    admin_headers: dict[str, str],
+    create_site: Callable[..., dict[str, Any]],
+    create_model_group: Callable[..., dict[str, Any]],
+    create_gateway_key: Callable[..., dict[str, Any]],
+    app_state: AppState,
+    monkeypatch: pytest.MonkeyPatch,
+    storage_failure: bool,
+) -> None:
+    """A completed stream can be resumed, and failed writes never complete."""
+    configure(client, admin_headers)
+    create_site(
+        valid_site_payload(protocols=["openai_responses"], model_name="native-model")
+    )
+    create_model_group(
+        name="public-model",
+        items=[
+            {
+                "channel_id": "pc-1_openai_responses",
+                "credential_id": "cred-1",
+                "model_name": "native-model",
+                "enabled": True,
+            }
+        ],
+    )
+    key = create_gateway_key()
+    token = ""
+
+    class CompletionStream(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            delta = {
+                "type": "response.output_text.delta",
+                "item_id": "msg-1",
+                "output_index": 0,
+                "content_index": 0,
+                "delta": "ready",
+            }
+            yield ("data: " + json.dumps(delta) + "\n\n").encode()
+            completed = {
+                "type": "response.completed",
+                "response": response_body("openai_responses", token),
+            }
+            yield ("data: " + json.dumps(completed) + "\n\n").encode()
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        nonlocal token
+        if stream:
+            token = json.loads(body_bytes)["input"]
+            if storage_failure:
+                monkeypatch.setattr(
+                    app_state.privacy_history,
+                    "save",
+                    AsyncMock(side_effect=SQLAlchemyError("storage unavailable")),
+                )
+            return httpx.Response(
+                200,
+                stream=CompletionStream(),
+                headers={"content-type": "text/event-stream"},
+                request=httpx.Request("POST", upstream.url),
+            )
+        return httpx.Response(
+            200,
+            json=response_body("openai_responses", token),
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    response = client.post(
+        "/v1/responses",
+        headers=gateway_headers(key),
+        json={"model": "public-model", "input": EMAIL, "stream": True},
+    )
+    assert response.status_code == 200, response.text
+    if storage_failure:
+        assert "response.completed" not in response.text
+        assert "privacy_error" in response.text
+        assert latest_log(client, admin_headers)["lifecycle_status"] == "failed"
+        routes = client.get("/api/admin/routes", headers=admin_headers).json()
+        assert not any(entry.get("last_error_category") for entry in routes["health"])
+    else:
+        assert "response.completed" in response.text
+        followup = peer_client.post(
+            "/v1/responses",
+            headers=gateway_headers(key),
+            json={
+                "model": "public-model",
+                "input": "continue",
+                "previous_response_id": "resp-private",
+            },
+        )
+        assert followup.status_code == 200, followup.text
+        assert EMAIL in followup.text
+
+
+@pytest.mark.parametrize("ndjson", [False, True])
+def test_history_is_durable_when_completion_is_yielded(
+    app_state: AppState, ndjson: bool
+) -> None:
+    """Stopping at a completion event must not skip persistence after the yield."""
+
+    async def exercise() -> None:
+        config = PrivacyConfig(enabled=True)
+        context = PrivacyContext(
+            config, settings.auth_secret_key, history=app_state.privacy_history
+        )
+        token = context.mask_text(EMAIL)
+        terminal = {
+            "type": "response.completed",
+            "response": response_body("openai_responses", token),
+        }
+
+        async def upstream() -> AsyncIterator[bytes]:
+            yield (
+                json.dumps(terminal) + "\n"
+                if ndjson
+                else "data: " + json.dumps(terminal) + "\n\n"
+            ).encode()
+            raise AssertionError("The consumer must stop at the completion event")
+
+        capture = StreamCapture(capture_body=False, deadline=RequestDeadline(0, 0, 0))
+        stream = restore_privacy_stream(
+            upstream(), context, ProtocolKind.OPENAI_RESPONSES, capture, ndjson=ndjson
+        )
+        try:
+            assert b"response.completed" in await anext(stream)
+            peer = PrivacyContext(
+                config,
+                settings.auth_secret_key,
+                history=PrivacyHistory(
+                    app_state.session_factory, settings.auth_secret_key
+                ),
+            )
+            await peer.load_references({"previous_response_id": "resp-private"})
+            assert peer.restore_text(token) == EMAIL
+        finally:
+            await stream.aclose()
+
+    run_async(exercise())
+
+
+def test_history_merges_concurrent_snapshots_and_recovers_after_eviction(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Concurrent workers retain both mappings and an evicted request can finish."""
+    monkeypatch.setattr(history_store, "HISTORY_MAX_SESSIONS", 1)
+
+    async def exercise() -> None:
+        history = app_state.privacy_history
+        peer = PrivacyHistory(app_state.session_factory, settings.auth_secret_key)
+        config = PrivacyConfig(enabled=True)
+        first = PrivacyContext(
+            config, settings.auth_secret_key, history=history, session_id="shared"
+        )
+        first_token = first.mask_text(EMAIL)
+        await first.persist_history()
+        second = PrivacyContext(
+            config, settings.auth_secret_key, history=peer, session_id="shared"
+        )
+        await second.load_references({})
+        assert second.mask_text(EMAIL) == first_token
+        second_token = second.mask_text("other@example.test")
+        third = PrivacyContext(
+            config, settings.auth_secret_key, history=history, session_id="shared"
+        )
+        await third.load_references({})
+        third_token = third.mask_text("third@example.test")
+        await asyncio.gather(second.persist_history(), third.persist_history())
+        combined = await peer.load("preview", first.scope, [])
+        assert combined.mapping == {
+            first_token: EMAIL,
+            second_token: "other@example.test",
+            third_token: "third@example.test",
+        }
+        await first.load_references({})
+        other = PrivacyContext(
+            config, settings.auth_secret_key, history=peer, session_id="other"
+        )
+        other.mask_text("new@example.test")
+        await other.persist_history()
+        assert (await peer.load("preview", first.scope, [])).mapping is None
+        first.restore(
+            response_body("openai_responses", first_token),
+            ProtocolKind.OPENAI_RESPONSES,
+        )
+        await first.persist_history()
+        resumed = PrivacyContext(config, settings.auth_secret_key, history=peer)
+        await resumed.load_references({"previous_response_id": "resp-private"})
+        assert resumed.restore_text(first_token) == EMAIL
+        assert resumed.restore_text(second_token) == "other@example.test"
+        assert (await peer.load("preview", other.scope, [])).mapping is None
+
+    run_async(exercise())
+
+
+def test_history_expiry_slides_with_access(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An active session survives its creation deadline and expires after idle time."""
+    current_time = datetime(2026, 1, 1, tzinfo=UTC)
+
+    class HistoryClock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:
+            return current_time
+
+    monkeypatch.setattr(history_store, "datetime", HistoryClock)
+
+    async def exercise() -> None:
+        nonlocal current_time
+        history = app_state.privacy_history
+        await history.save(
+            "gateway", "scope", {"token": EMAIL}, {("response", "response"): None}
+        )
+        current_time += timedelta(days=6)
+        assert (
+            await history.load("gateway", None, [("response", "response")])
+        ).mapping == {"token": EMAIL}
+        current_time += timedelta(days=2)
+        assert (
+            await history.load("gateway", None, [("response", "response")])
+        ).mapping == {"token": EMAIL}
+        current_time += timedelta(days=8)
+        expired = await history.load("gateway", None, [("response", "response")])
+        assert expired.mapping is None and not expired.references
+        async with app_state.session_factory() as session:
+            assert (
+                await session.scalar(
+                    select(func.count()).select_from(PrivacyHistoryMappingEntity)
+                )
+                == 0
+            )
+            assert (
+                await session.scalar(
+                    select(func.count()).select_from(PrivacyHistoryReferenceEntity)
+                )
+                == 0
+            )
+
+    run_async(exercise())
+
+
+@pytest.mark.parametrize("reference_kind", ["signature", "response"])
+@pytest.mark.parametrize("tampering", ["truncated", "scope"])
+def test_history_authenticates_reference_scope_and_ciphertext(
+    app_state: AppState, reference_kind: PrivacyHistoryKind, tampering: str
+) -> None:
+    """Corrupt reference rows cannot restore another session's private mapping."""
+
+    async def exercise() -> None:
+        history = app_state.privacy_history
+        await history.save(
+            "gateway",
+            "scope-a",
+            {"token": EMAIL},
+            {
+                (reference_kind, "reference-a"): "[]"
+                if reference_kind == "signature"
+                else None
+            },
+        )
+        await history.save("gateway", "scope-b", {"token": "other@example.test"}, {})
+        async with app_state.session_factory.begin() as session:
+            row = await session.scalar(select(PrivacyHistoryReferenceEntity))
+            if tampering == "scope":
+                row.session_id = "scope-b"
+            else:
+                row.encrypted_node = b"short"
+        with pytest.raises(PrivacyHistoryUnavailableError):
+            await history.load("gateway", None, [(reference_kind, "reference-a")])
+
+    run_async(exercise())
+
+
+@pytest.mark.parametrize(
+    "limit", ["HISTORY_MAX_BYTES", "HISTORY_MAX_REFERENCES_PER_SESSION"]
+)
+def test_history_limit_rolls_back_without_losing_existing_references(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    """An oversized update leaves previously committed history readable."""
+
+    async def exercise() -> None:
+        history = app_state.privacy_history
+        await history.save(
+            "gateway", "scope", {"token": EMAIL}, {("response", "old"): None}
+        )
+        monkeypatch.setattr(history_store, limit, 1)
+        with pytest.raises(PrivacyHistoryLimitError):
+            await history.save(
+                "gateway",
+                "scope",
+                {"new-token": "other@example.test"},
+                {("response", "new"): None},
+            )
+        snapshot = await history.load("gateway", None, [("response", "old")])
+        assert snapshot.mapping == {"token": EMAIL}
+        assert (
+            await history.load("gateway", None, [("response", "new")])
+        ).mapping is None
+
+    run_async(exercise())
+
+
+def test_synthetic_signature_does_not_claim_another_session(
+    app_state: AppState,
+) -> None:
+    """Shared converter signatures preserve masking across unrelated conversations."""
+
+    async def exercise() -> None:
+        for session_id in ("first", "second"):
+            context = PrivacyContext(
+                PrivacyConfig(enabled=True),
+                settings.auth_secret_key,
+                history=app_state.privacy_history,
+                session_id=session_id,
+            )
+            token = context.mask_text(EMAIL)
+            response = {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": EMAIL,
+                                    "thoughtSignature": DUMMY_THOUGHT_SIGNATURE,
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+            prepared = context.prepare(response, ProtocolKind.GEMINI)
+            assert prepared["candidates"][0]["content"]["parts"][0]["text"] == token
+            restored = context.restore(prepared, ProtocolKind.GEMINI)
+            await context.persist_history()
+            assert restored["candidates"][0]["content"]["parts"][0]["text"] == EMAIL
+
+    run_async(exercise())
+
+
+def test_empty_session_without_references_does_not_store_history(
+    app_state: AppState,
+) -> None:
+    """An empty session header cannot create unreachable persisted mappings."""
+
+    async def exercise() -> None:
+        context = PrivacyContext(
+            PrivacyConfig(enabled=True),
+            settings.auth_secret_key,
+            history=app_state.privacy_history,
+            session_id="",
+        )
+        await context.load_references({})
+        context.mask_text(EMAIL)
+        await context.persist_history()
+
+    run_async(exercise())
+    assert privacy_history_session_count(app_state) == 0
+
+
+def test_history_waiters_do_not_exhaust_database_connections(
+    app_state: AppState,
+) -> None:
+    """Concurrent history writes leave pool connections available to other services."""
+    active_connections = 0
+    peak_connections = 0
+
+    def checkout(connection: Any, record: Any, proxy: Any) -> None:
+        nonlocal active_connections, peak_connections
+        active_connections += 1
+        peak_connections = max(peak_connections, active_connections)
+
+    def checkin(connection: Any, record: Any) -> None:
+        nonlocal active_connections
+        active_connections -= 1
+
+    async def exercise() -> None:
+        history = app_state.privacy_history
+        await asyncio.gather(
+            *(
+                history.save("gateway", "scope", {f"token-{index}": EMAIL}, {})
+                for index in range(16)
+            )
+        )
+        snapshot = await history.load("gateway", "scope", [])
+        assert snapshot.mapping == {f"token-{index}": EMAIL for index in range(16)}
+
+    event.listen(app_state.engine.sync_engine, "checkout", checkout)
+    event.listen(app_state.engine.sync_engine, "checkin", checkin)
+    try:
+        run_async(exercise())
+    finally:
+        event.remove(app_state.engine.sync_engine, "checkout", checkout)
+        event.remove(app_state.engine.sync_engine, "checkin", checkin)
+    assert peak_connections == 1
+    assert active_connections == 0
+
+
+def test_history_skips_unchanged_presend_mapping_but_restores_after_eviction(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unchanged requests skip duplicate writes but responses restore evicted snapshots."""
+    save = AsyncMock(wraps=app_state.privacy_history.save)
+    monkeypatch.setattr(app_state.privacy_history, "save", save)
+
+    async def exercise() -> None:
+        context = PrivacyContext(
+            PrivacyConfig(enabled=True),
+            settings.auth_secret_key,
+            history=app_state.privacy_history,
+            session_id="session",
+        )
+        context.mask_text(EMAIL)
+        await context.persist_history(only_changes=True)
+        assert save.await_count == 1
+        resumed = PrivacyContext(
+            PrivacyConfig(enabled=True),
+            settings.auth_secret_key,
+            history=app_state.privacy_history,
+            session_id="session",
+        )
+        await resumed.load_references({})
+        await resumed.persist_history(only_changes=True)
+        assert save.await_count == 1
+        resumed.mask_text("other@example.test")
+        await resumed.persist_history(only_changes=True)
+        assert save.await_count == 2
+        await app_state.privacy_history.clear()
+        await resumed.persist_history()
+        assert save.await_count == 3
+        assert (
+            await app_state.privacy_history.load("preview", resumed.scope, [])
+        ).mapping == resumed.mapping
+
+    run_async(exercise())
+
+
+def test_history_capacity_accounts_for_reference_replacement(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replacing a reference updates its session size without evicting valid history."""
+
+    async def exercise() -> None:
+        history = app_state.privacy_history
+        await history.save(
+            "gateway", "scope", {"token": EMAIL}, {("signature", "same"): "x" * 1000}
+        )
+        await history.save("gateway", "other", {}, {("response", "other"): None})
+        async with app_state.session_factory() as session:
+            size_before = await session.scalar(
+                select(func.sum(PrivacyHistorySessionEntity.size_bytes))
+            )
+        monkeypatch.setattr(history_store, "HISTORY_MAX_BYTES", size_before)
+        await history.save(
+            "gateway", "scope", {"token": EMAIL}, {("signature", "same"): "x"}
+        )
+        await history.save(
+            "gateway", "scope", {"token": EMAIL}, {("signature", "same"): "x" * 1000}
+        )
+        assert (await history.load("gateway", None, [("response", "other")])).references
+        async with app_state.session_factory() as session:
+            assert (
+                await session.scalar(
+                    select(func.sum(PrivacyHistorySessionEntity.size_bytes))
+                )
+                == size_before
+            )
+        with pytest.raises(PrivacyHistoryLimitError):
+            await history.save(
+                "gateway", "scope", {}, {("signature", "same"): "x" * (size_before + 1)}
+            )
+        assert (await history.load("gateway", None, [("response", "other")])).references
+        assert (
+            await history.load("gateway", None, [("signature", "same")])
+        ).references == {("signature", "same"): "x" * 1000}
+
+    run_async(exercise())
+
+
+def test_history_active_load_is_read_only_and_save_verifies_unknown_mappings(
+    app_state: AppState,
+) -> None:
+    """Recent active loads skip write locks while saves still verify unverified entries."""
+    statements: list[str] = []
+
+    def before_execute(
+        connection: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        statements.append(statement.lstrip().split(None, 1)[0].upper())
+
+    async def exercise() -> None:
+        history = app_state.privacy_history
+        await history.save("gateway", "scope", {"[[LENS:email:11111111]]": EMAIL}, {})
+        statements.clear()
+        event.listen(
+            app_state.engine.sync_engine, "before_cursor_execute", before_execute
+        )
+        try:
+            loaded = await history.load("gateway", "scope", [])
+            assert loaded.mapping == {"[[LENS:email:11111111]]": EMAIL}
+        finally:
+            event.remove(
+                app_state.engine.sync_engine, "before_cursor_execute", before_execute
+            )
+        assert statements == ["SELECT", "SELECT"]
+
+        with pytest.raises(PrivacyHistoryUnavailableError):
+            await history.save(
+                "gateway",
+                "scope",
+                {"[[LENS:email:11111111]]": "tampered@example.test"},
+                {},
+                known_placeholders=frozenset(),
+            )
+
+    run_async(exercise())

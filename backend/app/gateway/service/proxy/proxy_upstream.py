@@ -242,6 +242,7 @@ async def _json_upstream_result(
                 json.loads(content), context.client_protocol or context.channel.protocol
             )
         )
+        await context.privacy.persist_history()
         headers.pop("content-length", None)
     return UpstreamResult(
         response=Response(

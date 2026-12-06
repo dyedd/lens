@@ -84,7 +84,7 @@ Gemini            ◀──┘     StreamEvent     └──▶ Gemini
 | 站点、Key、模型、模型组、设置、价格、网关密钥 | 数据库（SQLite / PostgreSQL） | 持久存储；每次请求实时读取配置并生效 |
 | 请求日志、尝试链、统计归档 | 数据库 `request_logs` 等表 | 持久存储；重启时启动钩子自动将遗留 `connecting`/`streaming` 标为 `failed` |
 | 冷却账本（`CooldownLedger`）、健康分窗口、SWRR 游标、故障亲和 | 当前进程的 `GatewayRouter` | **仅进程内存**；重启清空；多 worker / 多副本间不共享冷却与单探测锁 |
-| 规则隐私历史映射（`PrivacyHistory`） | 当前进程内存（上限 256 条 / 16 MB / 1h） | **仅进程内存**；需要会话还原或多轮签名历史延续时建议单 worker 或粘性会话 |
+| 规则隐私历史映射与签名引用 | 数据库 `privacy_history_*` 表 | SQLite / PostgreSQL 共享；映射值和签名节点使用 `LENS_AUTH_SECRET_KEY` 派生的 AES-GCM 密钥加密，最多 256 个会话 / 16 MB 逻辑数据，空闲 7 天后清理 |
 | 后台计划任务租约（`lease_owner`, `lease_until`） | 数据库 `cronjobs` 表 | 跨进程互斥：多副本部署下同一时刻只有一个持有租约的进程执行任务 |
 | 直连与按代理分组的 HTTP 连接池 | `AppState`（`httpx.AsyncClient`） | 按 `proxy_url` 缓存复用，应用退出 lifespan 时优雅关闭 |
 

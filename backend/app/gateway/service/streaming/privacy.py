@@ -273,7 +273,7 @@ async def restore_privacy_stream(
         restorer.flushed.clear()
         return frames
 
-    def frame(raw: str) -> bytes:
+    async def frame(raw: str) -> bytes:
         if len(raw) > MAX_PRIVACY_TEXT_LENGTH:
             raise PrivacyError("Privacy stream event limit exceeded")
         if ndjson:
@@ -301,6 +301,8 @@ async def restore_privacy_stream(
             restored = restorer.payload(payload)
         except Exception as exc:
             raise PrivacyError("Privacy response event could not be restored") from exc
+        if context.pending_references:
+            await context.persist_history()
         return drain() + encode(restored, prefix)
 
     try:
@@ -311,12 +313,12 @@ async def restore_privacy_stream(
                 if delimiter is None:
                     break
                 raw, buffer = buffer[: delimiter.start()], buffer[delimiter.end() :]
-                yield frame(raw)
+                yield await frame(raw)
             if len(buffer) > MAX_PRIVACY_TEXT_LENGTH:
                 raise PrivacyError("Privacy stream event limit exceeded")
         buffer += decoder.decode(b"", final=True)
         if buffer.strip():
-            yield frame(buffer)
+            yield await frame(buffer)
         restorer.complete()
         if restorer.flushed:
             yield drain()

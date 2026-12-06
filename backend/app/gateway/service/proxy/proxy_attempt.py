@@ -176,8 +176,9 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
     target = run.target
     channel = target.channel
 
+    protocol_converted = needs_protocol_conversion(request.protocol, channel.protocol)
     tool_mapping: dict[str, ToolDefinition] = {}
-    if needs_protocol_conversion(request.protocol, channel.protocol):
+    if protocol_converted:
         try:
             converted = convert_request(
                 request.protocol,
@@ -212,19 +213,17 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
             upstream_body, channel.protocol, target.model_name
         )
 
+    override_rules = param_rule_layers(
+        request.runtime["upstream_param_override_config"],
+        channel_rules=channel.param_override,
+        model_group_rules=(
+            plan.requested_group.param_override
+            if plan.requested_group is not None
+            else ()
+        ),
+    )
     try:
-        upstream_body = apply_param_rules(
-            upstream_body,
-            param_rule_layers(
-                request.runtime["upstream_param_override_config"],
-                channel_rules=channel.param_override,
-                model_group_rules=(
-                    plan.requested_group.param_override
-                    if plan.requested_group is not None
-                    else ()
-                ),
-            ),
-        )
+        upstream_body = apply_param_rules(upstream_body, override_rules)
         upstream_body = apply_deepseek_thinking_compat(channel, upstream_body)
         upstream_body = apply_glm_chat_reasoning_compat(
             channel, upstream_body, request.body
@@ -248,11 +247,12 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
     if request.protocol in {ProtocolKind.OPENAI_EMBEDDING, ProtocolKind.RERANK}:
         upstream_body.pop("stream", None)
 
-    upstream_body = request.privacy.prepare(
-        upstream_body,
-        channel.protocol,
-        verify_signed=not needs_protocol_conversion(request.protocol, channel.protocol),
-    )
+    if protocol_converted or override_rules:
+        upstream_body = request.privacy.prepare(
+            upstream_body,
+            channel.protocol,
+            verify_signed=not protocol_converted,
+        )
     try:
         upstream, body_bytes, upstream_request_content = prepare_upstream_request(
             channel,
@@ -311,7 +311,7 @@ async def _send_attempt(
     plan = run.plan
     target = run.target
     channel = prepared.channel
-    request.privacy.remember_session()
+    await request.privacy.persist_history(only_changes=True)
     run.attempt.reasoning_effort = prepared.reasoning_effort
     try:
         response_context = UpstreamResponseContext(

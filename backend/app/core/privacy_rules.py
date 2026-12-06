@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from itertools import chain
 from time import monotonic
 
@@ -18,6 +19,7 @@ from app.models.privacy import (
 
 MAX_PRIVACY_TEXT_LENGTH = 2_000_000
 MAX_PRIVACY_MATCHES = 4096
+REQUEST_MAPPING_MAX_BYTES = 2_000_000
 DETECTION_BUDGET_SECONDS = 0.5
 REQUEST_BLOCKED_MESSAGE = "Request blocked by privacy rules"
 PLACEHOLDER_PATTERN = regex.compile(r"\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]")
@@ -95,6 +97,59 @@ _INVALID_CN_MOBILE_PREFIXES = {
     "179",
     "194",
 }
+_COMPILED_SECRET_PATTERNS: tuple[
+    tuple[PrivacyBuiltinRule, PrivacyCategory, str, regex.Pattern[str]], ...
+] = tuple(
+    (rule_id, "secrets", kind, regex.compile(pattern, regex.VERSION1))
+    for rule_id, kind, pattern in _SECRET_PATTERNS
+)
+_COMPILED_PERSONAL_PATTERNS: tuple[
+    tuple[PrivacyBuiltinRule, PrivacyCategory, str, regex.Pattern[str]], ...
+] = tuple(
+    (rule_id, "personal", kind, regex.compile(pattern, regex.VERSION1))
+    for rule_id, kind, pattern in _PERSONAL_PATTERNS
+)
+_API_KEY_HYPHEN_PREFIXES = (
+    "sk-",
+    "glpat-",
+    "pplx-",
+    "xoxb-",
+    "xoxa-",
+    "xoxp-",
+    "xoxr-",
+    "xoxs-",
+)
+_API_KEY_UNDERSCORE_PREFIXES = (
+    "sk_",
+    "rk_",
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "hf_",
+    "npm_",
+    "gsk_",
+)
+_DIGITS = "0123456789"
+
+
+@lru_cache(maxsize=256)
+def _compile_custom_pattern(pattern: str) -> regex.Pattern[str]:
+    return regex.compile(pattern, regex.VERSION1)
+
+
+def _has_api_key_prefix(text: str) -> bool:
+    return (
+        ("-" in text and any(prefix in text for prefix in _API_KEY_HYPHEN_PREFIXES))
+        or (
+            "_" in text
+            and any(prefix in text for prefix in _API_KEY_UNDERSCORE_PREFIXES)
+        )
+        or ("A" in text and ("AIza" in text or "AKIA" in text or "ASIA" in text))
+        or "LTAI" in text
+    )
 
 
 class PrivacyError(ValueError):
@@ -149,21 +204,21 @@ class PrivacyDetector:
         self.kv_secrets_enabled = (
             "secrets" in config.categories and "kv_secrets" not in disabled
         )
-        self.patterns: list[tuple[PrivacyCategory, str, regex.Pattern]] = []
+        self.patterns: list[
+            tuple[PrivacyBuiltinRule | None, PrivacyCategory, str, regex.Pattern[str]]
+        ] = []
         if "secrets" in config.categories:
             self.patterns.extend(
-                ("secrets", kind, regex.compile(pattern, regex.VERSION1))
-                for rule_id, kind, pattern in _SECRET_PATTERNS
-                if rule_id not in disabled
+                entry for entry in _COMPILED_SECRET_PATTERNS if entry[0] not in disabled
             )
         if "personal" in config.categories:
             self.patterns.extend(
-                ("personal", kind, regex.compile(pattern, regex.VERSION1))
-                for rule_id, kind, pattern in _PERSONAL_PATTERNS
-                if rule_id not in disabled
+                entry
+                for entry in _COMPILED_PERSONAL_PATTERNS
+                if entry[0] not in disabled
             )
         self.patterns.extend(
-            ("custom", "custom", regex.compile(rule.pattern, regex.VERSION1))
+            (None, "custom", "custom", _compile_custom_pattern(rule.pattern))
             for rule in config.regex_rules
         )
 
@@ -178,7 +233,11 @@ class PrivacyDetector:
             raise PrivacyError("Privacy text limit exceeded")
         started_at = monotonic()
         spans: list[PrivacySpan] = []
-        protected = [match.span() for match in PLACEHOLDER_PATTERN.finditer(text)]
+        protected = (
+            [match.span() for match in PLACEHOLDER_PATTERN.finditer(text)]
+            if "[[LENS:" in text
+            else []
+        )
         if len(protected) > MAX_PRIVACY_MATCHES:
             raise PrivacyError("Privacy match limit exceeded")
         for exception in self.config.exceptions:
@@ -194,15 +253,53 @@ class PrivacyDetector:
             and SECRET_FIELD_PATTERN.fullmatch(field_name)
         ):
             spans.append(PrivacySpan(0, len(text), "secrets", "secret"))
+        digit_count: int | None = None
+        api_key_pattern_index = 0
         try:
-            for category, kind, pattern in self.patterns:
+            for rule_id, category, kind, pattern in self.patterns:
+                if rule_id == "private_keys":
+                    if "PRIVATE KEY" not in text:
+                        continue
+                elif rule_id == "api_keys":
+                    is_token_prefix_rule = api_key_pattern_index == 0
+                    api_key_pattern_index += 1
+                    if is_token_prefix_rule:
+                        if not _has_api_key_prefix(text):
+                            continue
+                    elif "b" not in text and "B" not in text:
+                        continue
+                elif rule_id == "jwt":
+                    if "eyJ" not in text:
+                        continue
+                elif rule_id == "connection_urls":
+                    if "://" not in text:
+                        continue
+                elif rule_id == "kv_secrets":
+                    if ":" not in text and "=" not in text and "：" not in text:
+                        continue
+                elif rule_id == "email":
+                    if "@" not in text:
+                        continue
+                elif rule_id in {"phone", "card", "identity"}:
+                    if digit_count is None:
+                        digit_count = (
+                            sum(map(text.count, _DIGITS))
+                            if any(digit in text for digit in _DIGITS)
+                            else 0
+                        )
+                    min_digits = (
+                        10 if rule_id == "phone" else 13 if rule_id == "card" else 17
+                    )
+                    if digit_count < min_digits:
+                        continue
                 for match in pattern.finditer(text, timeout=REGEX_TIMEOUT_SECONDS):
                     start, end = match.span()
                     if start == end:
                         raise PrivacyError("Privacy pattern matched empty text")
-                    if category == "secrets" and match.groupdict():
+                    if category == "secrets":
+                        groups = match.groupdict()
                         for group in ("secret", "quoted", "single", "plain"):
-                            if match.groupdict().get(group) is not None:
+                            if groups.get(group) is not None:
                                 start, end = match.span(group)
                                 break
                     if category != "personal" or _valid_personal(kind, text[start:end]):

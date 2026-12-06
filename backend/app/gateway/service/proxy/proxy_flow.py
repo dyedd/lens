@@ -598,7 +598,7 @@ async def proxy_protocol(
     is_streaming = False
     app_state.active_requests[log_ctx.request_log_id] = log_ctx.cancellation
     try:
-        privacy.load_references(body)
+        await privacy.load_references(body)
         if runtime["relay_log_body_enabled"] and privacy.config.enabled:
             log_ctx.request_content = privacy.clean_log(dump_log_json(body))
         body = privacy.prepare(body, protocol)
