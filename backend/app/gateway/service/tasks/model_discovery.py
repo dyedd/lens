@@ -15,7 +15,7 @@ from ....core.model_names import (
 from ....core.model_protocols import (
     ENDPOINT_KIND_PROTOCOLS,
     parse_declared_protocols,
-    resolve_onboard_protocol,
+    resolve_declared_protocols,
 )
 from ....core.upstream_rules import request_rule_context
 from ....models.channels import ChannelConfig
@@ -60,24 +60,18 @@ class UpstreamModelList:
 
 
 def model_list_protocols(
-    model: UpstreamModel, listing_protocol: ProtocolKind, endpoint_kind: SiteBaseUrlKind
+    model: UpstreamModel,
+    listing_protocol: ProtocolKind,
+    endpoint_kind: SiteBaseUrlKind,
 ) -> tuple[ProtocolKind, ...]:
-    if endpoint_kind == "models" and model.protocols:
-        return model.protocols
-    return (
-        resolve_onboard_protocol(
-            model.name,
-            pinned=ENDPOINT_KIND_PROTOCOLS.get(endpoint_kind),
-            declared=(
-                *model.protocols,
-                *(
-                    (listing_protocol,)
-                    if listing_protocol in NATIVE_LISTING_PROTOCOLS
-                    else ()
-                ),
-            ),
-        ),
+    declared = model.protocols or (
+        (listing_protocol,) if listing_protocol in NATIVE_LISTING_PROTOCOLS else ()
     )
+    return resolve_declared_protocols(
+        model.name,
+        pinned=ENDPOINT_KIND_PROTOCOLS.get(endpoint_kind),
+        declared=declared,
+    ) or (ProtocolKind.OPENAI_CHAT,)
 
 
 async def fetch_upstream_model_list(
@@ -228,7 +222,15 @@ def _parse_model_list(
         raise ValueError("Upstream model list request failed")
     models: list[UpstreamModel] = []
     seen: set[str] = set()
-    if "data" in payload:
+    if protocol == ProtocolKind.GEMINI:
+        if "models" not in payload:
+            raise ValueError("Gemini model list response missing models")
+        items = payload["models"]
+    elif protocol == ProtocolKind.ANTHROPIC:
+        if "data" not in payload:
+            raise ValueError("Anthropic model list response missing data")
+        items = payload["data"]
+    elif "data" in payload:
         items = payload["data"]
     elif "models" in payload:
         items = payload["models"]

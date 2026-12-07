@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Sequence
+from collections.abc import Coroutine, Sequence
 from secrets import token_hex
 from time import perf_counter
 from typing import Any
@@ -182,6 +182,37 @@ async def run_site_model_probe(
     )
 
 
+async def run_until_request_disconnect[Result](
+    operation: Coroutine[None, None, Result],
+    request: Request | None,
+    *,
+    timeout_seconds: float | None = None,
+) -> Result | None:
+    """Run an async operation, returning None if the HTTP request disconnects first."""
+    if request is not None and await request.is_disconnected():
+        operation.close()
+        return None
+    if request is None:
+        async with asyncio.timeout(timeout_seconds):
+            return await operation
+    operation_task = asyncio.create_task(operation)
+    disconnect_task = asyncio.create_task(_wait_for_request_disconnect(request))
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            done, _ = await asyncio.wait(
+                (operation_task, disconnect_task),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        if disconnect_task in done:
+            await disconnect_task
+            return None
+        return await operation_task
+    finally:
+        operation_task.cancel()
+        disconnect_task.cancel()
+        await asyncio.gather(operation_task, disconnect_task, return_exceptions=True)
+
+
 async def _call_site_model_probe_for_request(
     request: Request | None,
     *,
@@ -193,37 +224,25 @@ async def _call_site_model_probe_for_request(
     runtime: RuntimeSettings,
     model_group_headers: Sequence[HeaderRule],
 ) -> SiteModelTestResult:
-    probe = _call_site_model_probe_channel(
-        channel=channel,
-        body=body,
-        model_name=model_name,
-        credential_id=credential_id,
-        test_mode=test_mode,
-        runtime=runtime,
-        model_group_headers=model_group_headers,
+    result = await run_until_request_disconnect(
+        _call_site_model_probe_channel(
+            channel=channel,
+            body=body,
+            model_name=model_name,
+            credential_id=credential_id,
+            test_mode=test_mode,
+            runtime=runtime,
+            model_group_headers=model_group_headers,
+        ),
+        request,
     )
-    if request is None:
-        return await probe
-    probe_task = asyncio.create_task(probe)
-    disconnect_task = asyncio.create_task(_wait_for_request_disconnect(request))
-    try:
-        done, _ = await asyncio.wait(
-            (probe_task, disconnect_task),
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        if probe_task in done:
-            return await probe_task
-        await disconnect_task
+    if result is None:
         return SiteModelTestResult(
             success=False,
             model_name=model_name,
             credential_id=credential_id,
         )
-    finally:
-        for task in (probe_task, disconnect_task):
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(probe_task, disconnect_task, return_exceptions=True)
+    return result
 
 
 async def _wait_for_request_disconnect(request: Request) -> None:
