@@ -5,6 +5,7 @@ import {
   CloudDownload,
   Plus,
   Wand2,
+  X,
 } from "lucide-react";
 import {
   type FormEventHandler,
@@ -35,6 +36,7 @@ import type { ProtocolKind } from "@/lib/api/protocols";
 import { protocolLabel } from "@/lib/protocols";
 import { ChannelModelPatternDialog } from "./ChannelModelPatternDialog";
 import { ChannelModelsTable } from "./ChannelModelsTable";
+import type { ProtocolDetectionProgress } from "./channelProtocolDetection";
 import type {
   AggregatedModel,
   Locale,
@@ -62,7 +64,9 @@ type Props = {
   onTest: (key: string) => void;
   testing: boolean;
   detecting: boolean;
+  detectionProgress: ProtocolDetectionProgress | null;
   onDetectProtocols: (keys: string[]) => Promise<void>;
+  onCancelDetect: () => void;
   onOpenRemote: () => void;
   credentialOptions: Array<{ id: string; label: string }>;
   onApplyModelPattern: (
@@ -108,7 +112,9 @@ function ChannelModelsBody({
   onTest,
   testing,
   detecting,
+  detectionProgress,
   onDetectProtocols,
+  onCancelDetect,
   onOpenRemote,
   credentialOptions,
   onApplyModelPattern,
@@ -165,9 +171,18 @@ function ChannelModelsBody({
   );
   const selectedCount = selectedKeys.length;
   const sortOptions = modelSortOptions(locale);
+  const activeProgress = detecting ? detectionProgress : null;
+  const showSelectionDetecting = selectedCount > 0 && detecting;
+  const detectingLabel = activeProgress
+    ? locale === "zh-CN"
+      ? `识别中 ${activeProgress.completed}/${activeProgress.total}`
+      : `Detecting ${activeProgress.completed}/${activeProgress.total}`
+    : locale === "zh-CN"
+      ? "识别中..."
+      : "Detecting...";
 
   function applyBulkProtocols() {
-    if (!bulkProtocols.length || selectedCount === 0) return;
+    if (!bulkProtocols.length || selectedCount === 0 || detecting) return;
     for (const key of selectedKeys) onUpdateProtocols(key, bulkProtocols);
   }
 
@@ -334,21 +349,32 @@ function ChannelModelsBody({
               size="xs"
               variant="outline"
               disabled={detecting}
+              className="tabular-nums"
               onClick={() => void onDetectProtocols(selectedKeys)}
             >
               <Wand2 className="size-3" />
               {detecting
-                ? locale === "zh-CN"
-                  ? "识别中..."
-                  : "Detecting..."
+                ? detectingLabel
                 : locale === "zh-CN"
                   ? "识别协议"
                   : "Detect"}
             </Button>
+            {activeProgress ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={onCancelDetect}
+              >
+                <X className="size-3" />
+                {locale === "zh-CN" ? "取消" : "Cancel"}
+              </Button>
+            ) : null}
             <div className="flex items-center gap-1">
               <ProtocolDropdown
                 value={bulkProtocols}
                 locale={locale}
+                disabled={detecting}
                 className="h-7 min-h-7 w-32 px-2 py-0.5 text-xs"
                 onChange={setBulkProtocols}
               />
@@ -356,7 +382,7 @@ function ChannelModelsBody({
                 type="button"
                 size="xs"
                 variant="outline"
-                disabled={!bulkProtocols.length}
+                disabled={!bulkProtocols.length || detecting}
                 onClick={applyBulkProtocols}
               >
                 <Cable className="size-3" />
@@ -402,6 +428,16 @@ function ChannelModelsBody({
               : `Showing ${visibleModels.length} of ${models.length} models`}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {activeProgress && selectedCount === 0 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onCancelDetect}
+              >
+                {locale === "zh-CN" ? "取消识别" : "Cancel detection"}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
@@ -411,15 +447,18 @@ function ChannelModelsBody({
             >
               {locale === "zh-CN" ? "关闭" : "Close"}
             </Button>
-            <Button type="submit" size="sm" disabled={saving || detecting}>
+            <Button
+              type="submit"
+              size="sm"
+              className="tabular-nums"
+              disabled={saving || detecting}
+            >
               {saving
                 ? locale === "zh-CN"
                   ? "保存中..."
                   : "Saving..."
-                : detecting
-                  ? locale === "zh-CN"
-                    ? "后台识别中..."
-                    : "Detecting in background..."
+                : detecting && !showSelectionDetecting
+                  ? detectingLabel
                   : locale === "zh-CN"
                     ? "保存"
                     : "Save"}

@@ -1,13 +1,13 @@
-"""根据模型家族、用途和显式配置生成协议预选值。"""
+"""Resolve default and candidate protocols for upstream models."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from typing import Any
 from urllib.parse import urlsplit
 
 from ..models.protocols import ProtocolKind
+from .protocol_reachability import CHAT_PROTOCOLS
 
 ENDPOINT_KIND_PROTOCOLS: dict[str, ProtocolKind] = {
     "openai_chat": ProtocolKind.OPENAI_CHAT,
@@ -19,15 +19,17 @@ ENDPOINT_KIND_PROTOCOLS: dict[str, ProtocolKind] = {
     "rerank": ProtocolKind.RERANK,
 }
 
-_CHAT_PROTOCOL_ORDER = (
-    ProtocolKind.OPENAI_RESPONSES,
-    ProtocolKind.OPENAI_CHAT,
-    ProtocolKind.ANTHROPIC,
-)
-_NON_CHAT_PROTOCOL_ORDER = (
+NON_CHAT_PROTOCOL_ORDER: tuple[ProtocolKind, ...] = (
     ProtocolKind.OPENAI_IMAGE,
     ProtocolKind.OPENAI_EMBEDDING,
     ProtocolKind.RERANK,
+)
+
+_DEFAULT_CHAT_ORDER: tuple[ProtocolKind, ...] = (
+    ProtocolKind.OPENAI_CHAT,
+    ProtocolKind.OPENAI_RESPONSES,
+    ProtocolKind.ANTHROPIC,
+    ProtocolKind.GEMINI,
 )
 
 _RERANK_NAME_RE = re.compile(r"rerank")
@@ -40,14 +42,22 @@ _OPENAI_REASONING_NAME_RE = re.compile(r"^o[1-9](?:-|$)")
 
 _DECLARED_ENDPOINT_PROTOCOLS: dict[str, ProtocolKind] = {
     "openai": ProtocolKind.OPENAI_CHAT,
+    "openai_chat": ProtocolKind.OPENAI_CHAT,
+    "openai-chat": ProtocolKind.OPENAI_CHAT,
     "chat": ProtocolKind.OPENAI_CHAT,
+    "chat/completions": ProtocolKind.OPENAI_CHAT,
     "/v1/chat/completions": ProtocolKind.OPENAI_CHAT,
     "openai-response": ProtocolKind.OPENAI_RESPONSES,
     "openai-response-compact": ProtocolKind.OPENAI_RESPONSES,
+    "openai_responses": ProtocolKind.OPENAI_RESPONSES,
+    "openai-responses": ProtocolKind.OPENAI_RESPONSES,
     "responses": ProtocolKind.OPENAI_RESPONSES,
     "/v1/responses": ProtocolKind.OPENAI_RESPONSES,
     "/v1/responses/compact": ProtocolKind.OPENAI_RESPONSES,
     "anthropic": ProtocolKind.ANTHROPIC,
+    "anthropic-messages": ProtocolKind.ANTHROPIC,
+    "anthropic_messages": ProtocolKind.ANTHROPIC,
+    "messages": ProtocolKind.ANTHROPIC,
     "/v1/messages": ProtocolKind.ANTHROPIC,
     "embeddings": ProtocolKind.OPENAI_EMBEDDING,
     "/v1/embeddings": ProtocolKind.OPENAI_EMBEDDING,
@@ -63,15 +73,16 @@ _DECLARED_ENDPOINT_PROTOCOLS: dict[str, ProtocolKind] = {
 }
 
 
-def parse_declared_protocols(entry: Mapping[str, Any]) -> list[ProtocolKind]:
+def parse_declared_protocols(entry: Mapping[str, object]) -> list[ProtocolKind]:
+    """Extract declared upstream protocols from a model catalog entry."""
     protocols: list[ProtocolKind] = []
-    for field in ("supported_endpoint_types", "supported_endpoints"):
-        declared = entry.get(field)
+    for field_name in ("supported_endpoint_types", "supported_endpoints"):
+        declared = entry.get(field_name)
         if not isinstance(declared, list):
             continue
-        for value in declared:
+        for raw_endpoint in declared:
             try:
-                endpoint = urlsplit(str(value).strip().lower()).path.rstrip("/")
+                endpoint = urlsplit(str(raw_endpoint).strip().lower()).path.rstrip("/")
             except ValueError:
                 continue
             protocol = _DECLARED_ENDPOINT_PROTOCOLS.get(endpoint)
@@ -87,74 +98,64 @@ def parse_declared_protocols(entry: Mapping[str, Any]) -> list[ProtocolKind]:
     return protocols
 
 
-def resolve_known_protocol(
-    model_name: str,
-    *,
-    pinned: ProtocolKind | None = None,
-    declared: Iterable[ProtocolKind] = (),
-) -> ProtocolKind | None:
-    if pinned is not None:
-        return pinned
-    name = model_name.strip().lower().rsplit("/", 1)[-1]
+def non_chat_model_protocol(model_name: str) -> ProtocolKind | None:
+    """Infer a non-chat protocol from well-known rerank, embedding, or image names."""
+    normalized_name = model_name.strip().lower().rsplit("/", 1)[-1]
     for pattern, protocol in (
         (_RERANK_NAME_RE, ProtocolKind.RERANK),
         (_EMBEDDING_NAME_RE, ProtocolKind.OPENAI_EMBEDDING),
         (_IMAGE_NAME_RE, ProtocolKind.OPENAI_IMAGE),
     ):
-        if pattern.search(name):
+        if pattern.search(normalized_name):
             return protocol
-    if name.startswith(("gemini", "gemma", "nano-banana")):
-        return ProtocolKind.GEMINI
-    if name.startswith(
-        (
-            "claude",
-            "deepseek",
-            "glm-",
-            "qwen",
-            "qwq",
-            "qvq",
-            "kimi",
-            "moonshot",
-            "minimax",
-            "step-",
-        )
-    ):
-        return ProtocolKind.ANTHROPIC
-    if name.startswith(
-        ("gpt-", "chatgpt-", "grok-")
-    ) or _OPENAI_REASONING_NAME_RE.match(name):
-        return ProtocolKind.OPENAI_RESPONSES
-    declared_set = set(declared)
-    return next(
-        (
-            protocol
-            for protocol in (
-                *_NON_CHAT_PROTOCOL_ORDER,
-                *_CHAT_PROTOCOL_ORDER,
-                ProtocolKind.GEMINI,
-            )
-            if protocol in declared_set
-        ),
-        None,
-    )
+    return None
 
 
-def resolve_onboard_protocol(
+def chat_probe_order(
+    model_name: str,
+    *,
+    declared: Iterable[ProtocolKind] = (),
+    native_listing: ProtocolKind | None = None,
+) -> tuple[ProtocolKind, ...]:
+    """Return deduplicated chat protocols ordered for active upstream probing."""
+    normalized_name = model_name.strip().lower().rsplit("/", 1)[-1]
+    if normalized_name.startswith("claude"):
+        family_protocol: ProtocolKind | None = ProtocolKind.ANTHROPIC
+    elif normalized_name.startswith(("gemini", "gemma", "nano-banana")):
+        family_protocol = ProtocolKind.GEMINI
+    elif normalized_name.startswith(
+        ("gpt-", "chatgpt-", "codex")
+    ) or _OPENAI_REASONING_NAME_RE.match(normalized_name):
+        family_protocol = ProtocolKind.OPENAI_RESPONSES
+    else:
+        family_protocol = None
+
+    candidates: list[ProtocolKind] = [
+        protocol for protocol in declared if protocol in CHAT_PROTOCOLS
+    ]
+    for hint in (native_listing, family_protocol):
+        if hint is not None and hint in CHAT_PROTOCOLS:
+            candidates.append(hint)
+    candidates.extend(_DEFAULT_CHAT_ORDER)
+    return tuple(dict.fromkeys(candidates))
+
+
+def resolve_declared_protocols(
     model_name: str,
     *,
     pinned: ProtocolKind | None = None,
     declared: Iterable[ProtocolKind] = (),
-    configured: Iterable[ProtocolKind] = (),
-) -> ProtocolKind:
-    known = resolve_known_protocol(model_name, pinned=pinned, declared=declared)
-    if known is not None:
-        return known
-    configured_set = set(configured)
-    return next(
-        (
-            protocol
-            for protocol in (*_CHAT_PROTOCOL_ORDER, ProtocolKind.GEMINI)
-            if protocol in configured_set
-        ),
-        ProtocolKind.OPENAI_CHAT,
+) -> tuple[ProtocolKind, ...]:
+    """Resolve protocols from explicit metadata without chat model-name assumptions."""
+    if pinned is not None:
+        return (pinned,)
+    unique_declared = tuple(dict.fromkeys(declared))
+    non_chat_declared = tuple(
+        protocol for protocol in NON_CHAT_PROTOCOL_ORDER if protocol in unique_declared
     )
+    if non_chat_declared:
+        return non_chat_declared
+    non_chat_protocol = non_chat_model_protocol(model_name)
+    if non_chat_protocol is not None:
+        return (non_chat_protocol,)
+    return tuple(protocol for protocol in unique_declared if protocol in CHAT_PROTOCOLS)

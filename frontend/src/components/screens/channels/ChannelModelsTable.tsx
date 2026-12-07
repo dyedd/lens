@@ -197,17 +197,17 @@ export function ChannelModelsTable({
                           disabled={detecting}
                           aria-label={
                             locale === "zh-CN"
-                              ? `自动识别 ${model.modelName} 上游协议`
-                              : `Detect ${model.modelName} upstream protocol`
+                              ? `探测 ${model.modelName} 上游协议`
+                              : `Probe ${model.modelName} upstream protocol`
                           }
                           onClick={() => void onDetectProtocols([model.key])}
                         >
-                          <Wand2 className="size-3 stroke-1" />
+                          <Wand2 className="size-3.5 stroke-1" />
                         </Button>
                       </span>
                     </TooltipTrigger>
                     <TooltipContent>
-                      {locale === "zh-CN" ? "自动识别协议" : "Detect protocol"}
+                      {locale === "zh-CN" ? "探测协议" : "Probe protocol"}
                     </TooltipContent>
                   </Tooltip>
                 </div>
