@@ -26,7 +26,6 @@ from ..upstream_support import (
     default_lens_user_agent,
     format_http_response_error,
 )
-from .model_sync import channel_for_credential
 
 if TYPE_CHECKING:
     from ..app_state import AppState
@@ -42,6 +41,25 @@ class CredentialRateNotConfiguredError(CredentialRateSyncError):
 
 class CredentialRateConflictError(CredentialRateSyncError):
     """Raised when a credential rate configuration changes during sync."""
+
+
+def _channel_for_credential(
+    channel: ChannelConfig, credential_id: str
+) -> ChannelConfig | None:
+    key = next((item for item in channel.keys if item.id == credential_id), None)
+    if key is None:
+        return None
+    return channel.model_copy(
+        update={
+            "api_key": key.key,
+            "keys": [key],
+            "models": [
+                model
+                for model in channel.models
+                if model.credential_id == credential_id
+            ],
+        }
+    )
 
 
 def _site_credential(site: SiteConfig, credential_id: str) -> SiteCredential | None:
@@ -128,7 +146,7 @@ def _rate_channel(
     for channel in flatten_site(rate_site):
         if protocol_config_id_from_runtime_channel_id(channel.id) != protocol_config_id:
             continue
-        target = channel_for_credential(channel, credential.id)
+        target = _channel_for_credential(channel, credential.id)
         if target is not None and target.status == ChannelStatus.ENABLED:
             return target
     raise CredentialRateSyncError("Credential rate channel is disabled or unavailable")

@@ -98,6 +98,9 @@ export function useChannelQueries(locale: Locale) {
     sitesError,
     sitesIsError,
     isLoading,
+    hasSyncableSites: (sites ?? []).some(
+      (site) => site.enabled && site.supports_model_listing,
+    ),
     visibleSites,
     search,
     setSearch,

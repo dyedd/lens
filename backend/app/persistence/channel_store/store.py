@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import MappingProxyType
 
@@ -59,13 +58,6 @@ from .mapping import (
     site_protocol_config_ids,
 )
 from .write import bump_channel_config_revision, upsert_site_payload
-
-
-@dataclass(frozen=True, slots=True)
-class UpstreamModelChanges:
-    added: list[str]
-    missing: list[str]
-    restored: list[str]
 
 
 class ChannelStore:
@@ -153,13 +145,16 @@ class ChannelStore:
         *,
         upstream_names: set[str],
         upstream_context_windows: Mapping[str, int] | None = None,
-    ) -> UpstreamModelChanges:
+    ) -> list[str]:
         """Refresh saved models against the catalog, retaining manual settings."""
         reported_context_windows = upstream_context_windows or {}
         async with self._session_factory() as session:
             entity = await session.get(SiteProtocolConfigEntity, protocol_config_id)
             if entity is None:
                 raise ResourceNotFoundError(protocol_config_id)
+            site = await session.get(SiteEntity, entity.site_id)
+            if site is None or not site.enabled or not site.supports_model_listing:
+                return []
             credential_rows = (
                 (
                     await session.execute(
@@ -208,9 +203,10 @@ class ChannelStore:
                     has_context_changes = True
 
             if removed or has_context_changes:
+                site.updated_at = datetime.now(UTC).replace(tzinfo=None)
                 await bump_channel_config_revision(session)
                 await session.commit()
-            return UpstreamModelChanges(added=[], missing=sorted(removed), restored=[])
+            return sorted(removed)
 
     async def list_channels(self) -> list[ChannelConfig]:
         """返回当前配置的只读渠道快照；修改渠道时使用 model_copy。"""

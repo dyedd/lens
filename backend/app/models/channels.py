@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import AwareDatetime, Field, HttpUrl, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, field_validator
 
 from ..core.urls import canonicalize_base_url
 from .model_groups import ModelGroupReconcileReport
@@ -74,7 +74,7 @@ class ChannelModelSyncRequest(StrictBaseModel):
     credential_ids: list[str] | None = None
 
 
-class ChannelModelSyncResultItem(StrictBaseModel):
+class ChannelModelSyncResultItem(BaseModel):
     site_id: str
     site_name: str
     protocol_config_id: str
@@ -82,9 +82,7 @@ class ChannelModelSyncResultItem(StrictBaseModel):
     credential_name: str
     status: ChannelModelSyncStatus
     error: str = ""
-    added: list[str] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
-    restored: list[str] = Field(default_factory=list)
 
 
 class ChannelModelSyncResponse(StrictBaseModel):

@@ -11,7 +11,9 @@ import httpx
 
 from ...core.config import settings
 from ...core.db import create_engine, create_session_factory
+from ...core.errors import ModelDiscoveryError
 from ...core.time_zone import load_time_zone
+from ...models.protocols import ChannelModelSyncStatus
 from ...models.settings import RuntimeSettings
 from ...persistence.backup_store import BackupStore
 from ...persistence.channel_store import ChannelStore
@@ -75,7 +77,7 @@ CRONJOB_SPECS = (
     CronjobSpec(
         id=TASK_CHANNEL_MODEL_SYNC,
         name="渠道模型同步",
-        description="为启用的渠道拉取上游模型，按凭证规则保存匹配项",
+        description="核对启用渠道的已保存模型，移除上游已下线项并更新模型组",
         default_interval_hours=24,
     ),
     CronjobSpec(
@@ -218,4 +220,22 @@ class AppState:
         return load_time_zone(str(runtime["time_zone"]))
 
     async def _sync_channel_models(self) -> None:
-        await sync_channel_models(self)
+        run = await sync_channel_models(self)
+        failed_items = [
+            item for item in run.items if item.status == ChannelModelSyncStatus.FAILED
+        ]
+        if failed_items:
+            targets = list(
+                dict.fromkeys(
+                    f"{item.site_name}/{item.credential_name or item.credential_id}"
+                    for item in failed_items
+                )
+            )
+            preview = ", ".join(targets[:5])
+            if len(targets) > 5:
+                preview = f"{preview} (+{len(targets) - 5} more)"
+            first_error = next((item.error for item in failed_items if item.error), "")
+            message = f"Channel model sync failed for {preview}"
+            if first_error:
+                message = f"{message}: {first_error}"
+            raise ModelDiscoveryError(message)

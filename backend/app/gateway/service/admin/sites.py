@@ -318,7 +318,7 @@ async def probe_endpoint_latency(
 async def sync_channel_models(
     payload: ChannelModelSyncRequest, _: Any = Depends(get_current_admin)
 ) -> ChannelModelSyncResponse:
-    """Sync filtered upstream models for enabled sites."""
+    """Sync saved upstream models for enabled sites."""
     from ..tasks.model_sync import sync_channel_models as run_channel_model_sync
 
     return await run_channel_model_sync(

@@ -91,6 +91,7 @@ export function ChannelsScreen() {
           locale={locale}
           visibleSites={queries.visibleSites}
           isLoading={queries.isLoading}
+          hasSyncableSites={queries.hasSyncableSites}
           search={queries.search}
           statusFilter={queries.statusFilter}
           tags={queries.tags}
@@ -106,13 +107,16 @@ export function ChannelsScreen() {
           onRefresh={() =>
             void queries.queryClient.invalidateQueries({ queryKey: ["sites"] })
           }
+          onSyncAll={() => void persistence.syncSites()}
           onCreate={() => openEditor(null, "channel")}
           onImport={transfer.openBatchImport}
           onOpenEdit={(site) => openEditor(site, "channel")}
           onManageModels={(site) => openEditor(site, "models")}
+          onSync={(site) => void persistence.syncSites([site], site.id)}
           onToggleSiteEnabled={persistence.toggleSiteEnabled}
           onDelete={persistence.setDeleteTarget}
           onBulkEnabled={persistence.applyEnabled}
+          onBulkSync={(sites) => void persistence.syncSites(sites, "bulk")}
           onBulkDelete={persistence.removeSites}
         />
         <ChannelsDialogs

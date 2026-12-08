@@ -151,10 +151,13 @@ export type ChannelModelSyncResultItem = {
   credential_name: string;
   status: "updated" | "unchanged" | "failed";
   error: string;
-  added: string[];
   missing: string[];
-  restored: string[];
 };
+export type ChannelModelSyncPayload = {
+  site_ids?: string[] | null;
+  credential_ids?: string[] | null;
+};
+
 /** One model sync run: per-key catalog changes, then where models ended up. */
 export type ChannelModelSyncResponse = {
   /** Empty when nothing was synced and the run was not recorded. */
@@ -316,6 +319,15 @@ export type SiteModelTestResult = {
     };
   } | null;
 };
+
+export function syncChannelModels(
+  payload: ChannelModelSyncPayload = {},
+): Promise<ChannelModelSyncResponse> {
+  return apiRequest<ChannelModelSyncResponse>("/admin/channel-model-sync", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
 
 export async function importSites<T>(payload: {
   sites: T[];

@@ -63,6 +63,22 @@ def _row_key(row: ModelGroupItemEntity) -> MemberKey:
     return row.channel_id, row.credential_id, row.model_name
 
 
+def _is_dead_target(
+    row: ModelGroupItemEntity, lookups: dict[str, ModelGroupChannelLookup]
+) -> bool:
+    return (
+        evaluate_model_group_item(
+            ModelGroupItemInput(
+                channel_id=row.channel_id,
+                credential_id=row.credential_id,
+                model_name=row.model_name,
+            ),
+            lookups,
+        ).state
+        == ModelGroupItemState.INVALID
+    )
+
+
 @dataclass(slots=True)
 class _GroupMemberState:
     entity: ModelGroupEntity
@@ -282,23 +298,16 @@ def _join_matching_members(run: _ReconcileRun) -> None:
             items_by_group[group_id].append(item)
     for state in run.groups.values():
         for row in list(state.members):
-            dead_target = (
-                evaluate_model_group_item(
-                    ModelGroupItemInput(
-                        channel_id=row.channel_id,
-                        credential_id=row.credential_id,
-                        model_name=row.model_name,
-                    ),
-                    run.lookups,
-                ).state
-                == ModelGroupItemState.INVALID
-            )
-            if dead_target or (
+            if _is_dead_target(row, run.lookups) or (
                 ModelGroupMemberSource(row.source) in _AUTO_SOURCES
                 and not _matches_group(state, row.model_name)
             ):
                 run.report.removed.append(run.describe(state, row))
                 run.delete(state, row)
+        for row in list(state.excluded):
+            if _is_dead_target(row, run.lookups):
+                state.excluded.remove(row)
+                run.deleted_rows.append(row)
         if items := items_by_group.get(state.entity.id):
             run.add(state, items, ModelGroupMemberSource.PLACEMENT)
 
