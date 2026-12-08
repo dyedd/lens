@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -24,25 +26,21 @@ if TYPE_CHECKING:
     from ..app_state import AppState
 
 logger = logging.getLogger(__name__)
+MAX_CONCURRENT_MODEL_SYNC_FETCHES = 8
 
 
-def channel_for_credential(
-    channel: ChannelConfig, credential_id: str
-) -> ChannelConfig | None:
-    key = next((item for item in channel.keys if item.id == credential_id), None)
-    if key is None:
-        return None
-    return channel.model_copy(
-        update={
-            "api_key": key.key,
-            "keys": [key],
-            "models": [
-                model
-                for model in channel.models
-                if model.credential_id == credential_id
-            ],
-        }
-    )
+@dataclass(frozen=True, kw_only=True, slots=True)
+class _SyncTarget:
+    site: SiteConfig
+    config: SiteProtocolConfig
+    credential: SiteCredential
+    source: SiteBaseUrl
+    item: ChannelModelSyncResultItem
+    needs_fetch: bool
+
+
+type CatalogKey = tuple[str, str, str]
+type CatalogResult = UpstreamModelList | ModelDiscoveryError | ValueError
 
 
 async def sync_channel_models(
@@ -64,9 +62,23 @@ async def sync_channel_models(
         and site.supports_model_listing
         and (requested_site_ids is None or site.id in requested_site_ids)
     ]
+    targets = _collect_sync_targets(sites, requested_credential_ids)
+    catalogs = await _fetch_target_catalogs(targets)
     items: list[ChannelModelSyncResultItem] = []
-    for site in sites:
-        items.extend(await _sync_site_models(state, site, requested_credential_ids))
+    for target in targets:
+        items.append(target.item)
+        if not target.needs_fetch:
+            continue
+        catalog = catalogs[(target.site.id, target.source.id, target.credential.id)]
+        if isinstance(catalog, Exception):
+            target.item.status = ChannelModelSyncStatus.FAILED
+            target.item.error = str(catalog)
+            continue
+        try:
+            await _apply_catalog_to_target(state, target, catalog)
+        except (ModelDiscoveryError, ResourceNotFoundError, ValueError) as exc:
+            target.item.status = ChannelModelSyncStatus.FAILED
+            target.item.error = str(exc)
 
     logger.info(
         "Channel model sync: targets=%s updated=%s failed=%s",
@@ -98,111 +110,120 @@ async def _reconcile_synced_groups(state: AppState) -> ModelGroupReconcileReport
     return report
 
 
-async def _sync_site_models(
-    state: AppState,
-    site: SiteConfig,
-    requested_credential_ids: set[str] | None = None,
-) -> list[ChannelModelSyncResultItem]:
-    credentials = {credential.id: credential for credential in site.credentials}
-    base_urls = {url.id: url for url in site.base_urls}
-    catalogs: dict[tuple[str, str], UpstreamModelList | ModelDiscoveryError] = {}
-    items: list[ChannelModelSyncResultItem] = []
-    for config in site.protocols:
-        address = base_urls[config.base_url_id]
-        if address.kind == "models":
-            continue
-        model_credential_ids = {model.credential_id for model in config.models}
-        for credential_id in config.credential_ids:
-            if (
-                requested_credential_ids is not None
-                and credential_id not in requested_credential_ids
-            ):
+def _collect_sync_targets(
+    sites: list[SiteConfig],
+    requested_credential_ids: set[str] | None,
+) -> list[_SyncTarget]:
+    targets: list[_SyncTarget] = []
+    for site in sites:
+        credentials = {credential.id: credential for credential in site.credentials}
+        base_urls = {url.id: url for url in site.base_urls}
+        for config in site.protocols:
+            address = base_urls[config.base_url_id]
+            if address.kind == "models":
                 continue
-            credential = credentials[credential_id]
-            item = ChannelModelSyncResultItem(
-                site_id=site.id,
-                site_name=site.name,
-                protocol_config_id=config.id,
-                credential_id=credential_id,
-                credential_name=credential.name,
-                status=ChannelModelSyncStatus.UNCHANGED,
-            )
-            items.append(item)
-            if credential_id not in model_credential_ids:
-                continue
-            try:
-                await _sync_credential_models(
-                    state,
-                    site,
-                    config,
-                    credential,
+            model_credential_ids = {model.credential_id for model in config.models}
+            for credential_id in config.credential_ids:
+                if (
+                    requested_credential_ids is not None
+                    and credential_id not in requested_credential_ids
+                ):
+                    continue
+                credential = credentials[credential_id]
+                source = next(
+                    (
+                        url
+                        for url in site.base_urls
+                        if url.kind == "models"
+                        and (
+                            credential.base_url_ids is None
+                            or url.id in credential.base_url_ids
+                        )
+                    ),
                     address,
-                    item,
-                    catalogs,
                 )
-            except (ModelDiscoveryError, ResourceNotFoundError, ValueError) as exc:
-                item.status = ChannelModelSyncStatus.FAILED
-                item.error = str(exc)
-    return items
+                targets.append(
+                    _SyncTarget(
+                        site=site,
+                        config=config,
+                        credential=credential,
+                        source=source,
+                        item=ChannelModelSyncResultItem(
+                            site_id=site.id,
+                            site_name=site.name,
+                            protocol_config_id=config.id,
+                            credential_id=credential_id,
+                            credential_name=credential.name,
+                            status=ChannelModelSyncStatus.UNCHANGED,
+                        ),
+                        needs_fetch=credential_id in model_credential_ids,
+                    )
+                )
+    return targets
 
 
-async def _sync_credential_models(
-    state: AppState,
-    site: SiteConfig,
-    config: SiteProtocolConfig,
-    credential: SiteCredential,
-    address: SiteBaseUrl,
-    item: ChannelModelSyncResultItem,
-    catalogs: dict[tuple[str, str], UpstreamModelList | ModelDiscoveryError],
-) -> None:
-    source = next(
-        (
-            url
-            for url in site.base_urls
-            if url.kind == "models"
-            and (credential.base_url_ids is None or url.id in credential.base_url_ids)
-        ),
-        address,
-    )
-    catalog_key = (source.id, credential.id)
-    catalog = catalogs.get(catalog_key)
-    if catalog is None:
-        listing_protocol = ENDPOINT_KIND_PROTOCOLS.get(
-            source.kind, ProtocolKind.OPENAI_CHAT
-        )
-        channel = ChannelConfig(
-            id=compose_runtime_channel_id(config.id, listing_protocol),
-            site_id=site.id,
-            site_tags=list(site.tags),
-            name=site.name,
-            protocol=listing_protocol,
-            base_url=source.url,
-            endpoint_kind=source.kind,
-            model_list_url=source.url if source.kind == "models" else None,
-            api_key=credential.api_key,
-            keys=[
-                {
-                    "id": credential.id,
-                    "key": credential.api_key,
-                    "remark": credential.name,
-                }
-            ],
-            headers=site.headers,
-            proxy_mode=site.proxy_mode,
-            channel_proxy=site.channel_proxy,
-        )
+async def _fetch_target_catalogs(
+    targets: list[_SyncTarget],
+) -> dict[CatalogKey, CatalogResult]:
+    fetch_requests: dict[CatalogKey, _SyncTarget] = {}
+    for target in targets:
+        if not target.needs_fetch:
+            continue
+        key = (target.site.id, target.source.id, target.credential.id)
+        fetch_requests.setdefault(key, target)
+    if not fetch_requests:
+        return {}
+
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_MODEL_SYNC_FETCHES)
+
+    async def fetch_one(target: _SyncTarget) -> CatalogResult:
         try:
-            catalog = await fetch_upstream_model_list(channel)
-        except ModelDiscoveryError as exc:
-            catalogs[catalog_key] = exc
-            raise
-        catalogs[catalog_key] = catalog
-    if isinstance(catalog, ModelDiscoveryError):
-        raise catalog
+            listing_protocol = ENDPOINT_KIND_PROTOCOLS.get(
+                target.source.kind, ProtocolKind.OPENAI_CHAT
+            )
+            channel = ChannelConfig(
+                id=compose_runtime_channel_id(target.config.id, listing_protocol),
+                site_id=target.site.id,
+                site_tags=list(target.site.tags),
+                name=target.site.name,
+                protocol=listing_protocol,
+                base_url=target.source.url,
+                endpoint_kind=target.source.kind,
+                model_list_url=(
+                    target.source.url if target.source.kind == "models" else None
+                ),
+                api_key=target.credential.api_key,
+                keys=[
+                    {
+                        "id": target.credential.id,
+                        "key": target.credential.api_key,
+                        "remark": target.credential.name,
+                    }
+                ],
+                headers=target.site.headers,
+                proxy_mode=target.site.proxy_mode,
+                channel_proxy=target.site.channel_proxy,
+            )
+            async with semaphore:
+                return await fetch_upstream_model_list(channel)
+        except (ModelDiscoveryError, ValueError) as exc:
+            return exc
 
-    changes = await state.channel_store.sync_upstream_models(
-        config.id,
-        credential.id,
+    keys = list(fetch_requests.keys())
+    results = await asyncio.gather(
+        *(fetch_one(fetch_requests[key]) for key in keys),
+    )
+    return dict(zip(keys, results, strict=True))
+
+
+async def _apply_catalog_to_target(
+    state: AppState,
+    target: _SyncTarget,
+    catalog: UpstreamModelList,
+) -> None:
+    missing = await state.channel_store.sync_upstream_models(
+        target.config.id,
+        target.credential.id,
         upstream_names={model.name for model in catalog.models},
         upstream_context_windows={
             model.name: model.context_window
@@ -210,8 +231,6 @@ async def _sync_credential_models(
             if model.context_window is not None
         },
     )
-    item.added = changes.added
-    item.missing = changes.missing
-    item.restored = changes.restored
-    if changes.added or changes.missing or changes.restored:
-        item.status = ChannelModelSyncStatus.UPDATED
+    target.item.missing = missing
+    if missing:
+        target.item.status = ChannelModelSyncStatus.UPDATED

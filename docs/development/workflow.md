@@ -14,9 +14,9 @@
        ▼
 2. 模型发现与同步 (model_discovery.py / model_sync.py)
    ├── 仅处理 enabled && supports_model_listing 的站点
-   ├── 优先选用 kind == "models" 的地址，否则使用协议对应地址（同源目录结果单次运行内缓存）
+   ├── 优先选用 kind == "models" 的地址，否则使用协议对应地址（同站点同源同 Key 单次运行内复用结果，并发上限 8）
    ├── 支持多页游标拉取（最多 100 页，任一页失败抛 ModelCatalogIncompleteError 保留旧模型）
-   └── channel_store.sync_upstream_models()：下线移除、在榜保留手动配置并更新上游上下文
+   └── channel_store.sync_upstream_models()：复核站点状态，下线移除，在榜保留手动配置并更新上游上下文与站点更新时间
        │
        ▼
 3. 站点展平 (channel_store/mapping.py :: flatten_site)
@@ -27,7 +27,7 @@
        ▼
 4. 模型组归组 (repositories/group_reconcile.py :: reconcile_group_members)
    ├── _join_matching_members()：
-   │     ├── 清除已失效（INVALID）目标及不再匹配规则的自动成员（rule / placement）
+   │     ├── 清除已失效（INVALID）成员、无效已排除记录及不再匹配规则的自动成员（rule / placement）
    │     └── 保留手动成员（manual）；跳过已排除（excluded）的 (credential_id, model_name)
    └── _place_uncovered_models()：
          ├── 存在匹配同名执行组 → 加入该组

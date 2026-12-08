@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from fastapi import HTTPException
 
 from ....core.context_windows import parse_upstream_model_context_window
 from ....core.errors import ModelCatalogIncompleteError, ModelDiscoveryError
@@ -81,7 +82,7 @@ async def fetch_upstream_model_list(
     if protocols is None:
         pinned = ENDPOINT_KIND_PROTOCOLS.get(channel.endpoint_kind)
         protocols = (
-            (pinned,)
+            (pinned, ProtocolKind.OPENAI_CHAT)
             if pinned in NATIVE_LISTING_PROTOCOLS
             else (ProtocolKind.OPENAI_CHAT,)
             if pinned is not None
@@ -96,6 +97,8 @@ async def fetch_upstream_model_list(
         except ModelCatalogIncompleteError:
             raise
         except ModelDiscoveryError as exc:
+            if exc.is_transport_error or exc.status_code == 429:
+                raise
             errors.append(exc)
             continue
         return UpstreamModelList(protocol=protocol, models=models)
@@ -160,15 +163,18 @@ async def fetch_upstream_models(channel: ChannelConfig) -> list[UpstreamModel]:
                 models.setdefault(model.name, model)
             has_page = True
 
-            if "nextPageToken" in payload:
-                cursor = payload["nextPageToken"]
-                if not isinstance(cursor, str):
+            next_page_token = payload.get("nextPageToken")
+            if next_page_token is not None:
+                if not isinstance(next_page_token, str):
                     raise ValueError("Model list nextPageToken must be a string")
-                if not cursor:
+                if not next_page_token.strip():
                     return list(models.values())
+                cursor = next_page_token
                 param = "pageToken"
             else:
                 has_more = payload.get("has_more", False)
+                if has_more is None:
+                    has_more = False
                 if not isinstance(has_more, bool):
                     raise ValueError("Model list has_more must be a boolean")
                 if not has_more:
@@ -186,15 +192,20 @@ async def fetch_upstream_models(channel: ChannelConfig) -> list[UpstreamModel]:
             seen_cursors.add((param, cursor))
             request["url"] = httpx.URL(request["url"]).copy_set_param(param, cursor)
         raise ValueError("Model list pagination exceeded the page limit")
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, HTTPException, ValueError) as exc:
         error_type = ModelCatalogIncompleteError if has_page else ModelDiscoveryError
+        if isinstance(exc, HTTPException):
+            raise error_type(str(exc.detail), status_code=exc.status_code) from exc
         if isinstance(exc, httpx.HTTPStatusError):
             raise error_type(
                 format_http_response_error(exc.response),
                 status_code=exc.response.status_code,
             ) from exc
         if isinstance(exc, httpx.HTTPError):
-            raise error_type(f"Transport error: {exc}") from exc
+            raise error_type(
+                f"Transport error: {exc}",
+                is_transport_error=True,
+            ) from exc
         raise error_type(str(exc), status_code=400) from exc
 
 

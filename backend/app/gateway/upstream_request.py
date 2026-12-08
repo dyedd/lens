@@ -298,9 +298,8 @@ def resolve_channel_model_list_url(channel: ChannelConfig, api_key: str) -> str:
         ProtocolKind.GEMINI: {"key": api_key, "pageSize": "1000"},
     }.get(channel.protocol)
     if channel.model_list_url is not None:
-        return append_url_path(
-            canonicalize_base_url(str(channel.model_list_url)),
-            query_params=query_params,
-        )
+        list_url = canonicalize_base_url(str(channel.model_list_url))
+        if urlsplit(list_url).path.strip("/"):
+            return append_url_path(list_url, query_params=query_params)
     root = _protocol_base_url(channel)
     return append_url_path(root, "models", query_params=query_params)

@@ -24,8 +24,7 @@ export type ModelGroupItemReason =
   | "credential_not_found"
   | "credential_disabled"
   | "model_not_found"
-  | "model_disabled"
-  | "model_upstream_missing";
+  | "model_disabled";
 /** How a saved member joined: by hand, through match rules, or by placement. */
 export type ModelGroupMemberSource = "manual" | "rule" | "placement";
 export type ModelGroupItemPayload = {
@@ -211,8 +210,7 @@ function isModelGroupItem(value: unknown): value is ModelGroupItem {
         reason === "credential_not_found" ||
         reason === "credential_disabled" ||
         reason === "model_not_found" ||
-        reason === "model_disabled" ||
-        reason === "model_upstream_missing",
+        reason === "model_disabled",
     ) &&
     (value.source === "manual" ||
       value.source === "rule" ||

@@ -139,15 +139,46 @@ export function CronjobsScreen() {
     },
   });
 
+  async function invalidateAfterCronjobRun(taskId: string) {
+    if (taskId === "channel_model_sync") {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["sites"] }),
+        queryClient.invalidateQueries({ queryKey: ["groups"] }),
+        queryClient.invalidateQueries({ queryKey: ["group-candidates"] }),
+      ]);
+    } else if (taskId === "model_price_sync") {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["model-prices"] }),
+        queryClient.invalidateQueries({ queryKey: ["groups"] }),
+      ]);
+    } else if (taskId === "credential_rate_sync") {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["sites"] }),
+        queryClient.invalidateQueries({ queryKey: ["groups"] }),
+      ]);
+    } else if (
+      taskId === "request_log_prune" ||
+      taskId === "request_log_stats_persist"
+    ) {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["request-logs"] }),
+        queryClient.invalidateQueries({ queryKey: ["overview"] }),
+      ]);
+    }
+  }
+
   const runTask = useMutation({
     mutationFn: (task: CronjobItem) => runCronjob(task.id),
     onSuccess: (task) => {
       updateCronjobCache(task);
+      void invalidateAfterCronjobRun(task.id);
       toast.success(
-        titleForLocale(locale, "计划任务已开始", "Scheduled task started"),
+        titleForLocale(locale, "计划任务已完成", "Scheduled task completed"),
       );
     },
-    onError: (error) =>
+    onError: (error, task) => {
+      void queryClient.invalidateQueries({ queryKey: ["cronjobs"] });
+      void invalidateAfterCronjobRun(task.id);
       toast.error(
         getApiErrorMessage(
           error,
@@ -157,7 +188,8 @@ export function CronjobsScreen() {
             "Failed to run scheduled task",
           ),
         ),
-      ),
+      );
+    },
   });
 
   async function runBulkAction(
@@ -208,7 +240,16 @@ export function CronjobsScreen() {
     const items = selectedTasks.filter((task) => task.status !== "running");
     await runBulkAction(
       items,
-      (task) => runCronjob(task.id),
+      async (task) => {
+        try {
+          const updated = await runCronjob(task.id);
+          void invalidateAfterCronjobRun(task.id);
+          return updated;
+        } catch (error) {
+          void invalidateAfterCronjobRun(task.id);
+          throw error;
+        }
+      },
       titleForLocale(
         locale,
         `已触发执行 ${items.length} 项计划任务`,

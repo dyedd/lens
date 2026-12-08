@@ -1,4 +1,4 @@
-import { Pencil, Settings2, Trash2 } from "lucide-react";
+import { Pencil, RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Switch } from "@/components/ui/Switch";
@@ -47,6 +47,7 @@ type Props = {
   onSelectOne: (id: string, checked: boolean) => void;
   onEdit: (site: Site) => void;
   onManageModels: (site: Site) => void;
+  onSync: (site: Site) => void;
   onToggleEnabled: (site: Site, enabled: boolean) => void;
   onDelete: (site: Site) => void;
 };
@@ -61,6 +62,7 @@ export function ChannelsTable({
   onSelectOne,
   onEdit,
   onManageModels,
+  onSync,
   onToggleEnabled,
   onDelete,
 }: Props) {
@@ -97,7 +99,7 @@ export function ChannelsTable({
           </TableHead>
           <TableHead>{locale === "zh-CN" ? "模型数" : "Models"}</TableHead>
           <TableHead>{locale === "zh-CN" ? "更新时间" : "Updated"}</TableHead>
-          <TableHead className="w-[112px] text-right">
+          <TableHead className="w-[136px] text-right">
             {locale === "zh-CN" ? "操作" : "Actions"}
           </TableHead>
         </TableRow>
@@ -126,7 +128,8 @@ export function ChannelsTable({
         {items.map((site) => {
           const urls = siteEndpointUrls(site);
           const models = siteModelCounts(site);
-          const busy = busyId === site.id || busyId === "bulk";
+          const busy =
+            busyId === site.id || busyId === "bulk" || busyId === "sync";
           return (
             <TableRow
               key={site.id}
@@ -201,7 +204,7 @@ export function ChannelsTable({
               <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
                 {formatUpdatedAt(site.updated_at, updatedAtFormatter)}
               </TableCell>
-              <TableCell className="w-[112px] py-1.5">
+              <TableCell className="w-[136px] py-1.5">
                 <div className="intent-reveal flex h-7 items-center justify-end gap-0.5">
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -220,6 +223,38 @@ export function ChannelsTable({
                     </TooltipTrigger>
                     <TooltipContent side="top">
                       {locale === "zh-CN" ? "管理模型" : "Manage models"}
+                    </TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-flex">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          className="text-muted-foreground shadow-none hover:text-foreground"
+                          disabled={
+                            busy ||
+                            !site.enabled ||
+                            !site.supports_model_listing
+                          }
+                          aria-label={
+                            locale === "zh-CN" ? "同步模型" : "Sync models"
+                          }
+                          onClick={() => onSync(site)}
+                        >
+                          <RefreshCw
+                            className={
+                              busyId === site.id
+                                ? "size-3.5 animate-spin"
+                                : "size-3.5"
+                            }
+                          />
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      {locale === "zh-CN" ? "同步模型" : "Sync models"}
                     </TooltipContent>
                   </Tooltip>
                   <Tooltip>

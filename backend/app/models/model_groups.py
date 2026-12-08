@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..core.context_windows import ContextWindowSource
 from ..core.model_group_matching import MAX_MATCH_REGEX_LENGTH, MatchRegexOperator
@@ -64,7 +64,6 @@ class ModelGroupItemReason(str, Enum):
     CREDENTIAL_DISABLED = "credential_disabled"
     MODEL_NOT_FOUND = "model_not_found"
     MODEL_DISABLED = "model_disabled"
-    MODEL_UPSTREAM_MISSING = "model_upstream_missing"
 
 
 class ModelGroup(StrictBaseModel):
@@ -302,18 +301,17 @@ class ModelGroupMemberChangeView(StrictBaseModel):
     source: ModelGroupMemberSource = ModelGroupMemberSource.MANUAL
 
 
-class ModelGroupReconcileReport(StrictBaseModel):
+class ModelGroupReconcileReport(BaseModel):
     """Group-level outcome of one reconcile pass, in pipeline stage order."""
 
     added: list[ModelGroupMemberChangeView] = Field(default_factory=list)
     removed: list[ModelGroupMemberChangeView] = Field(default_factory=list)
     created_groups: list[ModelGroupRefView] = Field(default_factory=list)
     pending: list[UnplacedModelView] = Field(default_factory=list)
-    retired: list[ModelGroupMemberChangeView] = Field(default_factory=list)
 
     @property
     def has_changes(self) -> bool:
-        return bool(self.added or self.removed or self.created_groups or self.retired)
+        return bool(self.added or self.removed or self.created_groups)
 
 
 class ModelGroupPlacementRequest(StrictBaseModel):

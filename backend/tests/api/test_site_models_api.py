@@ -3499,3 +3499,366 @@ def test_model_sync_keeps_address_catalogs_and_reuses_only_allowed_listing(
         } == set()
     finally:
         run_async(upstream.aclose())
+
+
+@pytest.mark.parametrize(
+    ("protocol", "upstream_body"),
+    [
+        pytest.param(
+            "gemini",
+            {"models": [{"name": "models/kept"}], "nextPageToken": None},
+            id="gemini-null-token",
+        ),
+        pytest.param(
+            "openai_chat",
+            {"data": [{"id": "kept"}], "has_more": None},
+            id="openai-null-has-more",
+        ),
+        pytest.param(
+            "anthropic",
+            {"data": [{"id": "kept"}], "has_more": None},
+            id="anthropic-null-has-more",
+        ),
+    ],
+)
+def test_model_sync_handles_null_pagination_fields(
+    client, admin_headers, monkeypatch, protocol: str, upstream_body: dict[str, Any]
+) -> None:
+    import app.gateway.service.tasks.model_discovery as discovery
+
+    payload = _sync_site_payload(
+        models=[_model(name, protocol=protocol) for name in ("kept", "retired")]
+    )
+    payload["credentials"] = payload["credentials"][:1]
+    payload["base_urls"][0]["kind"] = (
+        "default" if protocol == "openai_chat" else protocol
+    )
+    payload["protocols"][0]["protocols"] = [protocol]
+    site_id = _create_sync_site(client, admin_headers, payload)
+
+    upstream = httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda _request: httpx.Response(200, json=upstream_body)
+        )
+    )
+    monkeypatch.setattr(discovery, "resolve_http_client", lambda _proxy: upstream)
+    try:
+        result = _run_model_sync(client, admin_headers, site_ids=[site_id])
+    finally:
+        run_async(upstream.aclose())
+
+    assert result["items"][0]["status"] == "updated"
+    assert result["items"][0]["missing"] == ["retired"]
+    assert _stored_models(client, admin_headers) == {("cred-a", "kept")}
+
+
+@pytest.mark.parametrize(
+    ("endpoint_kind", "protocol"),
+    [("anthropic", "anthropic"), ("gemini", "gemini")],
+)
+def test_model_sync_pinned_native_endpoint_falls_back_to_openai_catalog(
+    client, admin_headers, monkeypatch, endpoint_kind: str, protocol: str
+) -> None:
+    import app.gateway.service.tasks.model_discovery as discovery
+
+    payload = _sync_site_payload(
+        models=[_model(name, protocol=protocol) for name in ("kept", "retired")]
+    )
+    payload["credentials"] = payload["credentials"][:1]
+    payload["base_urls"][0] = {
+        "id": "base-1",
+        "url": "https://relay.example/v1",
+        "kind": endpoint_kind,
+    }
+    payload["protocols"][0]["protocols"] = [protocol]
+    site_id = _create_sync_site(client, admin_headers, payload)
+
+    seen_auth: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("authorization") == "Bearer secret-a":
+            seen_auth.append("bearer")
+            return httpx.Response(200, json={"data": [{"id": "kept"}]})
+        seen_auth.append("native")
+        return httpx.Response(404, json={"error": {"message": "not found"}})
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(discovery, "resolve_http_client", lambda _proxy: upstream)
+    try:
+        result = _run_model_sync(client, admin_headers, site_ids=[site_id])
+    finally:
+        run_async(upstream.aclose())
+
+    assert seen_auth == ["native", "bearer"]
+    assert result["items"][0]["status"] == "updated"
+    assert result["items"][0]["missing"] == ["retired"]
+    site = client.get("/api/admin/sites", headers=admin_headers).json()[0]
+    assert [
+        (model["model_name"], model["protocol"])
+        for model in site["protocols"][0]["models"]
+    ] == [("kept", protocol)]
+
+
+def test_model_sync_models_endpoint_with_root_url_queries_models_path(
+    client, admin_headers, monkeypatch
+) -> None:
+    import app.gateway.service.tasks.model_discovery as discovery
+
+    payload = _sync_site_payload(models=[_model("kept"), _model("retired")])
+    payload["credentials"] = payload["credentials"][:1]
+    payload["base_urls"] = [
+        {"id": "base-1", "url": "https://infer.example/v1", "kind": "default"},
+        {"id": "base-models", "url": "https://models.example/v1", "kind": "models"},
+    ]
+    site_id = _create_sync_site(client, admin_headers, payload)
+
+    requested_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "kept"}]})
+        return httpx.Response(404, json={"error": {"message": "wrong path"}})
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(discovery, "resolve_http_client", lambda _proxy: upstream)
+    try:
+        result = _run_model_sync(client, admin_headers, site_ids=[site_id])
+    finally:
+        run_async(upstream.aclose())
+
+    assert requested_urls == ["https://models.example/v1/models"]
+    assert result["items"][0]["missing"] == ["retired"]
+    assert _stored_models(client, admin_headers) == {("cred-a", "kept")}
+
+
+@pytest.mark.parametrize("failure_mode", ["transport", "rate-limit"])
+def test_model_sync_fails_fast_on_transport_error_and_rate_limit(
+    client, admin_headers, monkeypatch, failure_mode: str
+) -> None:
+    import app.gateway.service.tasks.model_discovery as discovery
+
+    payload = _sync_site_payload(models=[_model("gpt-4o")])
+    payload["credentials"] = payload["credentials"][:1]
+    site_id = _create_sync_site(client, admin_headers, payload)
+
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if failure_mode == "transport":
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(429, json={"error": {"message": "rate limited"}})
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(discovery, "resolve_http_client", lambda _proxy: upstream)
+    try:
+        result = _run_model_sync(client, admin_headers, site_ids=[site_id])
+    finally:
+        run_async(upstream.aclose())
+
+    assert attempts == 1
+    assert result["items"][0]["status"] == "failed"
+    assert _stored_models(client, admin_headers) == {("cred-a", "gpt-4o")}
+
+
+def test_channel_model_sync_cronjob_surfaces_partial_failure_while_updating_healthy_sites(
+    client, admin_headers, monkeypatch
+) -> None:
+    import app.gateway.service.tasks.model_discovery as discovery
+
+    healthy = _sync_site_payload(
+        models=[_model("kept"), _model("retired")], name="Healthy Site"
+    )
+    healthy["credentials"] = healthy["credentials"][:1]
+    healthy["base_urls"][0]["url"] = "https://healthy.example/v1"
+    healthy_id = _create_sync_site(client, admin_headers, healthy)
+
+    broken = _sync_site_payload(models=[_model("kept")], name="Broken Site")
+    broken["credentials"] = broken["credentials"][:1]
+    broken["protocols"][0]["id"] = "pc-broken"
+    broken["base_urls"][0] = {
+        "id": "base-broken",
+        "url": "https://broken.example/v1",
+    }
+    broken["protocols"][0]["base_url_id"] = "base-broken"
+    broken["credentials"][0]["id"] = "cred-broken"
+    broken["protocols"][0]["models"][0]["credential_id"] = "cred-broken"
+    broken_id = _create_sync_site(client, admin_headers, broken)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "healthy.example":
+            return httpx.Response(200, json={"data": [{"id": "kept"}]})
+        return httpx.Response(503, json={"error": {"message": "unavailable"}})
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(discovery, "resolve_http_client", lambda _proxy: upstream)
+    try:
+        cron_response = client.post(
+            "/api/admin/cronjobs/channel_model_sync/runs", headers=admin_headers
+        )
+    finally:
+        run_async(upstream.aclose())
+
+    assert cron_response.status_code == 502, cron_response.text
+    cronjobs = client.get("/api/admin/cronjobs", headers=admin_headers).json()
+    sync_job = next(item for item in cronjobs if item["id"] == "channel_model_sync")
+    assert sync_job["status"] == "failed"
+    assert "Broken Site" in (sync_job["last_error"] or "")
+
+    sites = {
+        site["id"]: site
+        for site in client.get("/api/admin/sites", headers=admin_headers).json()
+    }
+    assert [
+        model["model_name"] for model in sites[healthy_id]["protocols"][0]["models"]
+    ] == ["kept"]
+    assert [
+        model["model_name"] for model in sites[broken_id]["protocols"][0]["models"]
+    ] == ["kept"]
+
+    runs = client.get("/api/admin/model-sync-runs", headers=admin_headers).json()
+    assert len(runs) == 1
+    assert {item["site_id"]: item["status"] for item in runs[0]["items"]} == {
+        healthy_id: "updated",
+        broken_id: "failed",
+    }
+
+
+def test_model_sync_purges_orphaned_excluded_group_members_when_model_leaves(
+    client, admin_headers, monkeypatch
+) -> None:
+    created_group = client.post(
+        "/api/admin/model-groups",
+        headers=admin_headers,
+        json={
+            "name": "gpt-4o",
+            "strategy": "round_robin",
+            "match_regex": "^gpt-4o",
+            "match_regex_operator": "or",
+            "items": [],
+        },
+    )
+    assert created_group.status_code == 201, created_group.text
+    group_id = created_group.json()["id"]
+
+    payload = _sync_site_payload(models=[_model("gpt-4o"), _model("gpt-4o-mini")])
+    payload["credentials"] = payload["credentials"][:1]
+    site_id = _create_sync_site(client, admin_headers, payload)
+
+    gpt4o_group = client.get(
+        f"/api/admin/model-groups/{group_id}", headers=admin_headers
+    ).json()
+    kept_items = [
+        {
+            "channel_id": item["channel_id"],
+            "credential_id": item["credential_id"],
+            "model_name": item["model_name"],
+        }
+        for item in gpt4o_group["items"]
+        if item["model_name"] == "gpt-4o"
+    ]
+    assert len(gpt4o_group["items"]) == 2
+    excluded_response = client.put(
+        f"/api/admin/model-groups/{group_id}",
+        headers=admin_headers,
+        json={"items": kept_items},
+    )
+    assert excluded_response.status_code == 200, excluded_response.text
+    assert [
+        item["model_name"] for item in excluded_response.json()["excluded_items"]
+    ] == ["gpt-4o-mini"]
+
+    _patch_upstream_models(monkeypatch, lambda _channel: asyncio.sleep(0, ["gpt-4o"]))
+    _run_model_sync(client, admin_headers, site_ids=[site_id])
+
+    refreshed = client.get(
+        f"/api/admin/model-groups/{group_id}", headers=admin_headers
+    ).json()
+    assert refreshed["excluded_items"] == []
+
+    restored = client.put(
+        f"/api/admin/sites/{site_id}",
+        headers=admin_headers,
+        json=payload,
+    )
+    assert restored.status_code == 200, restored.text
+    after_readd = client.get(
+        f"/api/admin/model-groups/{group_id}", headers=admin_headers
+    ).json()
+    assert {item["model_name"] for item in after_readd["items"]} == {
+        "gpt-4o",
+        "gpt-4o-mini",
+    }
+
+
+@pytest.mark.parametrize("mutation", ["disable-site", "disable-listing"])
+def test_model_sync_skips_delete_when_site_disabled_or_listing_turned_off_inflight(
+    client, admin_headers, app_state, monkeypatch, mutation: str
+) -> None:
+    import app.gateway.service.tasks.model_discovery as discovery
+    from app.models.sites import SiteEnabledUpdate, SiteUpdate
+
+    payload = _sync_site_payload(models=[_model("gpt-4o")])
+    payload["credentials"] = payload["credentials"][:1]
+    site_id = _create_sync_site(client, admin_headers, payload)
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        if mutation == "disable-site":
+            await app_state.channel_store.update_site_enabled(
+                site_id, SiteEnabledUpdate(enabled=False)
+            )
+        else:
+            await app_state.channel_store.update_site(
+                site_id,
+                SiteUpdate.model_validate({**payload, "supports_model_listing": False}),
+            )
+        return httpx.Response(200, json={"data": []})
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(discovery, "resolve_http_client", lambda _proxy: upstream)
+    try:
+        result = _run_model_sync(client, admin_headers, site_ids=[site_id])
+    finally:
+        run_async(upstream.aclose())
+
+    assert result["items"][0]["status"] == "unchanged"
+    assert _stored_models(client, admin_headers) == {("cred-a", "gpt-4o")}
+
+
+def test_model_sync_updates_site_updated_at_when_models_removed(
+    client, admin_headers, app_state, monkeypatch
+) -> None:
+    from datetime import datetime
+
+    from sqlalchemy import update
+
+    from app.persistence.entities import SiteEntity
+
+    payload = _sync_site_payload(models=[_model("kept"), _model("retired")])
+    payload["credentials"] = payload["credentials"][:1]
+    site_id = _create_sync_site(client, admin_headers, payload)
+
+    async def backdate_site() -> None:
+        async with app_state.session_factory() as session:
+            await session.execute(
+                update(SiteEntity)
+                .where(SiteEntity.id == site_id)
+                .values(updated_at=datetime(2020, 1, 1))
+            )
+            await session.commit()
+
+    run_async(backdate_site())
+    before = client.get("/api/admin/sites", headers=admin_headers).json()[0][
+        "updated_at"
+    ]
+
+    _patch_upstream_models(monkeypatch, lambda _channel: asyncio.sleep(0, ["kept"]))
+    _run_model_sync(client, admin_headers, site_ids=[site_id])
+
+    after = client.get("/api/admin/sites", headers=admin_headers).json()[0][
+        "updated_at"
+    ]
+    assert after != before
+    assert after > before

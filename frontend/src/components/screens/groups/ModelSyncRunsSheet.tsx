@@ -44,13 +44,6 @@ function buildRunSections(
   locale: Locale,
 ): RunSection[] {
   const isZh = locale === "zh-CN";
-  const catalogLines = (field: "added" | "missing" | "restored") =>
-    run.items
-      .filter((item) => item[field].length)
-      .map(
-        (item) =>
-          `${item.site_name} · ${item.credential_name || item.credential_id}：${item[field].join("、")}`,
-      );
   const sections: RunSection[] = [
     {
       key: "failed",
@@ -61,11 +54,6 @@ function buildRunSections(
           (item) =>
             `${item.site_name} · ${item.credential_name || item.credential_id}：${item.error}`,
         ),
-    },
-    {
-      key: "models-added",
-      title: isZh ? "新增模型" : "New models",
-      lines: catalogLines("added"),
     },
     {
       key: "created",
@@ -100,35 +88,43 @@ function buildRunSections(
     {
       key: "missing",
       title: isZh ? "已移除的模型" : "Removed models",
-      lines: catalogLines("missing"),
-    },
-    {
-      key: "restored",
-      title: isZh ? "上游已恢复" : "Back upstream",
-      lines: catalogLines("restored"),
+      lines: run.items
+        .filter((item) => item.missing.length)
+        .map(
+          (item) =>
+            `${item.site_name} · ${item.credential_name || item.credential_id}：${item.missing.join("、")}`,
+        ),
     },
   ];
   return sections.filter((section) => section.lines.length);
 }
 
-function formatRunSummary(run: ChannelModelSyncResponse, locale: Locale) {
+export function formatRunSummary(
+  run: ChannelModelSyncResponse,
+  locale: Locale,
+) {
   const isZh = locale === "zh-CN";
-  const count = (field: "added" | "missing") =>
-    new Set(run.items.flatMap((item) => item[field])).size;
+  const removedModels = new Set(run.items.flatMap((item) => item.missing)).size;
+  const joinedMembers = run.groups.added.length;
+  const removedMembers = run.groups.removed.length;
   const failed = run.items.filter((item) => item.status === "failed").length;
   const parts = [
-    count("added") &&
-      (isZh ? `新增 ${count("added")}` : `${count("added")} new`),
     run.groups.created_groups.length &&
       (isZh
         ? `建组 ${run.groups.created_groups.length}`
         : `${run.groups.created_groups.length} groups`),
+    !run.groups.created_groups.length &&
+      joinedMembers &&
+      (isZh ? `加入 ${joinedMembers}` : `${joinedMembers} joined`),
     run.groups.pending.length &&
       (isZh
         ? `待确认 ${run.groups.pending.length}`
         : `${run.groups.pending.length} pending`),
-    count("missing") &&
-      (isZh ? `移除 ${count("missing")}` : `${count("missing")} removed`),
+    removedModels &&
+      (isZh ? `移除 ${removedModels}` : `${removedModels} removed`),
+    !removedModels &&
+      removedMembers &&
+      (isZh ? `移出 ${removedMembers}` : `${removedMembers} removed`),
     failed && (isZh ? `失败 ${failed}` : `${failed} failed`),
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : isZh ? "无变化" : "No changes";
@@ -172,8 +168,8 @@ export function ModelSyncRunsSheet({
           ) : !runs.length ? (
             <p className="rounded-xl bg-muted/45 px-3 py-6 text-center text-xs text-muted-foreground">
               {isZh
-                ? "渠道保存或定时同步后会记录。"
-                : "Recorded after channel saves or scheduled syncs."}
+                ? "手动同步或定时同步后会记录。"
+                : "Recorded after manual or scheduled syncs."}
             </p>
           ) : (
             <Accordion type="multiple" className="divide-y divide-border/50">
@@ -213,9 +209,9 @@ export function ModelSyncRunsSheet({
                               </Badge>
                             </div>
                             <ul className="flex flex-col gap-0.5 rounded-md bg-muted/35 px-3 py-2">
-                              {section.lines.map((line) => (
+                              {section.lines.map((line, index) => (
                                 <li
-                                  key={line}
+                                  key={`${section.key}-${index}`}
                                   className="break-all font-mono text-xs text-muted-foreground"
                                 >
                                   {line}

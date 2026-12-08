@@ -6,6 +6,7 @@ import {
   importSites,
   type Site,
   type SiteBatchImportResult,
+  syncChannelModels,
 } from "@/lib/api/sites";
 import {
   batchImportTemplateText,
@@ -172,12 +173,91 @@ export function useChannelPersistence({
     }
   }
 
+  async function syncSites(targetSites?: Site[], marker?: string) {
+    const eligibleSites = targetSites?.filter(
+      (site) => site.enabled && site.supports_model_listing,
+    );
+    if (targetSites && !eligibleSites?.length) {
+      toast.info(
+        locale === "zh-CN"
+          ? "没有可同步的启用渠道"
+          : "No eligible enabled channels to sync",
+      );
+      return;
+    }
+    setBusyId(marker ?? "sync");
+    try {
+      const result = await syncChannelModels(
+        eligibleSites ? { site_ids: eligibleSites.map((site) => site.id) } : {},
+      );
+      await invalidateChannelData();
+      const removedCount = new Set(result.items.flatMap((item) => item.missing))
+        .size;
+      const failedItems = result.items.filter(
+        (item) => item.status === "failed",
+      );
+      const hasGroupChanges =
+        result.groups.added.length > 0 ||
+        result.groups.removed.length > 0 ||
+        result.groups.created_groups.length > 0;
+      if (result.items.length === 0) {
+        toast.info(
+          locale === "zh-CN"
+            ? "没有可同步的启用渠道"
+            : "No enabled channels to sync",
+        );
+      } else if (failedItems.length === result.items.length) {
+        toast.error(
+          locale === "zh-CN" ? "同步模型失败" : "Failed to sync models",
+          { description: failedItems[0]?.error || undefined },
+        );
+      } else if (failedItems.length > 0) {
+        toast.warning(
+          locale === "zh-CN"
+            ? removedCount > 0
+              ? `已移除 ${removedCount} 个模型，另有 ${failedItems.length} 个目标失败`
+              : `${failedItems.length} 个目标同步失败`
+            : removedCount > 0
+              ? `Removed ${removedCount} models; ${failedItems.length} targets failed`
+              : `${failedItems.length} targets failed to sync`,
+          { description: failedItems[0]?.error || undefined },
+        );
+      } else if (removedCount > 0) {
+        toast.success(
+          locale === "zh-CN"
+            ? `已同步，移除 ${removedCount} 个上游不存在的模型`
+            : `Synced; removed ${removedCount} missing models`,
+        );
+      } else if (hasGroupChanges) {
+        toast.success(
+          locale === "zh-CN"
+            ? "同步完成，模型组已更新"
+            : "Synced; model groups updated",
+        );
+      } else {
+        toast.success(
+          locale === "zh-CN" ? "同步完成，无变化" : "Synced; no changes",
+        );
+      }
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(
+          error,
+          locale === "zh-CN" ? "同步模型失败" : "Failed to sync models",
+        ),
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return {
     busyId,
     deleteTarget,
     setDeleteTarget,
     removeSite,
     removeSites,
+    syncSites,
     toggleSiteEnabled,
     applyEnabled,
   };

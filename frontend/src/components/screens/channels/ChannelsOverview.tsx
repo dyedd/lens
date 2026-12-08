@@ -58,6 +58,7 @@ type Props = {
   locale: Locale;
   visibleSites: SiteRow[];
   isLoading: boolean;
+  hasSyncableSites: boolean;
   search: string;
   statusFilter: ChannelStatusFilter;
   tags: string[];
@@ -71,13 +72,16 @@ type Props = {
   onSortChange: (value: ChannelSort) => void;
   onReset: () => void;
   onRefresh: () => void;
+  onSyncAll: () => void;
   onCreate: () => void;
   onImport: () => void;
   onOpenEdit: (site: Site) => void;
   onManageModels: (site: Site) => void;
+  onSync: (site: Site) => void;
   onToggleSiteEnabled: (site: Site, enabled: boolean) => void;
   onDelete: (site: Site) => void;
   onBulkEnabled: (sites: Site[], enabled: boolean) => void;
+  onBulkSync: (sites: Site[]) => void;
   onBulkDelete: (sites: Site[]) => void;
 };
 
@@ -85,6 +89,7 @@ export function ChannelsOverview({
   locale,
   visibleSites,
   isLoading,
+  hasSyncableSites,
   search,
   statusFilter,
   tags,
@@ -98,13 +103,16 @@ export function ChannelsOverview({
   onSortChange,
   onReset,
   onRefresh,
+  onSyncAll,
   onCreate,
   onImport,
   onOpenEdit,
   onManageModels,
+  onSync,
   onToggleSiteEnabled,
   onDelete,
   onBulkEnabled,
+  onBulkSync,
   onBulkDelete,
 }: Props) {
   const {
@@ -140,6 +148,18 @@ export function ChannelsOverview({
                 className={cn("size-3.5", isLoading && "animate-spin")}
               />
               {locale === "zh-CN" ? "刷新" : "Refresh"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onSyncAll}
+              disabled={Boolean(busyId) || !hasSyncableSites}
+            >
+              <RefreshCw
+                className={cn("size-3.5", busyId === "sync" && "animate-spin")}
+              />
+              {locale === "zh-CN" ? "同步模型" : "Sync models"}
             </Button>
             <Button
               type="button"
@@ -304,6 +324,23 @@ export function ChannelsOverview({
         <Button
           type="button"
           size="xs"
+          variant="outline"
+          disabled={
+            Boolean(busyId) ||
+            !selectedSites.some(
+              (site) => site.enabled && site.supports_model_listing,
+            )
+          }
+          onClick={() => {
+            onBulkSync(selectedSites);
+            selection.clear();
+          }}
+        >
+          {locale === "zh-CN" ? "同步模型" : "Sync models"}
+        </Button>
+        <Button
+          type="button"
+          size="xs"
           variant="destructive"
           disabled={Boolean(busyId)}
           onClick={() => setBulkDeleteOpen(true)}
@@ -322,6 +359,7 @@ export function ChannelsOverview({
         onSelectOne={selection.toggleId}
         onEdit={onOpenEdit}
         onManageModels={onManageModels}
+        onSync={onSync}
         onToggleEnabled={onToggleSiteEnabled}
         onDelete={onDelete}
       />
