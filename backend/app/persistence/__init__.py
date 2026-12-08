@@ -1,3 +1,3 @@
-from . import entities, stats_entities
+from . import entities, privacy_history_entities, stats_entities
 
-__all__ = ["entities", "stats_entities"]
+__all__ = ["entities", "privacy_history_entities", "stats_entities"]

@@ -47,6 +47,29 @@ export function privacyActionLabel(
   }
 }
 
+const PRIVACY_PLACEHOLDER_PATTERN = /^\[\[L([ceijkpsx])\d{9,18}\]\]$/;
+
+export function privacyPlaceholderKindLabel(
+  placeholder: string,
+  locale: Locale,
+): string | null {
+  const match = PRIVACY_PLACEHOLDER_PATTERN.exec(placeholder);
+  if (!match) return null;
+  const code = match[1];
+  const labels: Record<string, [string, string]> = {
+    k: ["API 密钥", "API key"],
+    j: ["JWT", "JWT"],
+    s: ["密钥或密码", "Secret"],
+    e: ["邮箱", "Email"],
+    p: ["手机号", "Phone"],
+    i: ["身份证号", "ID number"],
+    c: ["银行卡号", "Card"],
+    x: ["自定义", "Custom"],
+  };
+  const pair = labels[code];
+  return pair ? titleForLocale(locale, ...pair) : null;
+}
+
 export function privacyOutcomeLabel(
   item: Pick<
     RequestLogItem,

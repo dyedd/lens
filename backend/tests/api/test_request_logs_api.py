@@ -524,7 +524,7 @@ def test_request_log_privacy_filters_report_handling_and_block_results(
                             category="personal",
                             action=action,
                             count=1,
-                            placeholders=["[[LENS:email:1234567890]]"],
+                            placeholders=["[[Le123456789]]"],
                         ).model_dump(mode="json")
                     ]
                 )

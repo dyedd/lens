@@ -178,17 +178,13 @@ async def _sniff_stream_response(
     )
 
 
-def _describe_upstream_body(
-    response: httpx.Response, content: bytes, privacy: PrivacyContext | None
-) -> str:
+def _describe_upstream_body(response: httpx.Response, content: bytes) -> str:
     content_type = response.headers.get("content-type") or "unknown"
     label = (
         f"HTTP {response.status_code} "
         f"(content-type={content_type}, {len(content)} bytes)"
     )
     preview = (decode_content_bytes(content) or "").strip()
-    if privacy is not None:
-        preview = privacy.clean_log(preview) or ""
     if not preview:
         return label
     summary = summarize_html_error_detail(preview, content_type=content_type)
@@ -242,6 +238,9 @@ async def _json_upstream_result(
                 json.loads(content), context.client_protocol or context.channel.protocol
             )
         )
+        if context.log_body_enabled:
+            response_content = decode_log_content_bytes(content)
+        await context.privacy.persist_history()
         headers.pop("content-length", None)
     return UpstreamResult(
         response=Response(
@@ -369,9 +368,12 @@ def _build_stream_result(
             event_format="ndjson" if capture.event_format == "ndjson" else "sse",
         )
 
-    if client_protocol is not None and needs_protocol_conversion(
+    needs_conversion = client_protocol is not None and needs_protocol_conversion(
         client_protocol, channel.protocol
-    ):
+    )
+    privacy_enabled = context.privacy is not None and context.privacy.config.enabled
+    if needs_conversion:
+        assert client_protocol is not None
         converted_iter = convert_stream_iterator(
             client_protocol,
             channel.protocol,
@@ -379,14 +381,14 @@ def _build_stream_result(
             body.get("model", ""),
             tool_mapping=context.tool_mapping,
         )
-        converted_iter = capture_converted_stream_iterator(converted_iter, capture)
         stream_media = "text/event-stream"
     else:
         converted_iter = raw_iter
         stream_media = response.headers.get("content-type")
 
     ndjson = bool(stream_media and stream_media.split(";")[0] in _NDJSON_MEDIA_TYPES)
-    if context.privacy is not None and context.privacy.config.enabled:
+    if privacy_enabled:
+        assert context.privacy is not None
         converted_iter = restore_privacy_stream(
             converted_iter,
             context.privacy,
@@ -394,6 +396,8 @@ def _build_stream_result(
             capture,
             ndjson=ndjson,
         )
+    if needs_conversion or privacy_enabled:
+        converted_iter = capture_converted_stream_iterator(converted_iter, capture)
 
     converted_iter = _stream_client_iterator(
         converted_iter, capture, client_protocol, channel.protocol, ndjson=ndjson
@@ -476,8 +480,7 @@ async def _build_json_result(
         raise UpstreamRequestError(
             status_code=502,
             detail=(
-                "Invalid upstream response body: "
-                f"{_describe_upstream_body(response, content, context.privacy)}"
+                f"Invalid upstream response body: {_describe_upstream_body(response, content)}"
             ),
             router_status_code=502,
         ) from exc
@@ -719,16 +722,6 @@ async def execute_upstream_request(
             app_state.router.cooldown_detection_rules,
             response.headers,
         )
-        if (
-            context.privacy is not None
-            and context.privacy.config.enabled
-            and response.is_stream_consumed
-        ):
-            detail = summarize_html_error_detail(
-                context.privacy.clean_log(response.text) or f"HTTP {status_code}",
-                status_code=status_code,
-                content_type=response.headers.get("content-type"),
-            )
         raise UpstreamRequestError(
             status_code=status_code,
             detail=f"{detail}{body_read_detail}",

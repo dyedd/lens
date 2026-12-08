@@ -7,7 +7,11 @@ from collections.abc import AsyncIterator
 from copy import deepcopy
 from typing import Any
 
-from app.core.privacy_rules import MAX_PRIVACY_TEXT_LENGTH, PrivacyError
+from app.core.privacy_rules import (
+    MAX_PRIVACY_TEXT_LENGTH,
+    PLACEHOLDER_PATTERN,
+    PrivacyError,
+)
 from app.models.protocols import ProtocolKind
 
 from ..privacy_content import ANTHROPIC_TOOL_TYPES
@@ -26,41 +30,45 @@ class PrivacyStreamRestorer:
         self.blocks: dict[tuple[Any, ...], dict[str, Any]] = {}
         self.response_templates: dict[tuple[Any, ...], dict[str, Any]] = {}
         self.flushed: list[dict[str, Any]] = []
-        self.pattern = (
-            re.compile("|".join(re.escape(token) for token in context.mapping))
-            if context.mapping
-            else None
+        self._max_token_length = max(
+            (len(token) for token in context.mapping), default=0
         )
 
     def fragment(
         self, text: str, identity: tuple[Any, ...], *, json_string: bool = False
     ) -> str:
+        if not self.context.mapping:
+            return text
         text = self.pending.pop(identity, "") + text
         retained = 0
         start = text.rfind("[[")
-        if start >= 0 and any(
-            token.startswith(text[start:]) and token != text[start:]
-            for token in self.context.mapping
+        if (
+            start >= 0
+            and len(text) - start < self._max_token_length
+            and any(
+                token.startswith(text[start:]) and token != text[start:]
+                for token in self.context.mapping
+            )
         ):
             retained = len(text) - start
-        elif text.endswith("[") and self.context.mapping:
+        elif text.endswith("["):
             retained = 1
         if retained:
             self.pending[identity] = text[-retained:]
             text = text[:-retained]
-        if self.pattern is None:
+        if "[[L" not in text:
             return text
-        self.context.validate_restoration(text)
-        return self.pattern.sub(
-            lambda match: (
-                json.dumps(self.context.mapping[match.group()], ensure_ascii=False)[
-                    1:-1
-                ]
-                if json_string
-                else self.context.mapping[match.group()]
-            ),
-            text,
-        )
+
+        def replace(match: re.Match[str]) -> str:
+            token = match.group()
+            original = self.context.mapping.get(token)
+            if original is None:
+                return token
+            if json_string:
+                return json.dumps(original, ensure_ascii=False)[1:-1]
+            return original
+
+        return PLACEHOLDER_PATTERN.sub(replace, text)
 
     def complete(self, prefix: tuple[Any, ...] = ()) -> None:
         for identity in list(self.pending):
@@ -109,8 +117,10 @@ class PrivacyStreamRestorer:
                 }
             self.flushed.append(event)
 
-    def payload(self, payload: dict[str, Any]) -> dict[str, Any]:
-        result = deepcopy(payload)
+    def payload(
+        self, payload: dict[str, Any], *, copy_payload: bool = True
+    ) -> dict[str, Any]:
+        result = deepcopy(payload) if copy_payload else payload
         event_type = result.get("type", "")
         if self.protocol == ProtocolKind.ANTHROPIC:
             identity = ("block", result.get("index", 0))
@@ -273,7 +283,7 @@ async def restore_privacy_stream(
         restorer.flushed.clear()
         return frames
 
-    def frame(raw: str) -> bytes:
+    async def frame(raw: str) -> bytes:
         if len(raw) > MAX_PRIVACY_TEXT_LENGTH:
             raise PrivacyError("Privacy stream event limit exceeded")
         if ndjson:
@@ -298,9 +308,11 @@ async def restore_privacy_stream(
         if not isinstance(payload, dict):
             raise PrivacyError("Invalid privacy response stream event")
         try:
-            restored = restorer.payload(payload)
+            restored = restorer.payload(payload, copy_payload=False)
         except Exception as exc:
             raise PrivacyError("Privacy response event could not be restored") from exc
+        if context.pending_references:
+            await context.persist_history()
         return drain() + encode(restored, prefix)
 
     try:
@@ -311,12 +323,12 @@ async def restore_privacy_stream(
                 if delimiter is None:
                     break
                 raw, buffer = buffer[: delimiter.start()], buffer[delimiter.end() :]
-                yield frame(raw)
+                yield await frame(raw)
             if len(buffer) > MAX_PRIVACY_TEXT_LENGTH:
                 raise PrivacyError("Privacy stream event limit exceeded")
         buffer += decoder.decode(b"", final=True)
         if buffer.strip():
-            yield frame(buffer)
+            yield await frame(buffer)
         restorer.complete()
         if restorer.flushed:
             yield drain()

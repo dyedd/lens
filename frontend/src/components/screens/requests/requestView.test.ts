@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { isPrivacyHit } from "@/lib/api/privacy";
 import {
   formatErrorDisplay,
   formatErrorSummary,
   parseAggregatedErrorSegments,
   parseErrorDetail,
   privacyOutcomeLabel,
+  privacyPlaceholderKindLabel,
 } from "./requestView";
 
 afterEach(() => {
@@ -205,4 +207,48 @@ describe("privacy outcome labels", () => {
       ).toBe(expected);
     },
   );
+
+  it("maps compact privacy placeholders to fine-grained kind labels", () => {
+    expect(privacyPlaceholderKindLabel("[[Le123456789]]", "zh-CN")).toBe(
+      "邮箱",
+    );
+    expect(privacyPlaceholderKindLabel("[[Lk123456789012]]", "en-US")).toBe(
+      "API key",
+    );
+    expect(privacyPlaceholderKindLabel("[[Lx123456789]]", "zh-CN")).toBe(
+      "自定义",
+    );
+    expect(
+      privacyPlaceholderKindLabel("not-a-placeholder", "zh-CN"),
+    ).toBeNull();
+  });
+
+  it("validates privacy hit items while keeping legacy hits without items valid", () => {
+    expect(
+      isPrivacyHit({
+        category: "personal",
+        action: "mask",
+        count: 1,
+        placeholders: ["[[Le123456789]]"],
+        items: [{ placeholder: "[[Le123456789]]", original: "a@b.example" }],
+      }),
+    ).toBe(true);
+    expect(
+      isPrivacyHit({
+        category: "personal",
+        action: "mask",
+        count: 1,
+        placeholders: ["[[Le123456789]]"],
+      }),
+    ).toBe(true);
+    expect(
+      isPrivacyHit({
+        category: "personal",
+        action: "mask",
+        count: 1,
+        placeholders: ["[[Le123456789]]"],
+        items: [{ placeholder: "[[Le123456789]]" }],
+      }),
+    ).toBe(false);
+  });
 });

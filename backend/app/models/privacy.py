@@ -1,4 +1,4 @@
-"""Validated rule privacy settings and content-free audit summaries."""
+"""Validated rule privacy settings and audit summaries."""
 
 from re import _parser as regex_parser
 from re import error as RegexSyntaxError
@@ -77,21 +77,25 @@ class PrivacyConfig(StrictBaseModel):
         return list(dict.fromkeys(terms))
 
 
+PrivacyPlaceholder = Annotated[
+    str,
+    Field(pattern=r"^\[\[L[ceijkpsx]\d{9,18}\]\]$"),
+]
+
+
+class PrivacyHitItem(StrictBaseModel):
+    placeholder: PrivacyPlaceholder
+    original: str = Field(min_length=1, max_length=2_000_000)
+
+
 class PrivacyHit(StrictBaseModel):
     category: PrivacyCategory
     action: PrivacyAction
     count: int = Field(ge=1)
-    placeholders: list[
-        Annotated[
-            str,
-            Field(
-                pattern=(
-                    r"^(?:\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]|"
-                    r"\[\[LENS_(?:SECRETS|PERSONAL|CUSTOM)_[0-9a-f]{32}\]\])$"
-                )
-            ),
-        ]
-    ] = Field(default_factory=list, max_length=4096)
+    placeholders: list[PrivacyPlaceholder] = Field(
+        default_factory=list, max_length=4096
+    )
+    items: list[PrivacyHitItem] = Field(default_factory=list, max_length=4096)
 
 
 class PrivacyPreviewRequest(StrictBaseModel):

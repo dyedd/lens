@@ -16,6 +16,7 @@ from ...models.settings import RuntimeSettings
 from ...persistence.backup_store import BackupStore
 from ...persistence.channel_store import ChannelStore
 from ...persistence.cronjob_store import CronjobSpec, CronjobStore
+from ...persistence.privacy_history import PrivacyHistory
 from ...persistence.repositories import (
     AdminRepository,
     GatewayApiKeyRepository,
@@ -33,7 +34,6 @@ from .app_context import app_state as app_state
 from .app_context import bind_app_state as bind_app_state
 from .app_context import get_current_app_state as get_current_app_state
 from .app_context import reset_app_state as reset_app_state
-from .privacy_context import PrivacyHistory
 from .request_cancellation import RequestCancellation
 from .tasks.credential_rate_tasks import sync_all_site_credential_rates
 from .tasks.litellm_sync_tasks import sync_litellm_metadata
@@ -95,10 +95,12 @@ class AppState:
         self._proxy_http_clients: dict[str, httpx.AsyncClient] = {}
         self.login_attempts_by_client: OrderedDict[str, deque[float]] = OrderedDict()
         self.login_attempts_lock = Lock()
-        self.privacy_history = PrivacyHistory()
         self.active_requests: dict[int, RequestCancellation] = {}
         self.engine = create_engine(settings.database_url)
         self.session_factory = create_session_factory(self.engine)
+        self.privacy_history = PrivacyHistory(
+            self.session_factory, settings.auth_secret_key
+        )
         self.admin_repo = AdminRepository(self.session_factory)
         self.settings_repo = SettingsRepository(self.session_factory)
         self.gateway_api_key_repo = GatewayApiKeyRepository(self.session_factory)

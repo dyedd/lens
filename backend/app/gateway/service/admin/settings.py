@@ -62,7 +62,11 @@ async def preview_privacy(
     blocked = False
     try:
         text = context.mask_text(payload.text)
-    except PrivacyError:
+    except PrivacyError as exc:
         blocked = True
-        text = context.clean_log(payload.text) or ""
+        text = (
+            context.mask_text(payload.text, mask_only=True)
+            if exc.status == "blocked"
+            else payload.text
+        )
     return PrivacyPreviewResponse(text=text, hits=context.summary(), blocked=blocked)

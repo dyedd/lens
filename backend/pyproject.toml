@@ -7,6 +7,7 @@ license = "MIT"
 dependencies = [
     "aiosqlite>=0.20.0",
     "alembic>=1.18.0",
+    "cryptography>=44.0.0",
     "fastapi>=0.139.0",
     "httpx>=0.28.0",
     "ijson>=3.6.0",

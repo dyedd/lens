@@ -21,11 +21,16 @@ export type PrivacyConfig = {
   regex_rules: { pattern: string }[];
   exceptions: string[];
 };
+export type PrivacyHitItem = {
+  placeholder: string;
+  original: string;
+};
 export type PrivacyHit = {
   category: PrivacyCategory;
   action: PrivacyAction;
   count: number;
   placeholders: string[];
+  items?: PrivacyHitItem[];
 };
 export type PrivacyPreview = {
   text: string;
@@ -71,6 +76,14 @@ export function isPrivacyAction(value: unknown): value is PrivacyAction {
   return value === "mask" || value === "warn" || value === "block";
 }
 
+export function isPrivacyHitItem(value: unknown): value is PrivacyHitItem {
+  return (
+    isRecord(value) &&
+    typeof value.placeholder === "string" &&
+    typeof value.original === "string"
+  );
+}
+
 export function isPrivacyHit(value: unknown): value is PrivacyHit {
   return (
     isRecord(value) &&
@@ -81,7 +94,9 @@ export function isPrivacyHit(value: unknown): value is PrivacyHit {
     Number.isInteger(value.count) &&
     typeof value.count === "number" &&
     value.count > 0 &&
-    isStrings(value.placeholders)
+    isStrings(value.placeholders) &&
+    (value.items === undefined ||
+      (Array.isArray(value.items) && value.items.every(isPrivacyHitItem)))
   );
 }
 
