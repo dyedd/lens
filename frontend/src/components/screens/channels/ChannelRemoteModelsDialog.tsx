@@ -14,6 +14,9 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
+import { TruncatedTooltip } from "@/components/ui/Tooltip";
+import type { ProtocolKind } from "@/lib/api/protocols";
+import { PROTOCOL_LIST, protocolLabel } from "@/lib/protocols";
 import { CredentialBadges } from "./CredentialBadges";
 import { formatBaseUrlLabel } from "./channelDisplay";
 import { modelSourceKey } from "./channelModels";
@@ -27,6 +30,7 @@ type CatalogFilter = "new" | "bound" | "all";
 type CatalogRow = {
   name: string;
   status: "new" | "partial" | "bound";
+  protocols: ProtocolKind[];
   sources: RemoteModelItem[];
 };
 
@@ -97,21 +101,25 @@ export function ChannelRemoteModelsDialog({
   const rows = useMemo<CatalogRow[]>(() => {
     if (!catalog) return [];
     const sourcesByName = Map.groupBy(catalog.items, (item) => item.model_name);
-    return [
-      ...Array.from(sourcesByName, ([name, sources]) => ({
+    return Array.from(sourcesByName, ([name, sources]): CatalogRow => {
+      const protocolSet = new Set(sources.map((source) => source.protocol));
+      const boundCount = sources.filter((source) =>
+        catalog.boundSources.has(modelSourceKey(source)),
+      ).length;
+      return {
         name,
-        status: sources.every((source) =>
-          catalog.boundSources.has(modelSourceKey(source)),
-        )
-          ? "bound"
-          : sources.some((source) =>
-                catalog.boundSources.has(modelSourceKey(source)),
-              )
-            ? "partial"
-            : "new",
+        status:
+          boundCount === sources.length
+            ? "bound"
+            : boundCount > 0
+              ? "partial"
+              : "new",
+        protocols: PROTOCOL_LIST.filter((protocol) =>
+          protocolSet.has(protocol),
+        ),
         sources,
-      })),
-    ] as CatalogRow[];
+      };
+    });
   }, [catalog]);
   const counts = useMemo(() => {
     const result = { new: 0, bound: 0, all: rows.length };
@@ -128,10 +136,14 @@ export function ChannelRemoteModelsDialog({
             (filter === "bound"
               ? row.status === "bound"
               : row.status !== "bound")) &&
-          (!keyword || row.name.toLowerCase().includes(keyword)),
+          (!keyword ||
+            row.name.toLowerCase().includes(keyword) ||
+            row.protocols.some((protocol) =>
+              protocolLabel(protocol, locale).toLowerCase().includes(keyword),
+            )),
       )
       .sort((left, right) => left.name.localeCompare(right.name));
-  }, [filter, query, rows]);
+  }, [filter, locale, query, rows]);
   const selectableNames = visibleRows.map((row) => row.name);
   const allSelected =
     selectableNames.length > 0 &&
@@ -173,7 +185,7 @@ export function ChannelRemoteModelsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <AppDialogContent
-        className="sm:max-w-3xl"
+        className="sm:max-w-4xl"
         title={
           locale === "zh-CN"
             ? `获取模型列表 · ${channelName}`
@@ -192,6 +204,7 @@ export function ChannelRemoteModelsDialog({
             <Button
               type="button"
               size="sm"
+              className="tabular-nums"
               disabled={loading || importing || selectedCount === 0}
               onClick={importSelected}
             >
@@ -216,6 +229,7 @@ export function ChannelRemoteModelsDialog({
             <SegmentedControl
               value={filter}
               onValueChange={setFilter}
+              className="tabular-nums"
               options={[
                 {
                   value: "new",
@@ -236,8 +250,8 @@ export function ChannelRemoteModelsDialog({
                 clearLabel={locale === "zh-CN" ? "清除搜索" : "Clear search"}
                 placeholder={
                   locale === "zh-CN"
-                    ? "搜索模型名称..."
-                    : "Search model names..."
+                    ? "搜索模型名或协议..."
+                    : "Search model name or protocol..."
                 }
                 className="max-w-none min-w-40 flex-1 sm:w-56"
               />
@@ -257,7 +271,7 @@ export function ChannelRemoteModelsDialog({
             </div>
           </div>
           <div className="max-h-[min(52vh,480px)] overflow-y-auto">
-            <Table>
+            <Table className="min-w-[680px] table-fixed">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="w-[44px]">
@@ -290,8 +304,11 @@ export function ChannelRemoteModelsDialog({
                   <TableHead>
                     {locale === "zh-CN" ? "模型名（上游）" : "Upstream model"}
                   </TableHead>
-                  <TableHead className="w-[150px]">
+                  <TableHead className="w-[144px]">
                     {locale === "zh-CN" ? "API Key" : "Keys"}
+                  </TableHead>
+                  <TableHead className="w-[176px]">
+                    {locale === "zh-CN" ? "上游协议" : "Protocol"}
                   </TableHead>
                   <TableHead className="w-[96px]">
                     {locale === "zh-CN" ? "状态" : "Status"}
@@ -302,7 +319,7 @@ export function ChannelRemoteModelsDialog({
                 {visibleRows.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
                     <TableCell
-                      colSpan={4}
+                      colSpan={5}
                       className="h-24 text-center text-muted-foreground"
                     >
                       {loading
@@ -315,46 +332,66 @@ export function ChannelRemoteModelsDialog({
                     </TableCell>
                   </TableRow>
                 ) : (
-                  visibleRows.map((row) => (
-                    <TableRow key={row.name}>
-                      <TableCell>
-                        <Checkbox
-                          checked={selected.has(row.name)}
-                          onCheckedChange={(checked) =>
-                            toggleName(row.name, checked === true)
-                          }
-                          aria-label={row.name}
-                        />
-                      </TableCell>
-                      <TableCell className="font-mono text-[13px]">
-                        {row.name}
-                      </TableCell>
-                      <TableCell className="w-[150px] py-1.5">
-                        <CredentialBadges
-                          keys={[
-                            ...new Map(
-                              row.sources.map((source) => [
-                                source.credential_id,
-                                {
-                                  id: source.credential_id,
-                                  label: source.credentialName,
-                                },
-                              ]),
-                            ).values(),
-                          ]}
-                          totalCount={catalog?.credentialCount ?? 0}
-                          details={row.sources.map(
-                            (source) =>
-                              `${source.credentialTitle} · ${formatBaseUrlLabel(source.baseUrl)} · ${source.protocol}`,
-                          )}
-                          locale={locale}
-                        />
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {statusLabel(row.status, locale)}
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  visibleRows.map((row) => {
+                    const protocolsText = row.protocols
+                      .map((protocol) => protocolLabel(protocol, locale))
+                      .join(", ");
+                    return (
+                      <TableRow key={row.name}>
+                        <TableCell className="w-[44px]">
+                          <Checkbox
+                            checked={selected.has(row.name)}
+                            onCheckedChange={(checked) =>
+                              toggleName(row.name, checked === true)
+                            }
+                            aria-label={row.name}
+                          />
+                        </TableCell>
+                        <TableCell className="py-1.5 font-mono text-[13px] font-medium text-foreground">
+                          <TruncatedTooltip
+                            content={row.name}
+                            contentClassName="z-[110] max-w-sm break-all"
+                          >
+                            <span className="block truncate">{row.name}</span>
+                          </TruncatedTooltip>
+                        </TableCell>
+                        <TableCell className="w-[144px] py-1.5">
+                          <CredentialBadges
+                            keys={[
+                              ...new Map(
+                                row.sources.map((source) => [
+                                  source.credential_id,
+                                  {
+                                    id: source.credential_id,
+                                    label: source.credentialName,
+                                  },
+                                ]),
+                              ).values(),
+                            ]}
+                            totalCount={catalog?.credentialCount ?? 0}
+                            details={row.sources.map(
+                              (source) =>
+                                `${source.credentialTitle} · ${formatBaseUrlLabel(source.baseUrl)} · ${protocolLabel(source.protocol, locale)}`,
+                            )}
+                            locale={locale}
+                          />
+                        </TableCell>
+                        <TableCell className="w-[176px] py-1.5 text-xs text-foreground">
+                          <TruncatedTooltip
+                            content={protocolsText}
+                            contentClassName="z-[110] max-w-sm break-words"
+                          >
+                            <span className="block truncate">
+                              {protocolsText || "—"}
+                            </span>
+                          </TruncatedTooltip>
+                        </TableCell>
+                        <TableCell className="w-[96px] text-xs text-muted-foreground">
+                          {statusLabel(row.status, locale)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>

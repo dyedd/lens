@@ -3,6 +3,8 @@ import { isPrivacyHit } from "@/lib/api/privacy";
 import {
   formatErrorDisplay,
   formatErrorSummary,
+  parseAggregatedErrorSegments,
+  parseErrorDetail,
   privacyOutcomeLabel,
   privacyPlaceholderKindLabel,
 } from "./requestView";
@@ -18,6 +20,71 @@ describe("request error formatting", () => {
     );
   });
 
+  it("formats aggregated multi-channel errors and trailing cooldown notes", () => {
+    const raw =
+      'chatflowsai: {"error": {"message": "Service temporarily unavailable", "type": "api_error"}}; 大肥鱼公益apikey: {"error": {"message": "All available accounts are currently rate-limited. Please retry later.", "type": "rate_limit_error"}} (rate_limit, 181s left)';
+
+    expect(formatErrorSummary(raw)).toBe(
+      [
+        "chatflowsai: Service temporarily unavailable",
+        "大肥鱼公益apikey: All available accounts are currently rate-limited. Please retry later. (rate_limit, 181s left)",
+      ].join("\n"),
+    );
+
+    expect(parseAggregatedErrorSegments(raw)).toEqual([
+      {
+        channel: "chatflowsai",
+        detail: {
+          summary: "Service temporarily unavailable",
+          cooldownNote: null,
+          rawDisplay: JSON.stringify(
+            {
+              error: {
+                message: "Service temporarily unavailable",
+                type: "api_error",
+              },
+            },
+            null,
+            2,
+          ),
+          hasRawDetail: true,
+        },
+      },
+      {
+        channel: "大肥鱼公益apikey",
+        detail: {
+          summary:
+            "All available accounts are currently rate-limited. Please retry later.",
+          cooldownNote: "rate_limit, 181s left",
+          rawDisplay: JSON.stringify(
+            {
+              error: {
+                message:
+                  "All available accounts are currently rate-limited. Please retry later.",
+                type: "rate_limit_error",
+              },
+            },
+            null,
+            2,
+          ),
+          hasRawDetail: true,
+        },
+      },
+    ]);
+  });
+
+  it("preserves semicolons inside JSON error messages when splitting segments", () => {
+    const raw =
+      'channelA: {"error":{"message":"part 1; part 2"}}; channelB: {"error":{"message":"timeout"}}';
+    expect(parseAggregatedErrorSegments(raw).map((s) => s.channel)).toEqual([
+      "channelA",
+      "channelB",
+    ]);
+    expect(
+      parseErrorDetail('{"error":{"message":"part 1; part 2"}}').summary,
+    ).toBe("part 1; part 2");
+  });
+
   it("formats prefixed JSON and preserves the parsed value", () => {
     expect(
       formatErrorDisplay('Gateway returned: {"code":503,"message":"Busy"}'),
@@ -27,8 +94,84 @@ describe("request error formatting", () => {
   it("does not parse the same JSON payload again for a summary fallback", () => {
     const parse = vi.spyOn(JSON, "parse");
 
-    expect(formatErrorSummary('{"code":503}')).toBe("{");
+    expect(formatErrorSummary('{"code":503}')).toBe("code: 503");
     expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it("summarizes non-standard JSON and FastAPI validation payloads concisely", () => {
+    expect(
+      formatErrorSummary(
+        '{"detail":[{"type":"missing","loc":["body","model"],"msg":"Field required","input":{}}]}',
+      ),
+    ).toBe("body.model: Field required");
+    expect(
+      parseErrorDetail('{"error":{"code":429,"type":"rate_limit_error"}}'),
+    ).toMatchObject({
+      summary: "code: 429, type: rate_limit_error",
+      hasRawDetail: true,
+    });
+    expect(formatErrorSummary('[{"message":"Upstream rejected"}]')).toBe(
+      "Upstream rejected",
+    );
+    expect(formatErrorSummary("{}")).toBe("{}");
+    expect(formatErrorSummary("[]")).toBe("[]");
+  });
+
+  it("extracts readable summaries from HTML error payloads", () => {
+    const nginxHtml =
+      "<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx</center></body></html>";
+    expect(formatErrorSummary(nginxHtml)).toBe("502 Bad Gateway");
+    expect(parseErrorDetail(nginxHtml)).toMatchObject({
+      summary: "502 Bad Gateway",
+      hasRawDetail: true,
+    });
+
+    expect(
+      formatErrorSummary(
+        "<html><body><h1>Service Unavailable</h1><p>Try again later</p></body></html>",
+      ),
+    ).toBe("Service Unavailable");
+
+    expect(
+      formatErrorSummary(
+        "<html><head><style>body{color:red}</style></head><body><script>bad()</script><p>Gateway &amp; proxy timeout</p></body></html>",
+      ),
+    ).toBe("Gateway & proxy timeout");
+
+    expect(formatErrorSummary("<html><head></head><body></body></html>")).toBe(
+      "HTML error response",
+    );
+
+    expect(parseAggregatedErrorSegments('ch-a: {"code":503}')).toMatchObject([
+      {
+        channel: "ch-a",
+        detail: {
+          summary: "code: 503",
+          hasRawDetail: true,
+        },
+      },
+    ]);
+
+    expect(
+      parseAggregatedErrorSegments(
+        'ch-a: <!DOCTYPE html><html><title>502 Bad Gateway</title></html>; ch-b: {"detail":[{"loc":["body","model"],"msg":"Field required"}]}',
+      ),
+    ).toMatchObject([
+      {
+        channel: "ch-a",
+        detail: {
+          summary: "502 Bad Gateway",
+          hasRawDetail: true,
+        },
+      },
+      {
+        channel: "ch-b",
+        detail: {
+          summary: "body.model: Field required",
+          hasRawDetail: true,
+        },
+      },
+    ]);
   });
 
   it("formats HTML boundaries and leaves plain text unchanged", () => {

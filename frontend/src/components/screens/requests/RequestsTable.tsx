@@ -1,6 +1,5 @@
-import { CornerDownRight } from "lucide-react";
+import { CornerDownRight, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
   Table,
@@ -16,6 +15,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/Tooltip";
 import type { RequestLogItem } from "@/lib/api/requests";
+import { cn } from "@/lib/classNames";
 import { formatLogDateTime } from "@/lib/datetime";
 import type { Locale } from "@/lib/I18nContext";
 import { titleForLocale } from "@/lib/I18nContext";
@@ -109,7 +109,7 @@ function ModelCell({ item, locale }: { item: RequestLogItem; locale: Locale }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="grid min-w-0 gap-px">
+        <div className="grid w-fit max-w-[260px] min-w-0 gap-px">
           <div className="truncate font-medium leading-4">{display}</div>
           <div className="truncate text-xs leading-4 text-muted-foreground">
             {channel}
@@ -127,15 +127,17 @@ function ModelCell({ item, locale }: { item: RequestLogItem; locale: Locale }) {
           ) : null}
         </div>
       </TooltipTrigger>
-      <TooltipContent side="top">
+      <TooltipContent side="top" className="max-w-sm">
         <div className="min-w-52 space-y-1 text-xs">
           {lines.map((line) => (
             <div
               key={line.label}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-8"
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-6"
             >
-              <span className="text-left">{line.label}</span>
-              <span className="whitespace-nowrap text-right">{line.value}</span>
+              <span className="whitespace-nowrap text-left">{line.label}</span>
+              <span className="min-w-0 break-words text-right [overflow-wrap:anywhere]">
+                {line.value}
+              </span>
             </div>
           ))}
         </div>
@@ -154,28 +156,50 @@ function UsageAndCostCell({
   pending: boolean;
 }) {
   const totalCost = formatMaybeMoney(item.total_cost_usd, pending);
+  const cacheHitRate =
+    pending && !item.input_tokens ? "-" : formatCacheHitRate(item);
+  const hasCacheHit = item.input_tokens > 0 && item.cache_read_input_tokens > 0;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="grid w-max cursor-default gap-0.5 text-xs leading-4">
+        <dl className="grid w-max cursor-default grid-cols-[auto_auto] gap-x-3 gap-y-0.5 whitespace-nowrap text-xs leading-4">
           {item.billing_mode === "non_tokens" ? (
-            <span>
-              {titleForLocale(locale, "图片", "Images")} ·{" "}
-              <span className="tabular-nums">
+            <>
+              <dt className="text-muted-foreground">
+                {titleForLocale(locale, "图片", "Images")}
+              </dt>
+              <dd className="text-right tabular-nums">
                 {formatMaybeCount(item.billing_units, pending)}
-              </span>
-            </span>
+              </dd>
+            </>
           ) : (
-            <span className="whitespace-nowrap tabular-nums">
-              {titleForLocale(locale, "输入", "In")}{" "}
-              {formatMaybeCount(item.input_tokens, pending)}
-              <span className="px-1 text-muted-foreground">/</span>
-              {titleForLocale(locale, "输出", "Out")}{" "}
-              {formatMaybeCount(item.output_tokens, pending)}
-            </span>
+            <>
+              <dt className="text-muted-foreground">
+                {titleForLocale(locale, "输入 / 输出", "In / Out")}
+              </dt>
+              <dd className="text-right tabular-nums">
+                {formatMaybeCount(item.input_tokens, pending)}
+                <span className="px-1 text-muted-foreground">/</span>
+                {formatMaybeCount(item.output_tokens, pending)}
+              </dd>
+              <dt className="text-muted-foreground">
+                {titleForLocale(locale, "缓存率", "Cache rate")}
+              </dt>
+              <dd
+                className={cn(
+                  "text-right tabular-nums",
+                  hasCacheHit ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {cacheHitRate}
+              </dd>
+            </>
           )}
-          <span className="font-medium tabular-nums">{totalCost}</span>
-        </div>
+          <dt className="text-muted-foreground">
+            {titleForLocale(locale, "费用", "Cost")}
+          </dt>
+          <dd className="text-right font-medium tabular-nums">{totalCost}</dd>
+        </dl>
       </TooltipTrigger>
       <TooltipContent side="top" className="min-w-40">
         <div className="grid gap-1.5 text-xs">
@@ -274,15 +298,55 @@ function LatencyCell({
   );
 }
 
+function CancelPillButton({
+  locale,
+  disabled,
+  onClick,
+}: {
+  locale: Locale;
+  disabled: boolean;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={disabled}
+          aria-label={titleForLocale(locale, "取消请求", "Cancel request")}
+          onClick={onClick}
+          className="h-5 gap-1 rounded-full px-2 font-normal text-muted-foreground shadow-none hover:border-destructive/35 hover:bg-destructive/10 hover:text-destructive"
+        >
+          <X className="size-3! stroke-[1.75]" />
+          <span>
+            {disabled
+              ? titleForLocale(locale, "取消中", "Cancelling")
+              : titleForLocale(locale, "取消", "Cancel")}
+          </span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {titleForLocale(locale, "取消请求", "Cancel request")}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function ResultCell({
   item,
   locale,
+  onCancel,
+  cancellingId,
 }: {
   item: RequestLogItem;
   locale: Locale;
+  onCancel?: (id: number) => void;
+  cancellingId?: number;
 }) {
   return (
-    <div className="grid w-max gap-1">
+    <div className="grid w-max max-w-full gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
         <RequestOutcomeBadge
           status={item.lifecycle_status}
@@ -291,14 +355,24 @@ function ResultCell({
           errorMessage={item.error_message}
           privacyStatus={item.privacy_status}
         />
+        {item.can_cancel && onCancel ? (
+          <CancelPillButton
+            locale={locale}
+            disabled={cancellingId === item.id}
+            onClick={(event) => {
+              event.stopPropagation();
+              onCancel(item.id);
+            }}
+          />
+        ) : null}
         {item.attempt_count > 1 ? (
-          <Badge variant="secondary" className="h-5 px-1.5 text-xs font-normal">
+          <span className="text-xs tabular-nums text-muted-foreground">
             {titleForLocale(
               locale,
-              `尝试 ${item.attempt_count} 次`,
+              `${item.attempt_count} 次尝试`,
               `${item.attempt_count} attempts`,
             )}
-          </Badge>
+          </span>
         ) : null}
       </div>
       {item.privacy_count > 0 ? (
@@ -381,7 +455,7 @@ export function RequestsTable({
                     #{item.id}
                   </span>
                 </div>
-                <div className="flex items-end justify-between gap-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
                   <ResultCell item={item} locale={locale} />
                   <LatencyCell
                     item={item}
@@ -389,7 +463,7 @@ export function RequestsTable({
                     elapsedMs={elapsedMs}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-end justify-between gap-3 text-xs text-muted-foreground">
                   <span>
                     {formatLogDateTime(item.created_at, locale, timeZone)}
                   </span>
@@ -401,16 +475,12 @@ export function RequestsTable({
                 </div>
               </button>
               {item.can_cancel ? (
-                <div className="mt-1 flex justify-end">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
+                <div className="mt-2 flex justify-end border-t border-border/50 pt-2">
+                  <CancelPillButton
+                    locale={locale}
                     disabled={cancellingId === item.id}
                     onClick={() => onCancel(item.id)}
-                  >
-                    {titleForLocale(locale, "取消请求", "Cancel request")}
-                  </Button>
+                  />
                 </div>
               ) : null}
             </article>
@@ -419,22 +489,22 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table className="min-w-[820px]">
+        <Table className="min-w-[840px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[120px] min-w-[120px]">
+              <TableHead className="w-[136px] min-w-[136px]">
                 {titleForLocale(locale, "请求", "Request")}
               </TableHead>
-              <TableHead className="min-w-[220px]">
+              <TableHead className="w-[24%] min-w-[200px]">
                 {titleForLocale(locale, "模型与渠道", "Model & channel")}
               </TableHead>
-              <TableHead className="min-w-[130px]">
+              <TableHead className="w-[22%] min-w-[164px]">
                 {titleForLocale(locale, "结果", "Result")}
               </TableHead>
-              <TableHead className="min-w-[112px]">
+              <TableHead className="w-[18%] min-w-[128px]">
                 {titleForLocale(locale, "耗时", "Latency")}
               </TableHead>
-              <TableHead className="min-w-[160px]">
+              <TableHead className="w-[22%] min-w-[176px]">
                 {titleForLocale(locale, "用量与费用", "Usage & cost")}
               </TableHead>
             </TableRow>
@@ -529,21 +599,12 @@ export function RequestsTable({
                     <ModelCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
-                    <ResultCell item={item} locale={locale} />
-                    {item.can_cancel ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        disabled={cancellingId === item.id}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onCancel(item.id);
-                        }}
-                      >
-                        {titleForLocale(locale, "取消请求", "Cancel request")}
-                      </Button>
-                    ) : null}
+                    <ResultCell
+                      item={item}
+                      locale={locale}
+                      onCancel={onCancel}
+                      cancellingId={cancellingId}
+                    />
                   </TableCell>
                   <TableCell>
                     <LatencyCell

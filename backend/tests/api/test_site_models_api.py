@@ -2,22 +2,28 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
 import httpx
 import pytest
 from conftest import assert_error, run_async
+from fastapi import Request
 from fastapi.testclient import TestClient
 
+import app.gateway.service.tasks.model_discovery as model_discovery
+import app.gateway.service.tasks.model_protocol_detection as model_protocol_detection
 import app.gateway.service.tasks.site_model_probe as site_model_probe
 from app.gateway.service.tasks.litellm_sync_tasks import (
     _fetch_litellm_payload as _original_fetch_litellm_payload,
 )
 from app.models.protocols import ProtocolKind
 from app.models.settings import SettingItem
-from app.models.site_model_test import SiteModelTestResult
+from app.models.site_model_test import (
+    SiteModelProtocolDetectionRequest,
+    SiteModelTestResult,
+)
 from app.persistence.settings_keys import SETTING_FIRST_TOKEN_TIMEOUT_SECONDS
 
 
@@ -115,9 +121,9 @@ def test_fetch_site_models_uses_selected_credentials(
         "shared-model": "openai_chat",
         "only-test-a": "openai_chat",
         "only-test-b": "openai_chat",
-        "gpt-5-codex": "openai_responses",
-        "claude-sonnet-4-5": "anthropic",
-        "gemini-2.5-pro": "gemini",
+        "gpt-5-codex": "openai_chat",
+        "claude-sonnet-4-5": "openai_chat",
+        "gemini-2.5-pro": "openai_chat",
     }
 
 
@@ -234,7 +240,9 @@ def test_fetch_site_models_falls_back_to_a_native_model_list(
     )
 
     assert response.status_code == 200, response.text
-    assert [item["model_name"] for item in response.json()] == ["claude-sonnet-4-5"]
+    assert [(item["model_name"], item["protocol"]) for item in response.json()] == [
+        ("claude-sonnet-4-5", "anthropic")
+    ]
 
 
 @pytest.mark.parametrize("protocol", ["openai_chat", "anthropic", "gemini"])
@@ -333,7 +341,176 @@ def test_model_sync_reads_all_catalog_pages_before_replacing_models(
         run_async(upstream.aclose())
 
 
-def test_model_protocol_defaults_do_not_call_upstream(
+def _protocol_detection_payload(
+    model_names: list[str], **overrides: Any
+) -> dict[str, Any]:
+    return {
+        "base_url": "https://upstream.example/v1",
+        "endpoint_kind": "default",
+        "supports_model_listing": True,
+        "credential": {
+            "id": "cred-a",
+            "name": "primary",
+            "api_key": "upstream-secret",
+        },
+        "model_names": model_names,
+        **overrides,
+    }
+
+
+def _detected_entry(model_name: str, *protocols: str) -> dict[str, Any]:
+    return {
+        "model_name": model_name,
+        "protocols": list(protocols),
+        "status": "detected",
+        "reason": "",
+    }
+
+
+def _json_error(status_code: int, message: str = "Not Found") -> httpx.Response:
+    return httpx.Response(status_code, json={"error": {"message": message}})
+
+
+def _chat_ok_response(path: str) -> httpx.Response:
+    if path == "/v1/chat/completions":
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+    if path == "/v1/messages":
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}]})
+    if path.startswith("/v1beta/models/") and path.endswith(":generateContent"):
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {"content": {"role": "model", "parts": [{"text": "ok"}]}}
+                ]
+            },
+        )
+    return _json_error(404)
+
+
+def _post_protocol_detection(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    handler: Callable[[httpx.Request], httpx.Response | Awaitable[httpx.Response]],
+    model_names: list[str],
+    **overrides: Any,
+) -> httpx.Response:
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(model_discovery, "resolve_http_client", lambda _proxy: upstream)
+    monkeypatch.setattr(
+        site_model_probe, "resolve_http_client", lambda _proxy: upstream
+    )
+    try:
+        return client.post(
+            "/api/admin/site-model-protocol-detections",
+            headers=admin_headers,
+            json=_protocol_detection_payload(model_names, **overrides),
+        )
+    finally:
+        run_async(upstream.aclose())
+
+
+def test_fetch_site_models_protocol_baseline(
+    client, admin_headers, monkeypatch
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if host == "native-gemini.example":
+            if request.url.path == "/v1beta/models":
+                return httpx.Response(
+                    200,
+                    json={
+                        "models": [
+                            {"name": "models/custom-flash"},
+                            {"name": "models/text-embedding-004"},
+                        ]
+                    },
+                )
+            return httpx.Response(404, json={"error": "not found"})
+        if host == "bad-gemini.example":
+            if request.url.path == "/v1beta/models":
+                return httpx.Response(200, json={"data": [{"id": "gpt-4o"}]})
+            return httpx.Response(404, json={"error": "not found"})
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "gpt-5-codex", "supported_endpoint_types": ["openai"]},
+                    {
+                        "id": "deepseek-v4.1-flash",
+                        "supported_endpoint_types": ["openai"],
+                    },
+                    {
+                        "id": "dual-model",
+                        "supported_endpoint_types": ["openai", "anthropic"],
+                    },
+                    {"id": "claude-sonnet-4-5"},
+                    {"id": "deepseek-chat"},
+                    {"id": "glm-5.3-flash"},
+                    {"id": "qwen3"},
+                    {"id": "kimi-k2"},
+                    {"id": "gemini-2.5-pro"},
+                    {"id": "text-embedding-3-small"},
+                    {"id": "bge-reranker-v2-m3"},
+                    {"id": "gpt-image-1"},
+                ]
+            },
+        )
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(model_discovery, "resolve_http_client", lambda _proxy: upstream)
+    credentials = [{"id": "cred-a", "name": "primary", "api_key": "sk-test"}]
+
+    def discover(base_url: str) -> httpx.Response:
+        return client.post(
+            "/api/admin/site-model-discoveries",
+            headers=admin_headers,
+            json={
+                "base_url": base_url,
+                "credentials": credentials,
+                "credential_ids": ["cred-a"],
+            },
+        )
+
+    try:
+        generic = discover("https://relay.example")
+        assert generic.status_code == 200, generic.text
+        protocols_by_model: dict[str, list[str]] = {}
+        for item in generic.json():
+            protocols_by_model.setdefault(item["model_name"], []).append(
+                item["protocol"]
+            )
+        assert protocols_by_model == {
+            "gpt-5-codex": ["openai_chat"],
+            "deepseek-v4.1-flash": ["openai_chat"],
+            "dual-model": ["openai_chat", "anthropic"],
+            "claude-sonnet-4-5": ["openai_chat"],
+            "deepseek-chat": ["openai_chat"],
+            "glm-5.3-flash": ["openai_chat"],
+            "qwen3": ["openai_chat"],
+            "kimi-k2": ["openai_chat"],
+            "gemini-2.5-pro": ["openai_chat"],
+            "text-embedding-3-small": ["openai_embedding"],
+            "bge-reranker-v2-m3": ["rerank"],
+            "gpt-image-1": ["openai_image"],
+        }
+
+        native_gemini = discover("https://native-gemini.example")
+        assert native_gemini.status_code == 200, native_gemini.text
+        assert {
+            (item["model_name"], item["protocol"]) for item in native_gemini.json()
+        } == {
+            ("custom-flash", "gemini"),
+            ("text-embedding-004", "openai_embedding"),
+        }
+
+        assert discover("https://bad-gemini.example").status_code == 502
+    finally:
+        run_async(upstream.aclose())
+
+
+def test_detect_site_model_protocols_zero_upstream_for_pinned_and_non_chat(
     client, admin_headers, monkeypatch
 ) -> None:
     sent: list[httpx.Request] = []
@@ -342,57 +519,790 @@ def test_model_protocol_defaults_do_not_call_upstream(
         _client: httpx.AsyncClient, request: httpx.Request, **_kwargs: Any
     ) -> httpx.Response:
         sent.append(request)
-        raise AssertionError("协议预选不得发送上游请求")
+        raise AssertionError(
+            "Pinned endpoints and non-chat models must not probe upstream"
+        )
 
     monkeypatch.setattr(httpx.AsyncClient, "send", unexpected_request)
-    expected = {
-        "gpt-5-codex": ["openai_responses"],
-        "openai/gpt-4o": ["openai_responses"],
-        "o3-mini": ["openai_responses"],
-        "grok-4.7": ["openai_responses"],
-        "claude-sonnet-4-5": ["anthropic"],
-        "deepseek-v4.1-flash": ["anthropic"],
-        "glm-5.3-flash": ["anthropic"],
-        "qwen3": ["anthropic"],
-        "kimi-k2": ["anthropic"],
-        "gemini-2.5-pro": ["gemini"],
-        "google/gemma-4-26b": ["gemini"],
-        "gemini-3-pro-image": ["gemini"],
-        "nano-banana-pro": ["gemini"],
-        "text-embedding-3-small": ["openai_embedding"],
-        "bge-m3": ["openai_embedding"],
-        "bge-reranker-v2-m3": ["rerank"],
-        "gpt-image-1": ["openai_image"],
-        "grok-imagine-image": ["openai_image"],
-        "unknown-model": ["openai_chat"],
-    }
-    response = client.post(
-        "/api/admin/site-model-protocol-detections",
-        headers=admin_headers,
-        json={"model_names": list(expected)},
-    )
-    assert response.status_code == 200, response.text
-    assert {
-        item["model_name"]: item["protocols"] for item in response.json()
-    } == expected
 
     pinned = client.post(
         "/api/admin/site-model-protocol-detections",
         headers=admin_headers,
-        json={"endpoint_kind": "openai_chat", "model_names": ["gpt-5-codex"]},
+        json=_protocol_detection_payload(
+            ["gpt-5-codex", "claude-sonnet-4-5"],
+            endpoint_kind="openai_chat",
+        ),
     )
     assert pinned.status_code == 200, pinned.text
     assert pinned.json() == [
-        {"model_name": "gpt-5-codex", "protocols": ["openai_chat"]}
+        _detected_entry("gpt-5-codex", "openai_chat"),
+        _detected_entry("claude-sonnet-4-5", "openai_chat"),
     ]
-    batch = client.post(
+
+    non_chat = client.post(
         "/api/admin/site-model-protocol-detections",
         headers=admin_headers,
-        json={"model_names": [f"custom-model-{index}" for index in range(1000)]},
+        json=_protocol_detection_payload(
+            ["text-embedding-3-small", "bge-reranker-v2-m3", "gpt-image-1"]
+        ),
     )
-    assert batch.status_code == 200, batch.text
-    assert len(batch.json()) == 1000
+    assert non_chat.status_code == 200, non_chat.text
+    assert non_chat.json() == [
+        _detected_entry("text-embedding-3-small", "openai_embedding"),
+        _detected_entry("bge-reranker-v2-m3", "rerank"),
+        _detected_entry("gpt-image-1", "openai_image"),
+    ]
+
+    disallowed_credential = client.post(
+        "/api/admin/site-model-protocol-detections",
+        headers=admin_headers,
+        json=_protocol_detection_payload(
+            ["gpt-4o"],
+            base_url_id="main",
+            credential={
+                "id": "cred-a",
+                "name": "scoped",
+                "api_key": "upstream-secret",
+                "base_url_ids": ["other"],
+            },
+        ),
+    )
+    assert disallowed_credential.status_code == 422
+
+    too_many = client.post(
+        "/api/admin/site-model-protocol-detections",
+        headers=admin_headers,
+        json=_protocol_detection_payload([f"model-{index}" for index in range(51)]),
+    )
+    assert too_many.status_code == 422
     assert sent == []
+
+
+def test_detect_site_model_protocols_caches_unsupported_endpoints_on_openai_relay(
+    client, admin_headers, monkeypatch
+) -> None:
+    calls: list[tuple[str, str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model_name = (
+            json.loads(request.content).get("model") if request.content else None
+        )
+        calls.append((request.method, request.url.path, model_name))
+        if request.url.path == "/v1/models":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": "claude-sonnet-4-5"},
+                        {"id": "claude-opus-4-6"},
+                    ]
+                },
+            )
+        if request.url.path == "/v1/chat/completions":
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    response = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        handler,
+        ["claude-sonnet-4-5", "claude-opus-4-6"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == [
+        _detected_entry("claude-sonnet-4-5", "openai_chat"),
+        _detected_entry("claude-opus-4-6", "openai_chat"),
+    ]
+    assert calls == [
+        ("GET", "/v1/models", None),
+        ("POST", "/v1/messages", "claude-sonnet-4-5"),
+        ("POST", "/v1/chat/completions", "claude-sonnet-4-5"),
+        ("POST", "/v1/chat/completions", "claude-opus-4-6"),
+    ]
+
+
+def test_detect_site_model_protocols_supports_anthropic_and_cli_only_relays(
+    client, admin_headers, monkeypatch
+) -> None:
+    class StreamBody(httpx.AsyncByteStream):
+        def __init__(self, event: dict[str, Any]) -> None:
+            self._event = event
+
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield f"data: {json.dumps(self._event)}\n\ndata: [DONE]\n\n".encode()
+
+    def sse_response(event: dict[str, Any]) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            stream=StreamBody(event),
+        )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        body = json.loads(request.content) if request.content else {}
+        if host == "anthropic-only.example" and request.url.path == "/v1/messages":
+            return _chat_ok_response(request.url.path)
+        if host == "claude-cli.example" and request.url.path == "/v1/messages":
+            if not request.headers.get("user-agent", "").startswith("claude-cli/"):
+                return _json_error(
+                    400, "This endpoint is only available for Claude Code"
+                )
+            return sse_response(
+                {
+                    "type": "content_block_delta",
+                    "index": 0,
+                    "delta": {"type": "text_delta", "text": "ok"},
+                }
+            )
+        if host == "codex-cli.example" and request.url.path == "/v1/responses":
+            if body.get("stream") is not True:
+                return _json_error(400, "stream must be set to true")
+            return sse_response({"type": "response.output_text.delta", "delta": "ok"})
+        if host == "openai-auth-header.example":
+            if request.url.path == "/v1/messages":
+                return _json_error(401, "Missing bearer token")
+            if request.url.path == "/v1/chat/completions":
+                return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    for base_url, model_name, expected_protocol in (
+        ("https://anthropic-only.example/v1", "deepseek-chat", "anthropic"),
+        ("https://claude-cli.example/v1", "claude-sonnet-4-5", "anthropic"),
+        ("https://codex-cli.example/v1", "gpt-5-codex", "openai_responses"),
+        ("https://openai-auth-header.example/v1", "claude-sonnet-4-5", "openai_chat"),
+    ):
+        response = _post_protocol_detection(
+            client,
+            admin_headers,
+            monkeypatch,
+            handler,
+            [model_name],
+            base_url=base_url,
+            supports_model_listing=False,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == [_detected_entry(model_name, expected_protocol)]
+
+
+def test_detect_site_model_protocols_verifies_declared_multi_protocol(
+    client, admin_headers, monkeypatch
+) -> None:
+    probed_paths: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "dual-model",
+                            "supported_endpoint_types": [
+                                "openai",
+                                "anthropic",
+                                "openai-response",
+                            ],
+                        },
+                        {
+                            "id": "stale-declared",
+                            "supported_endpoint_types": ["gemini"],
+                        },
+                        {
+                            "id": "custom-vector-v1",
+                            "supported_endpoint_types": ["embeddings"],
+                        },
+                    ]
+                },
+            )
+        model_name = json.loads(request.content).get("model", "")
+        probed_paths.append((request.url.path, model_name))
+        if request.url.path == "/v1/chat/completions" or (
+            request.url.path == "/v1/messages" and model_name == "dual-model"
+        ):
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    response = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        handler,
+        ["dual-model", "stale-declared", "custom-vector-v1"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == [
+        _detected_entry("dual-model", "openai_chat", "anthropic"),
+        _detected_entry("stale-declared", "openai_chat"),
+        _detected_entry("custom-vector-v1", "openai_embedding"),
+    ]
+    assert all(model_name != "custom-vector-v1" for _, model_name in probed_paths)
+
+
+def test_detect_site_model_protocols_circuit_breakers_and_verdicts(
+    client, admin_headers, monkeypatch
+) -> None:
+    # 1. Rate-limit (429) aborts the triggering and remaining models with zero additional requests.
+    rate_limit_calls: list[str] = []
+
+    def rate_limit_handler(request: httpx.Request) -> httpx.Response:
+        rate_limit_calls.append(request.url.path)
+        return _json_error(429, "Too many requests")
+
+    limited = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        rate_limit_handler,
+        ["model-a", "model-b"],
+        supports_model_listing=False,
+    )
+    assert limited.status_code == 200, limited.text
+    limited_items = limited.json()
+    assert limited_items[0]["status"] == "aborted"
+    assert limited_items[0]["protocols"] == []
+    assert "Too many requests" in limited_items[0]["reason"]
+    assert limited_items[1]["status"] == "aborted"
+    assert limited_items[1]["protocols"] == []
+    assert rate_limit_calls == ["/v1/chat/completions"]
+
+    # 2. All-protocol 401 aborts the triggering and remaining models.
+    auth_calls: list[str] = []
+
+    def auth_handler(request: httpx.Request) -> httpx.Response:
+        auth_calls.append(request.url.path)
+        return _json_error(401, "Invalid API key")
+
+    rejected = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        auth_handler,
+        ["model-a", "model-b"],
+        supports_model_listing=False,
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert [item["status"] for item in rejected.json()] == ["aborted", "aborted"]
+    assert len(auth_calls) == 4
+
+    # 3. Transport failure (ConnectError -> 502) aborts the triggering and remaining models.
+    transport_calls: list[str] = []
+
+    def transport_handler(request: httpx.Request) -> httpx.Response:
+        transport_calls.append(request.url.path)
+        raise httpx.ConnectError("connection refused", request=request)
+
+    disconnected = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        transport_handler,
+        ["model-a", "model-b"],
+        supports_model_listing=False,
+    )
+    assert disconnected.status_code == 200, disconnected.text
+    assert [item["status"] for item in disconnected.json()] == ["aborted", "aborted"]
+    assert transport_calls == ["/v1/chat/completions"]
+
+    # 4. First 504 stays inconclusive; second consecutive 504 aborts it and remaining models.
+    timeout_calls: list[str] = []
+
+    async def fake_timeout_probe(
+        payload: Any, _request: Any, **_kwargs: Any
+    ) -> SiteModelTestResult:
+        timeout_calls.append(payload.model_name)
+        return SiteModelTestResult(
+            success=False,
+            status_code=504,
+            model_name=payload.model_name,
+            credential_id=payload.credential.id,
+            error_message="First-token timeout",
+        )
+
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            model_protocol_detection, "run_site_model_probe", fake_timeout_probe
+        )
+        timed_out = client.post(
+            "/api/admin/site-model-protocol-detections",
+            headers=admin_headers,
+            json=_protocol_detection_payload(
+                ["slow-1", "slow-2", "slow-3"], supports_model_listing=False
+            ),
+        )
+    assert timed_out.status_code == 200, timed_out.text
+    assert [item["status"] for item in timed_out.json()] == [
+        "inconclusive",
+        "aborted",
+        "aborted",
+    ]
+    assert timeout_calls == ["slow-1", "slow-2"]
+
+    # 5. model_not_found does not poison unsupported_endpoints, and HTTP 200 wrong-protocol JSON continues probing.
+    def mixed_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/messages":
+            return _json_error(200, "wrong protocol")
+        if request.url.path == "/v1/chat/completions":
+            if json.loads(request.content)["model"] == "missing-model":
+                return _json_error(404, "model_not_found: missing-model")
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    mixed = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        mixed_handler,
+        ["missing-model", "claude-sonnet-4-5"],
+        supports_model_listing=False,
+    )
+    assert mixed.status_code == 200, mixed.text
+    mixed_items = mixed.json()
+    assert mixed_items[0]["model_name"] == "missing-model"
+    assert mixed_items[0]["status"] == "inconclusive"
+    assert mixed_items[0]["protocols"] == []
+    assert "model_not_found" in mixed_items[0]["reason"]
+    assert mixed_items[1] == _detected_entry("claude-sonnet-4-5", "openai_chat")
+
+
+def test_detect_site_model_protocols_native_404_variants_do_not_poison_endpoints(
+    client, admin_headers, monkeypatch
+) -> None:
+    """Official Gemini/Anthropic and Chinese-relay 404s keep native endpoints eligible."""
+
+    def multi_protocol_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/chat/completions":
+            return _json_error(
+                404, "当前分组 default 下对于模型 ghost-model 无可用渠道"
+            )
+        if request.url.path == "/v1/messages":
+            if json.loads(request.content)["model"] == "ghost-model":
+                return httpx.Response(
+                    404,
+                    json={
+                        "type": "error",
+                        "error": {
+                            "type": "not_found_error",
+                            "message": "model: ghost-model",
+                        },
+                    },
+                )
+            return _chat_ok_response(request.url.path)
+        if request.url.path == "/v1beta/models/ghost-model:generateContent":
+            return httpx.Response(
+                404,
+                json={
+                    "error": {
+                        "code": 404,
+                        "message": (
+                            "models/ghost-model is not found for API version v1beta, "
+                            "or is not supported for generateContent."
+                        ),
+                        "status": "NOT_FOUND",
+                    }
+                },
+            )
+        if request.url.path == "/v1beta/models/gemini-2.5-pro:generateContent":
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    response = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        multi_protocol_handler,
+        ["ghost-model", "claude-sonnet-4-5", "gemini-2.5-pro"],
+        supports_model_listing=False,
+    )
+    assert response.status_code == 200, response.text
+    items = response.json()
+    assert items[0]["status"] == "inconclusive"
+    assert items[0]["protocols"] == []
+    assert items[1] == _detected_entry("claude-sonnet-4-5", "anthropic")
+    assert items[2] == _detected_entry("gemini-2.5-pro", "gemini")
+
+    # Generic reverse-proxy URL-echo 404 marks GEMINI unsupported across the batch.
+    echo_paths: list[str] = []
+
+    def echo_404_handler(request: httpx.Request) -> httpx.Response:
+        echo_paths.append(request.url.path)
+        if request.url.path.startswith("/v1beta/models/"):
+            return httpx.Response(404, text=f"Cannot POST {request.url.path}")
+        if request.url.path == "/v1/chat/completions":
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    echoed = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        echo_404_handler,
+        ["gemini-2.5-pro", "gemini-2.5-flash"],
+        supports_model_listing=False,
+    )
+    assert echoed.status_code == 200, echoed.text
+    assert [item["protocols"] for item in echoed.json()] == [
+        ["openai_chat"],
+        ["openai_chat"],
+    ]
+    assert echo_paths == [
+        "/v1beta/models/gemini-2.5-pro:generateContent",
+        "/v1/chat/completions",
+        "/v1/chat/completions",
+    ]
+
+
+def test_detect_site_model_protocols_per_model_403_does_not_abort_batch(
+    client, admin_headers, monkeypatch
+) -> None:
+    """Post-success 403 and first-model ACL 403 stay inconclusive without aborting."""
+
+    # 1. After auth is verified, a bare 403 on the sole remaining endpoint does not abort.
+    def post_success_403_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/v1/chat/completions":
+            return _json_error(404)
+        model_name = json.loads(request.content)["model"]
+        if model_name == "missing-a":
+            return _json_error(404, "模型不存在")
+        if model_name == "restricted-model":
+            return _json_error(403, "Forbidden")
+        return _chat_ok_response(request.url.path)
+
+    post_success = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        post_success_403_handler,
+        ["missing-a", "gpt-4o", "restricted-model", "gpt-4o-mini"],
+        supports_model_listing=False,
+    )
+    assert post_success.status_code == 200, post_success.text
+    post_items = post_success.json()
+    assert [item["status"] for item in post_items] == [
+        "inconclusive",
+        "detected",
+        "inconclusive",
+        "detected",
+    ]
+    assert post_items[1]["protocols"] == ["openai_chat"]
+    assert post_items[3]["protocols"] == ["openai_chat"]
+
+    # 2. A first-model per-model ACL 403 does not trigger credential-rejected abort.
+    def first_model_acl_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/v1/chat/completions":
+            return _json_error(401, "Unauthorized")
+        if json.loads(request.content)["model"] == "restricted-first":
+            return _json_error(
+                403, "Token is not allowed to use model restricted-first"
+            )
+        return _chat_ok_response(request.url.path)
+
+    first_acl = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        first_model_acl_handler,
+        ["restricted-first", "allowed-second"],
+        supports_model_listing=False,
+    )
+    assert first_acl.status_code == 200, first_acl.text
+    acl_items = first_acl.json()
+    assert acl_items[0]["status"] == "inconclusive"
+    assert acl_items[0]["protocols"] == []
+    assert "not allowed" in acl_items[0]["reason"]
+    assert acl_items[1] == _detected_entry("allowed-second", "openai_chat")
+
+
+def test_detect_site_model_protocols_multi_protocol_breaker_aborts_without_partial_result(
+    client, admin_headers, monkeypatch
+) -> None:
+    """Breaker errors mid-verification of declared protocols never return partial detected protocols."""
+
+    def rate_limit_second_protocol(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "dual-model",
+                            "supported_endpoint_types": ["openai", "anthropic"],
+                        }
+                    ]
+                },
+            )
+        if request.url.path == "/v1/chat/completions":
+            return _chat_ok_response(request.url.path)
+        if request.url.path == "/v1/messages":
+            return _json_error(429, "Too many requests")
+        return _json_error(404)
+
+    limited = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        rate_limit_second_protocol,
+        ["dual-model"],
+    )
+    assert limited.status_code == 200, limited.text
+    limited_items = limited.json()
+    assert len(limited_items) == 1
+    assert limited_items[0]["model_name"] == "dual-model"
+    assert limited_items[0]["status"] == "aborted"
+    assert limited_items[0]["protocols"] == []
+    assert "Too many requests" in limited_items[0]["reason"]
+
+    timeout_probe_models: list[str] = []
+
+    async def timeout_second_protocol_probe(
+        payload: Any, _request: Any, **_kwargs: Any
+    ) -> SiteModelTestResult:
+        timeout_probe_models.append(f"{payload.model_name}:{payload.protocol.value}")
+        if (
+            payload.model_name == "dual-timeout"
+            and payload.protocol == ProtocolKind.OPENAI_CHAT
+        ):
+            return SiteModelTestResult(
+                success=True,
+                status_code=200,
+                model_name=payload.model_name,
+                credential_id=payload.credential.id,
+            )
+        return SiteModelTestResult(
+            success=False,
+            status_code=504,
+            model_name=payload.model_name,
+            credential_id=payload.credential.id,
+            error_message="First-token timeout",
+        )
+
+    async def fake_catalog(_channel: Any) -> model_discovery.UpstreamModelList:
+        return model_discovery.UpstreamModelList(
+            protocol=ProtocolKind.OPENAI_CHAT,
+            models=[
+                model_discovery.UpstreamModel(
+                    name="dual-timeout",
+                    protocols=(ProtocolKind.OPENAI_CHAT, ProtocolKind.ANTHROPIC),
+                )
+            ],
+        )
+
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            model_protocol_detection, "fetch_upstream_model_list", fake_catalog
+        )
+        patched.setattr(
+            model_protocol_detection,
+            "run_site_model_probe",
+            timeout_second_protocol_probe,
+        )
+        timed_out = client.post(
+            "/api/admin/site-model-protocol-detections",
+            headers=admin_headers,
+            json=_protocol_detection_payload(["dual-timeout", "slow-2", "slow-3"]),
+        )
+    assert timed_out.status_code == 200, timed_out.text
+    assert [(item["status"], item["protocols"]) for item in timed_out.json()] == [
+        ("inconclusive", []),
+        ("aborted", []),
+        ("aborted", []),
+    ]
+    assert timeout_probe_models == [
+        "dual-timeout:openai_chat",
+        "dual-timeout:anthropic",
+        "slow-2:openai_chat",
+    ]
+
+
+def test_detect_site_model_protocols_skips_bogus_codex_cli_retries(
+    client, admin_headers, monkeypatch
+) -> None:
+    """Codex-named model errors and instructions-required errors do not trigger Codex CLI retries."""
+    responses_calls: list[dict[str, Any]] = []
+
+    def model_not_found_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/responses":
+            responses_calls.append(json.loads(request.content))
+            return _json_error(400, "model_not_found: gpt-5-codex")
+        if request.url.path == "/v1/chat/completions":
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    detected = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        model_not_found_handler,
+        ["gpt-5-codex"],
+        supports_model_listing=False,
+    )
+    assert detected.status_code == 200, detected.text
+    assert detected.json() == [_detected_entry("gpt-5-codex", "openai_chat")]
+    assert len(responses_calls) == 1
+
+    instructions_calls: list[dict[str, Any]] = []
+
+    def instructions_required_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/responses":
+            instructions_calls.append(json.loads(request.content))
+            return _json_error(400, "Instructions are required")
+        if request.url.path == "/v1/chat/completions":
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    instructions_result = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        instructions_required_handler,
+        ["gpt-5-codex"],
+        supports_model_listing=False,
+    )
+    assert instructions_result.status_code == 200, instructions_result.text
+    assert instructions_result.json() == [_detected_entry("gpt-5-codex", "openai_chat")]
+    assert len(instructions_calls) == 1
+
+    auth_403_paths: list[str] = []
+
+    def echoed_403_handler(request: httpx.Request) -> httpx.Response:
+        auth_403_paths.append(request.url.path)
+        return _json_error(403, "Invalid API key for gpt-5-codex")
+
+    rejected = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        echoed_403_handler,
+        ["gpt-5-codex", "gpt-4o"],
+        supports_model_listing=False,
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert [item["status"] for item in rejected.json()] == ["aborted", "aborted"]
+    assert len(auth_403_paths) == 4
+
+
+def test_detect_site_model_protocols_cancels_and_caps_catalog_hint_fetch(
+    client, admin_headers, monkeypatch
+) -> None:
+    """Catalog hint fetching honors PROBE_TIMEOUT_SECONDS and cancels immediately on disconnect."""
+
+    async def slow_catalog_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            await asyncio.Event().wait()
+        if request.url.path == "/v1/chat/completions":
+            return _chat_ok_response(request.url.path)
+        return _json_error(404)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(model_protocol_detection, "PROBE_TIMEOUT_SECONDS", 0.02)
+        timed_out_catalog = _post_protocol_detection(
+            client,
+            admin_headers,
+            patched,
+            slow_catalog_handler,
+            ["gpt-4o"],
+        )
+    assert timed_out_catalog.status_code == 200, timed_out_catalog.text
+    assert timed_out_catalog.json() == [_detected_entry("gpt-4o", "openai_chat")]
+
+    async def run_disconnect_during_catalog() -> list[dict[str, Any]]:
+        fetch_started = asyncio.Event()
+        fetch_cancelled = asyncio.Event()
+
+        async def blocking_catalog(_channel: Any) -> model_discovery.UpstreamModelList:
+            fetch_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                fetch_cancelled.set()
+                raise
+            raise AssertionError("Unreachable")
+
+        async def receive() -> dict[str, Any]:
+            await fetch_started.wait()
+            return {"type": "http.disconnect"}
+
+        request = Request(
+            {"type": "http", "method": "POST", "path": "/", "headers": []},
+            receive=receive,
+        )
+        payload = SiteModelProtocolDetectionRequest.model_validate(
+            _protocol_detection_payload(["custom-vector-v1", "gpt-4o"])
+        )
+        with monkeypatch.context() as patched:
+            patched.setattr(
+                model_protocol_detection,
+                "fetch_upstream_model_list",
+                blocking_catalog,
+            )
+            results = await model_protocol_detection.detect_site_model_protocols(
+                payload, request
+            )
+        assert fetch_cancelled.is_set()
+        return [item.model_dump() for item in results]
+
+    disconnected_results = run_async(run_disconnect_during_catalog())
+    assert [
+        (item["model_name"], item["status"], item["protocols"], item["reason"])
+        for item in disconnected_results
+    ] == [
+        ("custom-vector-v1", "aborted", [], "Client disconnected"),
+        ("gpt-4o", "aborted", [], "Client disconnected"),
+    ]
+
+    async def run_disconnect_before_non_chat_declared() -> list[dict[str, Any]]:
+        async def declared_non_chat_catalog(
+            _channel: Any,
+        ) -> model_discovery.UpstreamModelList:
+            return model_discovery.UpstreamModelList(
+                protocol=ProtocolKind.OPENAI_CHAT,
+                models=[
+                    model_discovery.UpstreamModel(
+                        name="custom-vector-v1",
+                        protocols=(ProtocolKind.OPENAI_EMBEDDING,),
+                    )
+                ],
+            )
+
+        receive_calls = 0
+
+        async def receive() -> dict[str, Any]:
+            nonlocal receive_calls
+            receive_calls += 1
+            if receive_calls >= 3:
+                return {"type": "http.disconnect"}
+            await asyncio.Event().wait()
+            return {"type": "http.disconnect"}
+
+        request = Request(
+            {"type": "http", "method": "POST", "path": "/", "headers": []},
+            receive=receive,
+        )
+        payload = SiteModelProtocolDetectionRequest.model_validate(
+            _protocol_detection_payload(["custom-vector-v1"])
+        )
+        with monkeypatch.context() as patched:
+            patched.setattr(
+                model_protocol_detection,
+                "fetch_upstream_model_list",
+                declared_non_chat_catalog,
+            )
+            results = await model_protocol_detection.detect_site_model_protocols(
+                payload, request
+            )
+        assert receive_calls == 3
+        return [item.model_dump() for item in results]
+
+    aborted_non_chat = run_async(run_disconnect_before_non_chat_declared())
+    assert aborted_non_chat == [
+        {
+            "model_name": "custom-vector-v1",
+            "protocols": [],
+            "status": "aborted",
+            "reason": "Client disconnected",
+        }
+    ]
 
 
 def test_fetch_site_models_reports_missing_credentials(client, admin_headers) -> None:
@@ -1950,7 +2860,7 @@ def test_model_rules_preview_save_and_sync_explicit_names(
         assert response.status_code == 200, response.text
         assert {(item["model_name"], item["protocol"]) for item in response.json()} == {
             ("private.v1", "openai_chat"),
-            ("claude-private", "anthropic"),
+            ("claude-private", "openai_chat"),
         }
         assert _stored_models(client, admin_headers) == {("cred-b", "other-key")}
         save_models(response.json())

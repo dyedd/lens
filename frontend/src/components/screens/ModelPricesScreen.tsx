@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { LockKeyhole, Pencil, RefreshCw, Search, Unlock } from "lucide-react";
+import { LockKeyhole, Pencil, RefreshCw, Unlock } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/shell/PageHeader";
 import { Alert, AlertDescription } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import {
@@ -12,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { Field, FieldLabel } from "@/components/ui/Field";
+import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
 import { Input } from "@/components/ui/Input";
 import { TablePagination } from "@/components/ui/Pagination";
 import {
@@ -30,6 +32,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/Table";
+import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
+import { TruncatedTooltip } from "@/components/ui/Tooltip";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { useModelGroupsQuery } from "@/hooks/useModelGroupsQuery";
 import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
@@ -244,7 +248,9 @@ function PriceEditor({
             </Field>
             <div
               className={
-                mode === "tokens" ? "grid grid-cols-2 gap-5" : "grid gap-5"
+                mode === "tokens"
+                  ? "grid grid-cols-1 gap-5 sm:grid-cols-2"
+                  : "grid gap-5"
               }
             >
               {fields.map(({ key, zh, en }) => (
@@ -369,71 +375,53 @@ export function ModelPricesScreen() {
 
   return (
     <section className="space-y-4 pb-10">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">{isChinese ? "价格" : "Pricing"}</h1>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="text-muted-foreground hover:text-foreground"
-          disabled={groups.isFetching || syncing}
-          onClick={() => void syncPrices()}
-          aria-label={isChinese ? "同步价格" : "Sync prices"}
-        >
-          <RefreshCw
-            className={
-              groups.isFetching || syncing ? "animate-spin" : undefined
-            }
-          />
-          {isChinese ? "同步价格" : "Sync prices"}
-        </Button>
-      </header>
+      <PageHeader
+        title={isChinese ? "价格" : "Pricing"}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
+            disabled={groups.isFetching || syncing}
+            onClick={() => void syncPrices()}
+            aria-label={isChinese ? "同步价格" : "Sync prices"}
+          >
+            <RefreshCw
+              className={
+                groups.isFetching || syncing ? "animate-spin" : undefined
+              }
+            />
+            {isChinese ? "同步价格" : "Sync prices"}
+          </Button>
+        }
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label={isChinese ? "计费模式筛选" : "Billing mode filter"}
-          className="inline-flex flex-wrap items-center gap-1"
-        >
-          {(
-            [
-              ["all", isChinese ? "全部" : "All"],
-              ["tokens", isChinese ? "按 Token" : "Token"],
-              ["non_tokens", isChinese ? "按张" : "Per image"],
-              ["free", isChinese ? "免费" : "Free"],
-            ] as const
-          ).map(([value, label]) => {
-            const active = priceTab === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setPriceTab(value)}
-                className={
-                  active
-                    ? "inline-flex h-7 items-center rounded-lg bg-muted px-2.5 text-[13px] font-medium text-foreground"
-                    : "inline-flex h-7 items-center rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-                }
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            value={search}
-            aria-label={searchPlaceholder}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              resetPage();
-            }}
-            placeholder={searchPlaceholder}
-          />
-        </div>
+        <FilterPillGroup
+          value={priceTab}
+          ariaLabel={isChinese ? "计费模式筛选" : "Billing mode filter"}
+          onValueChange={setPriceTab}
+          options={[
+            { value: "all", label: isChinese ? "全部" : "All" },
+            { value: "tokens", label: isChinese ? "按 Token" : "Token" },
+            { value: "non_tokens", label: isChinese ? "按张" : "Per image" },
+            { value: "free", label: isChinese ? "免费" : "Free" },
+          ]}
+        />
+        <ToolbarSearchInput
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            resetPage();
+          }}
+          onClear={() => {
+            setSearch("");
+            resetPage();
+          }}
+          placeholder={searchPlaceholder}
+          clearLabel={isChinese ? "清除搜索" : "Clear search"}
+          className="w-full sm:w-64"
+        />
       </div>
       {visibleModes.map((mode) => {
         const modeRows = rowsByMode(mode);
@@ -457,9 +445,7 @@ export function ModelPricesScreen() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="min-w-[210px]">
-                    {isChinese ? "模型" : "Model"}
-                  </TableHead>
+                  <TableHead>{isChinese ? "模型" : "Model"}</TableHead>
                   {fields.map(({ key, zh, en }) => (
                     <TableHead key={key} className="text-right">
                       <div>{isChinese ? zh : en}</div>
@@ -472,7 +458,7 @@ export function ModelPricesScreen() {
                       </div>
                     </TableHead>
                   ))}
-                  <TableHead className="w-[56px]" />
+                  <TableHead className="w-[84px]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -481,11 +467,17 @@ export function ModelPricesScreen() {
                   return (
                     <TableRow key={group.id}>
                       <TableCell className="py-1.5">
-                        <div className="flex h-7 min-w-0 items-center gap-2">
+                        <div className="flex h-7 max-w-[9.5rem] min-w-0 items-center gap-2 overflow-hidden sm:max-w-[14rem] lg:max-w-[15.5rem] 2xl:max-w-[22rem]">
                           <Avatar size={16} />
-                          <span className="truncate text-sm font-medium">
-                            {group.name}
-                          </span>
+                          <TruncatedTooltip
+                            content={group.name}
+                            side="top"
+                            contentClassName="max-w-sm break-all font-mono"
+                          >
+                            <span className="min-w-0 truncate text-sm font-medium">
+                              {group.name}
+                            </span>
+                          </TruncatedTooltip>
                           {group.manual_override ? (
                             <LockKeyhole className="size-3.5 shrink-0 text-muted-foreground" />
                           ) : null}
@@ -504,50 +496,52 @@ export function ModelPricesScreen() {
                         </TableCell>
                       ))}
                       <TableCell className="py-1.5 text-right">
-                        {group.manual_override ? (
+                        <div className="flex items-center justify-end gap-0.5">
+                          {group.manual_override ? (
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              className="h-7 w-7 text-muted-foreground shadow-none"
+                              aria-label={`${isChinese ? "恢复自动同步" : "Restore automatic sync"} ${group.name}`}
+                              onClick={async () => {
+                                try {
+                                  await apiRequest(
+                                    `/admin/model-prices/${encodeURIComponent(group.name)}/restore-automatic`,
+                                    { method: "POST" },
+                                  );
+                                  await refresh();
+                                  toast.success(
+                                    isChinese
+                                      ? "已恢复自动同步"
+                                      : "Automatic sync restored",
+                                  );
+                                } catch (error) {
+                                  toast.error(
+                                    getApiErrorMessage(
+                                      error,
+                                      isChinese
+                                        ? "恢复自动同步失败"
+                                        : "Failed to restore automatic sync",
+                                    ),
+                                  );
+                                }
+                              }}
+                            >
+                              <Unlock className="size-3.5 stroke-1" />
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             size="icon-sm"
                             variant="ghost"
                             className="h-7 w-7 text-muted-foreground shadow-none"
-                            aria-label={`${isChinese ? "恢复自动同步" : "Restore automatic sync"} ${group.name}`}
-                            onClick={async () => {
-                              try {
-                                await apiRequest(
-                                  `/admin/model-prices/${encodeURIComponent(group.name)}/restore-automatic`,
-                                  { method: "POST" },
-                                );
-                                await refresh();
-                                toast.success(
-                                  isChinese
-                                    ? "已恢复自动同步"
-                                    : "Automatic sync restored",
-                                );
-                              } catch (error) {
-                                toast.error(
-                                  getApiErrorMessage(
-                                    error,
-                                    isChinese
-                                      ? "恢复自动同步失败"
-                                      : "Failed to restore automatic sync",
-                                  ),
-                                );
-                              }
-                            }}
+                            aria-label={`${isChinese ? "编辑" : "Edit"} ${group.name}`}
+                            onClick={() => setEditing(group)}
                           >
-                            <Unlock className="size-3.5 stroke-1" />
+                            <Pencil className="size-3.5 stroke-1" />
                           </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          className="h-7 w-7 text-muted-foreground shadow-none"
-                          aria-label={`${isChinese ? "编辑" : "Edit"} ${group.name}`}
-                          onClick={() => setEditing(group)}
-                        >
-                          <Pencil className="size-3.5 stroke-1" />
-                        </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

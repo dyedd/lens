@@ -247,7 +247,7 @@ export function ChannelsTable({
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        className="text-muted-foreground shadow-none hover:bg-destructive/10 hover:text-destructive"
+                        className="text-muted-foreground shadow-none hover:text-foreground"
                         aria-label={
                           locale === "zh-CN" ? "删除渠道" : "Delete channel"
                         }

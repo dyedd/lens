@@ -16,6 +16,7 @@ from .upstream_rules import HeaderRule, ParamOverrideRule
 from .validation import ContextWindow, StrictBaseModel, validate_model_pattern
 
 ModelTestMode = Literal["direct", "codex", "claude"]
+ProtocolDetectionStatus = Literal["detected", "inconclusive", "aborted"]
 
 
 class SiteModelFetchRequest(StrictBaseModel):
@@ -109,14 +110,43 @@ class SiteModelTestRequest(StrictBaseModel):
 
 
 class SiteModelProtocolDetectionRequest(StrictBaseModel):
+    supports_model_listing: bool = True
+    base_url_id: str = Field(default="preview", min_length=1)
+    base_url: HttpUrl
     endpoint_kind: SiteBaseUrlKind = "default"
-    model_names: list[str] = Field(min_length=1, max_length=1000)
+    model_list_url: HttpUrl | None = None
+    headers: list[HeaderRule] = Field(default_factory=list)
+    proxy_mode: ChannelProxyMode = ChannelProxyMode.INHERIT
+    channel_proxy: str = ""
+    param_override: list[ParamOverrideRule] = Field(default_factory=list)
+    credential: SiteModelTestCredential
+    model_names: list[str] = Field(min_length=1, max_length=50)
+
+    _canonicalize_base_url = field_validator("base_url", mode="before")(
+        canonicalize_base_url
+    )
     _canonicalize_model_names = field_validator("model_names")(canonicalize_text_list)
+
+    @field_validator("model_list_url", mode="before")
+    @classmethod
+    def canonicalize_model_list_url(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return canonicalize_base_url(str(value))
+
+    @model_validator(mode="after")
+    def validate_credential_address(self) -> "SiteModelProtocolDetectionRequest":
+        scope = self.credential.base_url_ids
+        if scope is not None and self.base_url_id not in scope:
+            raise ValueError("Credential is not allowed for protocol detection")
+        return self
 
 
 class SiteModelProtocolDetectionResult(StrictBaseModel):
     model_name: str
     protocols: list[ProtocolKind] = Field(default_factory=list)
+    status: ProtocolDetectionStatus = "detected"
+    reason: str = ""
 
 
 class SiteModelTestResult(StrictBaseModel):

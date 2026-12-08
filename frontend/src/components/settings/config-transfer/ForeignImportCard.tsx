@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useForeignImport } from "@/hooks/useForeignImport";
 import type { ForeignSiteFormat } from "@/lib/api/foreignImports";
 import type { SiteBatchImportResult } from "@/lib/api/sites";
+import { formatErrorSummary } from "@/lib/errorFormatting";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
 const FORMAT_LABELS: Record<ForeignSiteFormat, [string, string]> = {
@@ -61,12 +62,10 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
 
   function importOutcomeReason(item: SiteBatchImportResult["items"][number]) {
     const reasonLabels = SKIP_REASON_LABELS[item.reason];
-    return (
-      item.errors[0]?.message ??
-      (reasonLabels
-        ? titleForLocale(locale, reasonLabels[0], reasonLabels[1])
-        : item.reason)
-    );
+    const raw = reasonLabels
+      ? titleForLocale(locale, reasonLabels[0], reasonLabels[1])
+      : item.reason;
+    return formatErrorSummary(raw) ?? raw;
   }
 
   return (
@@ -140,11 +139,11 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
           </button>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge variant="secondary" className="shrink-0">
                 {formatLabel(locale, preview.format)}
               </Badge>
-              <span className="min-w-0 truncate text-sm text-foreground">
+              <span className="min-w-0 max-w-full truncate text-sm text-foreground">
                 {file?.name}
               </span>
               <span className="text-xs text-muted-foreground">
@@ -201,7 +200,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                       <label
                         key={checkboxId}
                         htmlFor={checkboxId}
-                        className="flex cursor-pointer items-center gap-3 py-2.5"
+                        className="flex min-w-0 cursor-pointer items-center gap-3 py-2.5"
                       >
                         <Checkbox
                           id={checkboxId}
@@ -224,7 +223,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                               : ""}
                           </span>
                         </span>
-                        <span className="w-28 shrink-0 text-right text-xs text-muted-foreground">
+                        <span className="shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
                           {titleForLocale(
                             locale,
                             `${site.credential_count} 个密钥 · ${site.model_count} 个模型`,
@@ -256,18 +255,67 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                 </p>
                 {importResult.items
                   .filter((item) => item.status !== "created")
-                  .map((item) => (
-                    <p
-                      key={item.index}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {item.name}: {importOutcomeReason(item)}
-                    </p>
-                  ))}
+                  .map((item) => {
+                    const fallbackReason = importOutcomeReason(item);
+                    return (
+                      <div
+                        key={item.index}
+                        className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs"
+                      >
+                        <Badge
+                          variant={
+                            item.status === "error"
+                              ? "destructive"
+                              : "secondary"
+                          }
+                          className="shrink-0 font-normal"
+                        >
+                          {item.status === "error"
+                            ? titleForLocale(locale, "错误", "Error")
+                            : item.status === "skipped"
+                              ? titleForLocale(locale, "已跳过", "Skipped")
+                              : titleForLocale(
+                                  locale,
+                                  "未提交",
+                                  "Not committed",
+                                )}
+                        </Badge>
+                        <span className="min-w-0 break-words font-medium text-foreground">
+                          {item.name}
+                        </span>
+                        {item.errors.length ? (
+                          <ul className="min-w-0 space-y-0.5 text-muted-foreground">
+                            {item.errors.map((error, index) => {
+                              const summary =
+                                formatErrorSummary(error.message) ??
+                                error.message;
+                              return (
+                                <li
+                                  key={`${error.field}-${index}`}
+                                  className="flex flex-wrap items-baseline gap-1 break-words"
+                                >
+                                  {error.field ? (
+                                    <span className="font-mono text-foreground/80">
+                                      {error.field}:
+                                    </span>
+                                  ) : null}
+                                  <span>{summary}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : (
+                          <span className="min-w-0 break-words text-muted-foreground">
+                            {fallbackReason || "-"}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             ) : null}
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-sm text-muted-foreground">
                 {titleForLocale(
                   locale,

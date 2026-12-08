@@ -5,7 +5,6 @@ from typing import Any, Literal
 from fastapi import Depends, HTTPException, Query, Request, Response
 
 from ....core.errors import ModelDiscoveryError, ResourceNotFoundError
-from ....core.model_protocols import ENDPOINT_KIND_PROTOCOLS, resolve_onboard_protocol
 from ....models.channels import (
     ChannelConfig,
     ChannelModelSyncRequest,
@@ -46,6 +45,9 @@ from ..tasks.model_discovery import (
     model_list_protocols,
 )
 from ..tasks.model_group_reconcile import run_model_group_reconcile
+from ..tasks.model_protocol_detection import (
+    detect_site_model_protocols as run_site_model_protocol_detection,
+)
 from ..tasks.site_model_probe import run_site_model_probe
 from ..upstream_support import format_channel_error
 
@@ -262,7 +264,9 @@ async def fetch_site_models(
                     protocol=protocol,
                 )
                 for protocol in model_list_protocols(
-                    upstream_model, model_list.protocol, payload.endpoint_kind
+                    upstream_model,
+                    model_list.protocol,
+                    payload.endpoint_kind,
                 )
             )
     if not items and errors:
@@ -286,17 +290,11 @@ async def detect_model_contexts(
 
 async def detect_site_model_protocols(
     payload: SiteModelProtocolDetectionRequest,
+    request: Request,
     _: Any = Depends(get_current_admin),
 ) -> list[SiteModelProtocolDetectionResult]:
-    """为模型生成默认协议预选值。"""
-    pinned = ENDPOINT_KIND_PROTOCOLS.get(payload.endpoint_kind)
-    return [
-        SiteModelProtocolDetectionResult(
-            model_name=name,
-            protocols=[resolve_onboard_protocol(name, pinned=pinned)],
-        )
-        for name in payload.model_names
-    ]
+    """Detect supported upstream protocols for the requested models."""
+    return await run_site_model_protocol_detection(payload, request)
 
 
 async def test_site_model(

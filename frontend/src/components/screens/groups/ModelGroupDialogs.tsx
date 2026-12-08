@@ -103,7 +103,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                   </TabsTrigger>
                 </TabsList>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
                 <TabsContent value="routing" className="mt-0 space-y-5">
                   <ModelGroupSettings
                     locale={locale}
@@ -232,7 +232,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
           side="right"
           aria-describedby={undefined}
           showOverlay={false}
-          className="flex flex-col gap-0 sm:right-[480px] sm:max-w-[480px]"
+          className="flex flex-col gap-0 sm:max-w-[480px] min-[960px]:right-[480px]"
         >
           <SheetHeader>
             <SheetTitle>

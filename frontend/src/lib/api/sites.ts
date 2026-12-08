@@ -257,13 +257,31 @@ export type SiteModelFetchItem = {
   protocol: ProtocolKind;
   context_window: number | null;
 };
+export type ProtocolDetectionStatus = "detected" | "inconclusive" | "aborted";
+export type SiteModelTestCredential = {
+  id: string;
+  name: string;
+  api_key: string;
+  base_url_ids: string[] | null;
+};
 export type SiteModelProtocolDetectionPayload = {
+  supports_model_listing: boolean;
+  base_url_id: string;
+  base_url: string;
   endpoint_kind: SiteBaseUrlKind;
+  model_list_url?: string | null;
+  headers: HeaderRule[];
+  proxy_mode: ChannelProxyMode;
+  channel_proxy: string;
+  param_override: ParamOverrideRule[];
+  credential: SiteModelTestCredential;
   model_names: string[];
 };
 export type SiteModelProtocolDetectionResult = {
   model_name: string;
   protocols: ProtocolKind[];
+  status: ProtocolDetectionStatus;
+  reason: string;
 };
 export type SiteModelTestPayload = {
   protocol: ProtocolKind;
@@ -273,12 +291,7 @@ export type SiteModelTestPayload = {
   proxy_mode: ChannelProxyMode;
   channel_proxy: string;
   param_override: ParamOverrideRule[];
-  credential: {
-    id: string;
-    name: string;
-    api_key: string;
-    base_url_ids: string[] | null;
-  };
+  credential: SiteModelTestCredential;
   model_name: string;
   test_mode: ModelTestMode;
 };

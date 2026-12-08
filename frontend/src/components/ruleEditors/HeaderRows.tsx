@@ -45,11 +45,14 @@ export function HeaderRows({
         </Button>
       </div>
       {headers.length ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5 sm:space-y-2">
           {headers.map((header, index) => (
-            <div key={index} className="flex items-center gap-2">
+            <div
+              key={index}
+              className="grid grid-cols-[minmax(0,1fr)_6.75rem_auto] items-center gap-2 sm:flex"
+            >
               <Input
-                className="min-w-0 flex-1"
+                className="col-span-full min-w-0 sm:flex-1"
                 value={header.key}
                 onChange={(event) =>
                   onUpdate(index, { key: event.target.value })
@@ -58,7 +61,7 @@ export function HeaderRows({
                 aria-label={titleForLocale(locale, "请求头名称", "Header key")}
               />
               <Input
-                className="min-w-0 flex-1"
+                className="min-w-0 sm:flex-1"
                 value={header.value}
                 disabled={header.action === "remove"}
                 onChange={(event) =>
@@ -76,7 +79,7 @@ export function HeaderRows({
                 }
               >
                 <SelectTrigger
-                  className="h-8 w-[5.5rem] shrink-0"
+                  className="h-8 w-full shrink-0 sm:w-[6.75rem]"
                   aria-label={titleForLocale(
                     locale,
                     "请求头动作",

@@ -59,12 +59,14 @@ export function ConfigImportConfirmDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <Item variant="muted">
             <ItemContent>
               <ItemTitle>
-                {selectedFile?.name ??
-                  titleForLocale(locale, "未选择文件", "No file selected")}
+                <span className="min-w-0 truncate">
+                  {selectedFile?.name ??
+                    titleForLocale(locale, "未选择文件", "No file selected")}
+                </span>
               </ItemTitle>
               <ItemDescription>
                 {preview

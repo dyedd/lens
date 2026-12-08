@@ -5,6 +5,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/Accordion";
+import { Alert, AlertDescription } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import {
   Sheet,
@@ -163,9 +164,11 @@ export function ModelSyncRunsSheet({
               <Spinner />
             </div>
           ) : runsQuery.isError ? (
-            <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {isZh ? "同步记录加载失败" : "Failed to load sync history"}
-            </p>
+            <Alert variant="destructive">
+              <AlertDescription>
+                {isZh ? "同步记录加载失败" : "Failed to load sync history"}
+              </AlertDescription>
+            </Alert>
           ) : !runs.length ? (
             <p className="rounded-xl bg-muted/45 px-3 py-6 text-center text-xs text-muted-foreground">
               {isZh

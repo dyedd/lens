@@ -49,7 +49,7 @@ lens/
 | `config.py` / `db.py` | 基于 `pydantic-settings` 读取 `LENS_*` 环境变量；异步 SQLAlchemy Engine/Session 工厂 |
 | `errors.py` / `auth.py` | 领域异常层级（`RoutingError`、`ModelDiscoveryError`、`RequestCancelledError` 等）；JWT 签发与密码哈希 |
 | `model_name_parser.py` | 解析 `model(effort)` / `model(budget)` 推理后缀，以及从各协议请求体提取思考强度 |
-| `model_protocols.py` / `protocol_reachability.py` | 模型家族协议预选启发式规则；`CHAT_PROTOCOLS` 互通矩阵与 `can_reach_protocol` |
+| `model_protocols.py` / `protocol_reachability.py` | 上游协议预选规则与探测候选排序；`CHAT_PROTOCOLS` 互通矩阵与 `can_reach_protocol` |
 | `model_group_matching.py` / `model_group_status.py` | 模型组“包含 + 正则 + `or`/`and`”匹配与成员 `READY`/`INVALID` 状态求值 |
 | `upstream_rules.py` | `RuleContext`、`RuleLayer`、`apply_param_rules`（点分路径 set/delete）与 `apply_header_rules`（正则条件 + 保护认证头） |
 | `cooldown_rules.py` / `privacy_rules.py` | 自定义熔断检测规则编译；本地正则/词汇隐私扫描、超时保护与脱敏占位符生成 |
@@ -90,7 +90,7 @@ lens/
 | `proxy/proxy_attempt.py` / `proxy_upstream.py` | 单次尝试状态 `_AttemptRun`；请求构建、参数/兼容补丁、SSE 嗅探、流包装、错误分类映射 |
 | `compat.py` | 厂商特定兼容补丁（如 DeepSeek 推理内容/工具调用补丁、GLM `output_config`/`thinking` 转换） |
 | `streaming/` | `FinalizingStreamingResponse`、`capture.py`（流内用量/错误捕获）、`restore.py`（非流式还原 Anthropic SSE）、`privacy.py`（流式分片后隐私还原）、`logging.py`（后台流结束落库） |
-| `tasks/` | 模型目录发现（`model_discovery.py`）、渠道模型同步（`model_sync.py`）、端点延迟探测（`endpoint_probe.py`）、站点模型测试（`site_model_probe.py`）、凭据倍率同步（`credential_rate_tasks.py`）、LiteLLM 同步、版本检测 |
+| `tasks/` | 模型目录发现（`model_discovery.py`）、上游协议实测探测（`model_protocol_detection.py`）、渠道模型同步（`model_sync.py`）、端点延迟探测（`endpoint_probe.py`）、站点模型测试（`site_model_probe.py`）、凭据倍率同步（`credential_rate_tasks.py`）、LiteLLM 同步、版本检测 |
 | `admin/` 与 `foreign_site_import/` | 控制台 CRUD 服务及 6 种外部平台备份识别与解析器 |
 
 ### 6. 持久化层（`persistence/`）

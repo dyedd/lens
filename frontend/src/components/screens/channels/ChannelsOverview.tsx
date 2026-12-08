@@ -1,11 +1,4 @@
-import {
-  ArrowDownUp,
-  Check,
-  FileInput,
-  Plus,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { ArrowDownUp, Check, FileInput, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -17,7 +10,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
-import { Input } from "@/components/ui/Input";
 import { TablePagination } from "@/components/ui/Pagination";
 import {
   Select,
@@ -27,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/Select";
 import { SelectionActionBar } from "@/components/ui/SelectionActionBar";
+import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { useRowSelection } from "@/hooks/useRowSelection";
 import type { Site } from "@/lib/api/sites";
@@ -199,7 +192,7 @@ export function ChannelsOverview({
                 resetPage();
               }}
             >
-              <SelectTrigger className="h-8 w-auto min-w-[104px] border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground">
+              <SelectTrigger className="h-8 w-auto min-w-[104px] max-w-[11rem] border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground sm:max-w-[14rem]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -263,19 +256,20 @@ export function ChannelsOverview({
           ) : null}
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            onChange={(event) => {
-              onSearchChange(event.target.value);
-              resetPage();
-            }}
-            className="pl-8"
-          />
-        </div>
+        <ToolbarSearchInput
+          value={search}
+          onChange={(value) => {
+            onSearchChange(value);
+            resetPage();
+          }}
+          onClear={() => {
+            onSearchChange("");
+            resetPage();
+          }}
+          placeholder={searchPlaceholder}
+          clearLabel={locale === "zh-CN" ? "清除搜索" : "Clear search"}
+          className="w-full sm:w-64"
+        />
       </section>
 
       <SelectionActionBar

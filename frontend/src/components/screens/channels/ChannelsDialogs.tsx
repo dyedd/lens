@@ -110,7 +110,9 @@ export function ChannelsDialogs({
           onTest={modelTest.openAggregateModelTest}
           testing={modelTest.testingModel}
           detecting={picker.detecting}
+          detectionProgress={picker.detectionProgress}
           onDetectProtocols={picker.detectModelProtocols}
+          onCancelDetect={picker.cancelProtocolDetection}
           onApplyModelPattern={picker.applyModelPattern}
           credentialOptions={editor.form.credentials.flatMap(
             (credential, index) =>

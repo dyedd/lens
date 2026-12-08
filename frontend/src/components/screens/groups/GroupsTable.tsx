@@ -34,6 +34,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  TruncatedTooltip,
 } from "@/components/ui/Tooltip";
 import type { ModelGroup, RoutingStrategy } from "@/lib/api/groups";
 import { getModelGroupAvatar } from "@/lib/ModelIcons";
@@ -110,7 +111,11 @@ function GroupMembersPopover({
             ? `${group.site_count} 个渠道 · ${group.credential_count} 个密钥`
             : `${group.site_count} channels · ${group.credential_count} keys`}
           {group.problem_member_count > 0 ? (
-            <Badge variant="destructive">{group.problem_member_count}</Badge>
+            <Badge variant="secondary" className="tabular-nums">
+              {locale === "zh-CN"
+                ? `${group.problem_member_count} 异常`
+                : `${group.problem_member_count} issues`}
+            </Badge>
           ) : null}
         </Button>
       </PopoverTrigger>
@@ -253,23 +258,31 @@ export function GroupsTable({
                 </div>
               </TableCell>
               <TableCell className="py-1.5">
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex max-w-[10.5rem] min-w-0 items-center gap-2 overflow-hidden sm:max-w-[14rem] lg:max-w-[17rem] 2xl:max-w-[22rem]">
                   <Avatar size={16} />
-                  <span className="min-w-0 truncate font-mono text-sm font-medium">
-                    {group.name}
-                  </span>
+                  <TruncatedTooltip
+                    content={group.name}
+                    side="top"
+                    contentClassName="max-w-sm break-all font-mono"
+                  >
+                    <span className="min-w-0 truncate font-mono text-sm font-medium">
+                      {group.name}
+                    </span>
+                  </TruncatedTooltip>
                   {group.similar_groups.length ? (
                     <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           disabled={busy}
-                          className="shrink-0 rounded-4xl"
+                          className="h-auto shrink-0 rounded-4xl p-0 hover:bg-transparent"
                         >
                           <Badge variant="outline" className="hover:bg-muted">
                             {locale === "zh-CN" ? "疑似重复" : "Similar"}
                           </Badge>
-                        </button>
+                        </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">
                         <DropdownMenuLabel className="text-xs text-muted-foreground">
@@ -403,7 +416,7 @@ export function GroupsTable({
                         aria-label={
                           locale === "zh-CN" ? "删除模型组" : "Delete group"
                         }
-                        className="text-muted-foreground shadow-none hover:bg-destructive/10 hover:text-destructive"
+                        className="text-muted-foreground shadow-none hover:text-foreground"
                         onClick={() => onDelete(group)}
                       >
                         <Trash2 className="size-3.5" />

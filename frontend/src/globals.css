@@ -80,8 +80,8 @@
   --chart-3: oklch(0.5636 0.1721 262.57);
   --chart-4: oklch(0.4965 0.1845 263.07);
   --chart-5: oklch(0.4169 0.1533 263.48);
-  --trend-primary: #a8552a;
-  --trend-secondary: #8b74ef;
+  --trend-primary: var(--chart-3);
+  --trend-secondary: var(--chart-1);
   --radius: 0.5rem;
   --sidebar: oklch(0.9608 0.0054 95.1);
   --sidebar-foreground: oklch(0.4663 0.0111 100.19);
@@ -120,8 +120,8 @@
   --chart-3: oklch(0.6095 0.157 262.23);
   --chart-4: oklch(0.7137 0.1434 254.62);
   --chart-5: oklch(0.5636 0.1721 262.57);
-  --trend-primary: #d87a4a;
-  --trend-secondary: #a28df7;
+  --trend-primary: var(--chart-3);
+  --trend-secondary: var(--chart-1);
   --sidebar: oklch(0.2126 0.0038 106.72);
   --sidebar-foreground: oklch(0.7525 0.0113 100.88);
   --sidebar-primary: oklch(0.623 0.214 259.815);
@@ -144,6 +144,15 @@
   html {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-decoration,
+  input[type="search"]::-webkit-search-results-button,
+  input[type="search"]::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
   }
 }
 

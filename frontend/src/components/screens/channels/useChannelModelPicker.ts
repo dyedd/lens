@@ -10,7 +10,6 @@ import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
 import type {
   SiteModelFetchItem,
   SiteModelFetchPayload,
-  SiteModelProtocolDetectionPayload,
   SiteModelProtocolDetectionResult,
 } from "@/lib/api/sites";
 import {
@@ -18,18 +17,22 @@ import {
   fallbackCredentialName,
   formatCredentialTitle,
 } from "@/lib/credentialLabels";
-import { headerDraftToRules } from "@/lib/upstreamRules";
-import { headerDraftsFromJson } from "./channelAdvancedJson";
-import { acceptApiKeyDrafts } from "./channelForm";
+import { acceptApiKeyDrafts, formHeaders } from "./channelForm";
 import {
   endpointSupportsProtocol,
   rebuildProtocolConfigs,
 } from "./channelFormConversion";
+import { modelSourceKey, protocolConfigModelKey } from "./channelModels";
 import {
-  aggregateModelGroupKey,
-  modelSourceKey,
-  protocolConfigModelKey,
-} from "./channelModels";
+  applyDetectedProtocols,
+  buildProtocolDetectionTargets,
+  captureOriginalModelProtocols,
+  createProtocolDetectionPayloadBuilder,
+  formatProtocolDetectionToast,
+  PROTOCOL_DETECTION_CHUNK_SIZE,
+  type ProtocolDetectionProgress,
+  parseProtocolDetectionChunk,
+} from "./channelProtocolDetection";
 import type { FormState, Locale, PickerModelItem } from "./channelTypes";
 
 export type RemoteModelItem = PickerModelItem & {
@@ -44,7 +47,7 @@ export type RemoteModelCatalog = {
   credentialCount: number;
 };
 
-const DETECTION_CHUNK_SIZE = 1000;
+const CONTEXT_DETECTION_CHUNK_SIZE = 1000;
 
 type CredentialModelRule = { credentialId: string; pattern: string };
 
@@ -61,17 +64,30 @@ export function useChannelModelPicker({
 }) {
   const [fetching, setFetching] = useState(false);
   const catalogSignal = useRef<AbortSignal | null>(null);
-  const [detecting, setDetecting] = useState(false);
-  const detectionController = useRef<AbortController | null>(null);
+  const [detectingContext, setDetectingContext] = useState(false);
+  const [detectionProgress, setDetectionProgress] =
+    useState<ProtocolDetectionProgress | null>(null);
+  const contextController = useRef<AbortController | null>(null);
+  const protocolController = useRef<AbortController | null>(null);
+  const detecting = detectingContext || detectionProgress !== null;
 
   useEffect(() => {
     if (sessionKey === null) return;
     return () => {
-      detectionController.current?.abort();
-      detectionController.current = null;
-      setDetecting(false);
+      contextController.current?.abort();
+      contextController.current = null;
+      setDetectingContext(false);
+      protocolController.current?.abort();
+      protocolController.current = null;
+      setDetectionProgress(null);
     };
   }, [sessionKey]);
+
+  function cancelProtocolDetection() {
+    protocolController.current?.abort();
+    protocolController.current = null;
+    setDetectionProgress(null);
+  }
 
   /** Fetches every base URL with each of its keys; failures only warn. */
   async function discoverRemoteCatalog(
@@ -86,9 +102,7 @@ export function useChannelModelPicker({
       protocolConfigs: rebuildProtocolConfigs(drafted),
     };
     setForm(editor);
-    const headers = headerDraftToRules(
-      headerDraftsFromJson(editor.headersJson) ?? [],
-    );
+    const headers = formHeaders(editor);
     const targetsBySource = new Map<
       string,
       {
@@ -185,15 +199,12 @@ export function useChannelModelPicker({
                     model.credential_id === item.credential_id &&
                     model.model_name === item.model_name,
                 );
-                let protocols = [item.protocol];
-                if (rule && existing) {
-                  protocols = existing.protocols;
-                } else if (targets[index].payload.endpoint_kind === "models") {
-                  protocols = (existing?.protocols ?? [item.protocol]).filter(
-                    (protocol) =>
-                      endpointSupportsProtocol(address.kind, [protocol]),
-                  );
-                }
+                const candidateProtocols = existing?.protocols.length
+                  ? existing.protocols
+                  : [item.protocol];
+                const protocols = candidateProtocols.filter((protocol) =>
+                  endpointSupportsProtocol(address.kind, [protocol]),
+                );
                 return protocols.map((protocol) => ({
                   ...item,
                   protocol,
@@ -263,7 +274,12 @@ export function useChannelModelPicker({
   }
 
   function importRemoteModels(items: PickerModelItem[]) {
-    if (detectionController.current || !items.length) return;
+    if (
+      contextController.current ||
+      protocolController.current ||
+      !items.length
+    )
+      return;
     items = [
       ...new Map(items.map((item) => [modelSourceKey(item), item])).values(),
     ];
@@ -298,7 +314,7 @@ export function useChannelModelPicker({
           }
         }
       }
-      return {
+      const next = {
         ...current,
         protocolConfigs: configs.map((config) => {
           const models = [...config.models];
@@ -339,6 +355,7 @@ export function useChannelModelPicker({
           return { ...config, models };
         }),
       };
+      return { ...next, protocolConfigs: rebuildProtocolConfigs(next) };
     });
 
     const contextNames = [
@@ -350,8 +367,8 @@ export function useChannelModelPicker({
     ];
     if (!contextNames.length) return;
     const controller = new AbortController();
-    detectionController.current = controller;
-    setDetecting(true);
+    contextController.current = controller;
+    setDetectingContext(true);
     const { signal } = controller;
     const progress = toast.loading(
       locale === "zh-CN"
@@ -359,7 +376,7 @@ export function useChannelModelPicker({
         : "Detecting context windows in the background",
     );
     const requests = Array.from(
-      { length: Math.ceil(contextNames.length / DETECTION_CHUNK_SIZE) },
+      { length: Math.ceil(contextNames.length / CONTEXT_DETECTION_CHUNK_SIZE) },
       (_, index) =>
         apiRequest<Record<string, number | null>>(
           "/admin/model-context-detections",
@@ -368,8 +385,8 @@ export function useChannelModelPicker({
             signal,
             body: JSON.stringify({
               model_names: contextNames.slice(
-                index * DETECTION_CHUNK_SIZE,
-                (index + 1) * DETECTION_CHUNK_SIZE,
+                index * CONTEXT_DETECTION_CHUNK_SIZE,
+                (index + 1) * CONTEXT_DETECTION_CHUNK_SIZE,
               ),
             }),
           },
@@ -409,9 +426,9 @@ export function useChannelModelPicker({
       })
       .finally(() => {
         toast.dismiss(progress);
-        if (detectionController.current === controller) {
-          detectionController.current = null;
-          setDetecting(false);
+        if (contextController.current === controller) {
+          contextController.current = null;
+          setDetectingContext(false);
         }
       });
   }
@@ -421,7 +438,12 @@ export function useChannelModelPicker({
     pattern: string,
     signal: AbortSignal,
   ): Promise<boolean> {
-    if (signal.aborted || detectionController.current) return false;
+    if (
+      signal.aborted ||
+      contextController.current ||
+      protocolController.current
+    )
+      return false;
     const trimmed = pattern.trim();
     if (!trimmed) return false;
     const rule = { credentialId, pattern: trimmed };
@@ -437,131 +459,146 @@ export function useChannelModelPicker({
     return true;
   }
 
-  /** 用默认预选值更新所选模型，保留请求期间的手动修改。 */
+  /** Probes selected models sequentially by URL and applies only verified protocols. */
   async function detectModelProtocols(keys: string[]) {
-    if (detectionController.current || !keys.length) return;
+    if (
+      contextController.current ||
+      protocolController.current ||
+      !keys.length
+    ) {
+      return;
+    }
     const selected = new Set(keys);
-    const targets = form.protocolConfigs.flatMap((config) => {
-      const names = [
-        ...new Set(
-          config.models
-            .filter((model) =>
-              selected.has(aggregateModelGroupKey(model.model_name)),
-            )
-            .map((model) => model.model_name),
-        ),
-      ];
-      if (!names.length) return [];
-      return [
-        {
-          config,
-          names,
-          kind:
-            form.base_urls.find((url) => url.id === config.base_url_id)?.kind ??
-            "default",
-        },
-      ];
-    });
-    if (!targets.length) return;
-    const originals = new Map(
-      form.protocolConfigs.flatMap((config) =>
-        config.models.map(
-          (model) =>
-            [protocolConfigModelKey(config, model), model.protocols] as const,
-        ),
-      ),
+    const { hasSelectedModel, targets } = buildProtocolDetectionTargets(
+      form,
+      selected,
     );
+    if (!hasSelectedModel) return;
+    if (!targets.length) {
+      toast.error(
+        locale === "zh-CN"
+          ? "请先填写有效的渠道地址和 API Key"
+          : "Enter a valid channel URL and API key first",
+      );
+      return;
+    }
+
+    const buildPayload = createProtocolDetectionPayloadBuilder(form);
+    const originals = captureOriginalModelProtocols(form);
+    const totalProbes = targets.reduce(
+      (total, target) => total + target.modelNames.length,
+      0,
+    );
+
     const controller = new AbortController();
-    detectionController.current = controller;
-    setDetecting(true);
+    protocolController.current = controller;
+    setDetectionProgress({ completed: 0, total: totalProbes });
     const { signal } = controller;
-    const requests = targets.flatMap(({ config, names, kind }) =>
-      Array.from(
-        { length: Math.ceil(names.length / DETECTION_CHUNK_SIZE) },
-        (_, index) =>
-          apiRequest<SiteModelProtocolDetectionResult[]>(
-            "/admin/site-model-protocol-detections",
-            {
-              method: "POST",
-              signal,
-              body: JSON.stringify({
-                endpoint_kind: kind,
-                model_names: names.slice(
-                  index * DETECTION_CHUNK_SIZE,
-                  (index + 1) * DETECTION_CHUNK_SIZE,
-                ),
-              } satisfies SiteModelProtocolDetectionPayload),
-            },
-          ).then((values) => ({ configId: config.id, values })),
-      ),
-    );
-    const results = await Promise.allSettled(requests).finally(() => {
-      if (detectionController.current === controller) {
-        detectionController.current = null;
-        setDetecting(false);
+
+    const detectedModels = new Set<string>();
+    let completed = 0;
+    let unverifiedCount = 0;
+    let firstReason = "";
+
+    try {
+      for (const target of targets) {
+        if (signal.aborted) return;
+        for (
+          let offset = 0;
+          offset < target.modelNames.length;
+          offset += PROTOCOL_DETECTION_CHUNK_SIZE
+        ) {
+          if (signal.aborted) return;
+          const chunk = target.modelNames.slice(
+            offset,
+            offset + PROTOCOL_DETECTION_CHUNK_SIZE,
+          );
+          let values: SiteModelProtocolDetectionResult[];
+          try {
+            values = await apiRequest<SiteModelProtocolDetectionResult[]>(
+              "/admin/site-model-protocol-detections",
+              {
+                method: "POST",
+                signal,
+                body: JSON.stringify(buildPayload(target, chunk)),
+              },
+            );
+          } catch (error) {
+            if (signal.aborted) return;
+            const remaining = target.modelNames.length - offset;
+            unverifiedCount += remaining;
+            completed += remaining;
+            firstReason ||= getApiErrorMessage(error, "");
+            setDetectionProgress({ completed, total: totalProbes });
+            break;
+          }
+          if (signal.aborted) return;
+
+          const outcome = parseProtocolDetectionChunk(
+            values,
+            chunk.length,
+            target.endpointKind,
+          );
+          unverifiedCount += outcome.unverifiedCount;
+          firstReason ||= outcome.firstReason;
+          if (outcome.detectedByModel.size > 0) {
+            for (const name of outcome.detectedByModel.keys()) {
+              detectedModels.add(name);
+            }
+            setForm((current) =>
+              signal.aborted
+                ? current
+                : applyDetectedProtocols(
+                    current,
+                    target.configId,
+                    selected,
+                    originals,
+                    outcome.detectedByModel,
+                  ),
+            );
+          }
+
+          if (outcome.aborted) {
+            const skipped = target.modelNames.length - (offset + chunk.length);
+            unverifiedCount += skipped;
+            completed += chunk.length + skipped;
+            setDetectionProgress({ completed, total: totalProbes });
+            break;
+          }
+          completed += chunk.length;
+          setDetectionProgress({ completed, total: totalProbes });
+        }
       }
-    });
+    } finally {
+      if (protocolController.current === controller) {
+        protocolController.current = null;
+        setDetectionProgress(null);
+      }
+    }
+
     if (signal.aborted) return;
-    const defaults = new Map<
-      string,
-      SiteModelProtocolDetectionResult["protocols"]
-    >();
-    const names = new Set<string>();
-    for (const result of results) {
-      if (result.status !== "fulfilled") continue;
-      for (const item of result.value.values) {
-        defaults.set(
-          JSON.stringify([result.value.configId, item.model_name]),
-          item.protocols,
-        );
-        names.add(item.model_name);
-      }
-    }
-    if (defaults.size) {
-      setForm((current) => {
-        if (signal.aborted) return current;
-        const next = {
-          ...current,
-          protocolConfigs: current.protocolConfigs.map((config) => ({
-            ...config,
-            models: config.models.map((model) => {
-              const key = protocolConfigModelKey(config, model);
-              const original = originals.get(key);
-              const protocols = defaults.get(
-                JSON.stringify([config.id, model.model_name]),
-              );
-              if (
-                !original ||
-                !protocols ||
-                model.protocols.length !== original.length ||
-                model.protocols.some((protocol) => !original.includes(protocol))
-              )
-                return model;
-              return { ...model, protocols };
-            }),
-          })),
-        };
-        return { ...next, protocolConfigs: rebuildProtocolConfigs(next) };
-      });
-      toast.success(
-        locale === "zh-CN"
-          ? `已预选 ${names.size} 个模型的默认协议，保存后生效`
-          : `Selected default protocols for ${names.size} models; save to apply`,
-      );
-    }
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure)
+
+    const summary = formatProtocolDetectionToast(
+      detectedModels.size,
+      unverifiedCount,
+      firstReason,
+      locale,
+    );
+    if (summary.kind === "success") {
+      toast.success(summary.message);
+    } else {
       toast.warning(
-        locale === "zh-CN"
-          ? "部分模型协议未能自动预选，保留当前配置"
-          : "Some default protocols could not be selected; current settings were kept",
-        { description: getApiErrorMessage(failure.reason, "") },
+        summary.message,
+        summary.description ? { description: summary.description } : undefined,
       );
+    }
   }
 
   return {
     fetching,
     detecting,
+    detectionProgress,
+    cancelProtocolDetection,
     discoverRemoteCatalog,
     applyModelPattern,
     importRemoteModels,
