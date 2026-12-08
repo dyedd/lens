@@ -99,7 +99,7 @@ lens/
 | --- | --- |
 | `entities.py` / `stats_entities.py` | 全部 SQLAlchemy ORM 表模型（站点 6 表、模型组 3 表、同步记录、正则表达式、设置、网关密钥、请求日志、统计归档、价格、计划任务） |
 | `channel_store/` | 站点读写、`flatten_site` 展开与级联清理 |
-| `backup_store/` | 全量配置与日志 JSON 序列化、导入事务覆盖与隐私清洗 |
+| `backup_store/` | 全量配置与日志 JSON 序列化、导入事务覆盖 |
 | `cronjob_store/` | 计划任务调度计算与数据库租约抢占 |
 | `repositories/` | 各领域仓储，其中 `group_reconcile.py` 负责自动归组、`request_log/` 拆分为读写/概览/多维归因/统计归档子模块 |
 | `alembic/` | 历史迁移脚本；新增字段需在此新增修订 |

@@ -10,7 +10,9 @@ from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 from starlette.types import Message, Receive, Scope, Send
 
-from ....core.errors import RequestCancelledError
+from app.core.errors import RequestCancelledError
+from app.core.privacy_rules import PrivacyError
+
 from ....models.protocols import ProtocolKind
 from ...router.cooldown import ErrorCategory
 from ..app_state import app_state
@@ -230,6 +232,11 @@ async def capture_converted_stream_iterator(
                 ):
                     capture.response_content_chunks.clear()
             yield chunk
+        if capture.capture_body and not capture.is_client_response_content_truncated:
+            final_text = capture.client_content_decoder.decode(b"", final=True)
+            capture_stream_content(capture, final_text, client_response=True)
+    except PrivacyError:
+        raise
     except ValueError as exc:
         if not capture.errors:
             record_stream_error(

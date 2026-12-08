@@ -230,20 +230,17 @@ class RequestLogger:
             payload.total_cost_usd = result.total_cost_usd
             payload.billing_mode = result.billing_mode
             payload.billing_units = result.billing_units
-        self.clean_payload(payload)
+        self.attach_privacy_metadata(payload)
         await app_state.request_log_store.commands.update_request_log(
             self.request_log_id, payload
         )
 
-    def clean_payload(self, payload: RequestLogInput) -> None:
+    def attach_privacy_metadata(self, payload: RequestLogInput) -> None:
         if self.privacy is None:
             return
-        payload.request_content = self.privacy.clean_log(payload.request_content)
-        payload.response_content = self.privacy.clean_log(payload.response_content)
-        payload.error_message = self.privacy.clean_log(payload.error_message)
+        if not self.privacy.config.enabled:
+            payload.privacy_summary = []
+            payload.privacy_status = self.privacy.status
+            return
         payload.privacy_summary = self.privacy.summary()
         payload.privacy_status = self.privacy.status
-        for attempt in payload.attempts or []:
-            attempt["error_message"] = self.privacy.clean_log(
-                attempt.get("error_message")
-            )

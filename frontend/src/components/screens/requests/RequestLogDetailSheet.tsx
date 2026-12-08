@@ -36,6 +36,7 @@ import {
   getRequestModelDisplayName,
   privacyActionLabel,
   privacyOutcomeLabel,
+  privacyPlaceholderKindLabel,
 } from "./requestView";
 
 function generateCurl(
@@ -451,31 +452,89 @@ export function RequestLogDetailSheet({
                       title={titleForLocale(locale, "隐私处理", "Privacy")}
                     >
                       {detail.privacy_summary.length ? (
-                        detail.privacy_summary.map((hit) => (
-                          <DetailRow
-                            key={hit.category}
-                            label={
-                              {
-                                secrets: titleForLocale(
-                                  locale,
-                                  "密钥与密码",
-                                  "Secrets",
-                                ),
-                                personal: titleForLocale(
-                                  locale,
-                                  "个人信息",
-                                  "Personal data",
-                                ),
-                                custom: titleForLocale(
-                                  locale,
-                                  "自定义",
-                                  "Custom",
-                                ),
-                              }[hit.category]
-                            }
-                            value={`${hit.count} ${titleForLocale(locale, "项", "items")} · ${privacyActionLabel(hit.action, locale)}`}
-                          />
-                        ))
+                        detail.privacy_summary.map((hit) => {
+                          const entries = hit.items?.length
+                            ? hit.items.map((entry) => ({
+                                placeholder: entry.placeholder,
+                                original: entry.original,
+                              }))
+                            : hit.placeholders.map((placeholder) => ({
+                                placeholder,
+                                original: null as string | null,
+                              }));
+                          return (
+                            <DetailRow
+                              key={hit.category}
+                              label={
+                                {
+                                  secrets: titleForLocale(
+                                    locale,
+                                    "密钥与密码",
+                                    "Secrets",
+                                  ),
+                                  personal: titleForLocale(
+                                    locale,
+                                    "个人信息",
+                                    "Personal data",
+                                  ),
+                                  custom: titleForLocale(
+                                    locale,
+                                    "自定义",
+                                    "Custom",
+                                  ),
+                                }[hit.category]
+                              }
+                              value={
+                                <div>
+                                  <span>
+                                    {hit.count}{" "}
+                                    {titleForLocale(locale, "项", "items")} ·{" "}
+                                    {privacyActionLabel(hit.action, locale)}
+                                  </span>
+                                  {entries.length ? (
+                                    <div className="mt-1.5 max-h-56 space-y-1 overflow-y-auto">
+                                      {entries.map((entry) => {
+                                        const kindLabel =
+                                          privacyPlaceholderKindLabel(
+                                            entry.placeholder,
+                                            locale,
+                                          );
+                                        return (
+                                          <div
+                                            key={entry.placeholder}
+                                            className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md bg-muted/40 px-2 py-1 text-[11px] leading-4"
+                                          >
+                                            {kindLabel ? (
+                                              <span className="shrink-0 text-muted-foreground">
+                                                {kindLabel}
+                                              </span>
+                                            ) : null}
+                                            {entry.original !== null ? (
+                                              <>
+                                                <span className="font-mono break-all whitespace-pre-wrap text-foreground">
+                                                  {entry.original}
+                                                </span>
+                                                {hit.action === "mask" ? (
+                                                  <span className="font-mono text-muted-foreground">
+                                                    → {entry.placeholder}
+                                                  </span>
+                                                ) : null}
+                                              </>
+                                            ) : (
+                                              <span className="font-mono text-foreground/86">
+                                                {entry.placeholder}
+                                              </span>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              }
+                            />
+                          );
+                        })
                       ) : (
                         <DetailRow
                           label={titleForLocale(locale, "状态", "Status")}

@@ -18,7 +18,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -99,12 +99,14 @@ class PrivacyHistory:
         except (InvalidTag, ValueError) as exc:
             raise PrivacyHistoryUnavailableError from exc
 
-    def _decode_mapping(self, entry: PrivacyHistoryMappingEntity) -> tuple[str, str]:
+    def _decode_mapping_fields(
+        self, session_id: str, placeholder_id: str, encrypted_value: bytes
+    ) -> tuple[str, str]:
         plaintext = self._decrypt(
-            entry.placeholder_id,
+            placeholder_id,
             "mapping",
-            entry.session_id,
-            entry.encrypted_value,
+            session_id,
+            encrypted_value,
         )
         try:
             value = json.loads(plaintext)
@@ -115,7 +117,7 @@ class PrivacyHistory:
             or len(value) != 2
             or not isinstance(value[0], str)
             or not isinstance(value[1], str)
-            or self.mapping_key(entry.session_id, value[0]) != entry.placeholder_id
+            or self.mapping_key(session_id, value[0]) != placeholder_id
         ):
             raise PrivacyHistoryUnavailableError
         return value[0], value[1]
@@ -140,10 +142,13 @@ class PrivacyHistory:
         async with self.session_factory() as session:
             reference_rows = (
                 (
-                    await session.scalars(
-                        select(PrivacyHistoryReferenceEntity).where(
-                            PrivacyHistoryReferenceEntity.id.in_(reference_keys)
-                        )
+                    await session.execute(
+                        select(
+                            PrivacyHistoryReferenceEntity.id,
+                            PrivacyHistoryReferenceEntity.kind,
+                            PrivacyHistoryReferenceEntity.session_id,
+                            PrivacyHistoryReferenceEntity.encrypted_node,
+                        ).where(PrivacyHistoryReferenceEntity.id.in_(reference_keys))
                     )
                 ).all()
                 if reference_keys
@@ -162,23 +167,38 @@ class PrivacyHistory:
 
             mapping: dict[str, str] | None = None
             if session_id is not None:
-                session_row = await session.get(PrivacyHistorySessionEntity, session_id)
-                if session_row is not None:
-                    if session_row.last_accessed < now - HISTORY_TTL:
+                session_mapping_rows = (
+                    await session.execute(
+                        select(
+                            PrivacyHistorySessionEntity.last_accessed,
+                            PrivacyHistoryMappingEntity.placeholder_id,
+                            PrivacyHistoryMappingEntity.encrypted_value,
+                        )
+                        .outerjoin(
+                            PrivacyHistoryMappingEntity,
+                            PrivacyHistoryMappingEntity.session_id
+                            == PrivacyHistorySessionEntity.id,
+                        )
+                        .where(PrivacyHistorySessionEntity.id == session_id)
+                    )
+                ).all()
+                if session_mapping_rows:
+                    last_accessed = session_mapping_rows[0].last_accessed
+                    if last_accessed < now - HISTORY_TTL:
                         needs_expiry_delete = True
                     else:
-                        if session_row.last_accessed < now - HISTORY_TOUCH_INTERVAL:
+                        if last_accessed < now - HISTORY_TOUCH_INTERVAL:
                             needs_touch = True
-                        mapping_rows = (
-                            await session.scalars(
-                                select(PrivacyHistoryMappingEntity).where(
-                                    PrivacyHistoryMappingEntity.session_id == session_id
-                                )
-                            )
-                        ).all()
                         mapping = {}
-                        for entry in mapping_rows:
-                            placeholder, original = self._decode_mapping(entry)
+                        for row in session_mapping_rows:
+                            if row.placeholder_id is None:
+                                continue
+                            assert row.encrypted_value is not None
+                            placeholder, original = self._decode_mapping_fields(
+                                session_id,
+                                row.placeholder_id,
+                                row.encrypted_value,
+                            )
                             mapping[placeholder] = original
 
         if session_id is not None and (needs_expiry_delete or needs_touch):
@@ -238,6 +258,36 @@ class PrivacyHistory:
         known_placeholders: AbstractSet[str] = frozenset(),
     ) -> None:
         session_id = scope
+        mapping_entries = [
+            (self.mapping_key(session_id, placeholder), placeholder, original)
+            for placeholder, original in mapping.items()
+        ]
+        check_known_fast_path = (
+            bool(mapping_entries)
+            and len(mapping_entries) <= 500
+            and all(
+                placeholder in known_placeholders
+                for _, placeholder, _ in mapping_entries
+            )
+        )
+        known_placeholder_ids = (
+            [placeholder_id for placeholder_id, _, _ in mapping_entries]
+            if check_known_fast_path
+            else []
+        )
+        pending_references: dict[str, tuple[PrivacyHistoryKind, bytes]] = {}
+        for (kind, reference), node in references.items():
+            reference_id = self.reference_key(gateway_key_id, kind, reference)
+            pending_references[reference_id] = (
+                kind,
+                self._encrypt(
+                    reference_id,
+                    kind,
+                    session_id,
+                    node.encode() if node is not None else b"",
+                ),
+            )
+
         async with self._transaction() as session:
             now = datetime.now(UTC).replace(tzinfo=None)
             ran_stale_prune = (
@@ -247,44 +297,172 @@ class PrivacyHistory:
             if ran_stale_prune:
                 await self._prune_stale_sessions(session, now)
 
-            session_row = await session.get(
-                PrivacyHistorySessionEntity, session_id, with_for_update=True
+            anchor = select(literal(1).label("one")).subquery()
+            matched_known_column = (
+                select(func.count())
+                .select_from(PrivacyHistoryMappingEntity)
+                .where(
+                    PrivacyHistoryMappingEntity.session_id == session_id,
+                    PrivacyHistoryMappingEntity.placeholder_id.in_(
+                        known_placeholder_ids
+                    ),
+                )
+                .scalar_subquery()
+                if check_known_fast_path
+                else literal(0)
+            )
+            existing_ref_count_column = (
+                select(func.count())
+                .select_from(PrivacyHistoryReferenceEntity)
+                .where(PrivacyHistoryReferenceEntity.session_id == session_id)
+                .scalar_subquery()
+                if pending_references
+                else literal(0)
+            )
+            (
+                previous_mapping_bytes,
+                previous_session_size_bytes,
+                previous_last_accessed,
+                total_session_count,
+                total_stored_bytes,
+                existing_reference_count,
+                matched_known_mapping_count,
+            ) = (
+                await session.execute(
+                    select(
+                        PrivacyHistorySessionEntity.mapping_bytes,
+                        PrivacyHistorySessionEntity.size_bytes,
+                        PrivacyHistorySessionEntity.last_accessed,
+                        select(func.count())
+                        .select_from(PrivacyHistorySessionEntity)
+                        .scalar_subquery(),
+                        select(
+                            func.coalesce(
+                                func.sum(PrivacyHistorySessionEntity.size_bytes), 0
+                            )
+                        ).scalar_subquery(),
+                        existing_ref_count_column,
+                        matched_known_column,
+                    )
+                    .select_from(anchor)
+                    .outerjoin(
+                        PrivacyHistorySessionEntity,
+                        PrivacyHistorySessionEntity.id == session_id,
+                    )
+                )
+            ).one()
+
+            is_new_session = previous_last_accessed is None
+            previous_size_bytes = (
+                0 if is_new_session else int(previous_session_size_bytes or 0)
+            )
+            total_session_count = int(total_session_count or 0)
+            total_stored_bytes = int(total_stored_bytes or 0)
+            existing_reference_count = (
+                0 if is_new_session else int(existing_reference_count or 0)
+            )
+            matched_known_mapping_count = (
+                0 if is_new_session else int(matched_known_mapping_count or 0)
             )
             if (
-                session_row is not None
-                and session_row.last_accessed < now - HISTORY_TTL
+                not is_new_session
+                and previous_last_accessed is not None
+                and previous_last_accessed < now - HISTORY_TTL
             ):
                 await self._delete_sessions(session, [session_id])
-                session_row = None
+                total_session_count -= 1
+                total_stored_bytes -= previous_size_bytes
+                is_new_session = True
+                previous_size_bytes = 0
+                previous_mapping_bytes = 0
+                existing_reference_count = 0
+                matched_known_mapping_count = 0
 
-            is_new_session = session_row is None
-            previous_size_bytes = 0 if is_new_session else session_row.size_bytes
-            existing_placeholder_ids = (
-                set(
-                    (
+            mapping_value_bytes = (
+                0 if is_new_session else int(previous_mapping_bytes or 0)
+            )
+            current_size_bytes = (
+                HISTORY_ROW_BYTES if is_new_session else previous_size_bytes
+            )
+
+            all_known_present = (
+                not is_new_session
+                and check_known_fast_path
+                and matched_known_mapping_count == len(mapping_entries)
+            )
+            if not all_known_present and mapping_entries:
+                existing_placeholder_ids = (
+                    set(
+                        (
+                            await session.scalars(
+                                select(
+                                    PrivacyHistoryMappingEntity.placeholder_id
+                                ).where(
+                                    PrivacyHistoryMappingEntity.session_id == session_id
+                                )
+                            )
+                        ).all()
+                    )
+                    if not is_new_session
+                    else set()
+                )
+                mapping_count = len(existing_placeholder_ids)
+                unverified_mappings: dict[str, tuple[str, str]] = {}
+                for placeholder_id, placeholder, original in mapping_entries:
+                    if placeholder_id in existing_placeholder_ids:
+                        if placeholder not in known_placeholders:
+                            unverified_mappings[placeholder_id] = (
+                                placeholder,
+                                original,
+                            )
+                        continue
+                    encrypted_value = self._encrypt(
+                        placeholder_id,
+                        "mapping",
+                        session_id,
+                        json.dumps([placeholder, original], ensure_ascii=True).encode(),
+                    )
+                    row_size = len(encrypted_value) + HISTORY_ROW_BYTES
+                    session.add(
+                        PrivacyHistoryMappingEntity(
+                            session_id=session_id,
+                            placeholder_id=placeholder_id,
+                            encrypted_value=encrypted_value,
+                            size_bytes=row_size,
+                        )
+                    )
+                    mapping_count += 1
+                    mapping_value_bytes += len(original.encode())
+                    current_size_bytes += row_size
+
+                if unverified_mappings:
+                    unverified_rows = (
                         await session.scalars(
-                            select(PrivacyHistoryMappingEntity.placeholder_id).where(
-                                PrivacyHistoryMappingEntity.session_id == session_id
+                            select(PrivacyHistoryMappingEntity).where(
+                                PrivacyHistoryMappingEntity.session_id == session_id,
+                                PrivacyHistoryMappingEntity.placeholder_id.in_(
+                                    unverified_mappings
+                                ),
                             )
                         )
                     ).all()
-                )
-                if not is_new_session and mapping
-                else set()
-            )
-            pending_references = {
-                self.reference_key(gateway_key_id, kind, reference): (kind, node)
-                for (kind, reference), node in references.items()
-            }
-            existing_reference_count = (
-                await session.scalar(
-                    select(func.count())
-                    .select_from(PrivacyHistoryReferenceEntity)
-                    .where(PrivacyHistoryReferenceEntity.session_id == session_id)
-                )
-                if pending_references and not is_new_session
-                else 0
-            )
+                    for mapping_row in unverified_rows:
+                        if (
+                            self._decode_mapping_fields(
+                                mapping_row.session_id,
+                                mapping_row.placeholder_id,
+                                mapping_row.encrypted_value,
+                            )
+                            != unverified_mappings[mapping_row.placeholder_id]
+                        ):
+                            raise PrivacyHistoryUnavailableError
+
+                if (
+                    mapping_count > MAX_PRIVACY_MATCHES
+                    or mapping_value_bytes > REQUEST_MAPPING_MAX_BYTES
+                ):
+                    raise PrivacyHistoryLimitError
+
             reference_rows = (
                 {
                     row.id: row
@@ -297,77 +475,7 @@ class PrivacyHistory:
                 if pending_references
                 else {}
             )
-            if session_row is None:
-                session_row = PrivacyHistorySessionEntity(
-                    id=session_id,
-                    mapping_bytes=0,
-                    size_bytes=HISTORY_ROW_BYTES,
-                    last_accessed=now,
-                )
-                session.add(session_row)
-            else:
-                session_row.last_accessed = now
-
-            mapping_count = len(existing_placeholder_ids)
-            mapping_value_bytes = session_row.mapping_bytes
-            unverified_mappings: dict[str, tuple[str, str]] = {}
-            for placeholder, original in mapping.items():
-                placeholder_id = self.mapping_key(session_id, placeholder)
-                if placeholder_id in existing_placeholder_ids:
-                    if placeholder not in known_placeholders:
-                        unverified_mappings[placeholder_id] = (placeholder, original)
-                    continue
-                encrypted_value = self._encrypt(
-                    placeholder_id,
-                    "mapping",
-                    session_id,
-                    json.dumps([placeholder, original], ensure_ascii=True).encode(),
-                )
-                row_size = len(encrypted_value) + HISTORY_ROW_BYTES
-                session.add(
-                    PrivacyHistoryMappingEntity(
-                        session_id=session_id,
-                        placeholder_id=placeholder_id,
-                        encrypted_value=encrypted_value,
-                        size_bytes=row_size,
-                    )
-                )
-                mapping_count += 1
-                mapping_value_bytes += len(original.encode())
-                session_row.size_bytes += row_size
-
-            if unverified_mappings:
-                unverified_rows = (
-                    await session.scalars(
-                        select(PrivacyHistoryMappingEntity).where(
-                            PrivacyHistoryMappingEntity.session_id == session_id,
-                            PrivacyHistoryMappingEntity.placeholder_id.in_(
-                                unverified_mappings
-                            ),
-                        )
-                    )
-                ).all()
-                for mapping_row in unverified_rows:
-                    if (
-                        self._decode_mapping(mapping_row)
-                        != unverified_mappings[mapping_row.placeholder_id]
-                    ):
-                        raise PrivacyHistoryUnavailableError
-
-            session_row.mapping_bytes = mapping_value_bytes
-            if (
-                mapping_count > MAX_PRIVACY_MATCHES
-                or mapping_value_bytes > REQUEST_MAPPING_MAX_BYTES
-            ):
-                raise PrivacyHistoryLimitError
-
-            for reference_id, (kind, node) in pending_references.items():
-                encrypted_node = self._encrypt(
-                    reference_id,
-                    kind,
-                    session_id,
-                    node.encode() if node is not None else b"",
-                )
+            for reference_id, (kind, encrypted_node) in pending_references.items():
                 reference_row = reference_rows.get(reference_id)
                 row_size = len(encrypted_node) + HISTORY_ROW_BYTES
                 if reference_row is None:
@@ -380,8 +488,8 @@ class PrivacyHistory:
                             size_bytes=row_size,
                         )
                     )
-                    existing_reference_count = int(existing_reference_count or 0) + 1
-                    session_row.size_bytes += row_size
+                    existing_reference_count += 1
+                    current_size_bytes += row_size
                 else:
                     if (
                         reference_row.session_id != session_id
@@ -395,12 +503,42 @@ class PrivacyHistory:
                         reference_row.encrypted_node,
                     )
                     reference_row.encrypted_node = encrypted_node
-                    session_row.size_bytes += row_size - reference_row.size_bytes
+                    current_size_bytes += row_size - reference_row.size_bytes
                     reference_row.size_bytes = row_size
             if existing_reference_count > HISTORY_MAX_REFERENCES_PER_SESSION:
                 raise PrivacyHistoryLimitError
 
-            if is_new_session or session_row.size_bytes > previous_size_bytes:
+            if is_new_session:
+                session.add(
+                    PrivacyHistorySessionEntity(
+                        id=session_id,
+                        mapping_bytes=mapping_value_bytes,
+                        size_bytes=current_size_bytes,
+                        last_accessed=now,
+                    )
+                )
+                total_session_count += 1
+                total_stored_bytes += current_size_bytes
+            else:
+                await session.execute(
+                    update(PrivacyHistorySessionEntity)
+                    .where(PrivacyHistorySessionEntity.id == session_id)
+                    .values(
+                        mapping_bytes=mapping_value_bytes,
+                        size_bytes=current_size_bytes,
+                        last_accessed=now,
+                    )
+                )
+                total_stored_bytes += current_size_bytes - previous_size_bytes
+
+            if (is_new_session or current_size_bytes > previous_size_bytes) and (
+                total_session_count > HISTORY_MAX_SESSIONS
+                or total_stored_bytes > HISTORY_MAX_BYTES
+            ):
+                await session.flush()
+                if not ran_stale_prune:
+                    await self._prune_stale_sessions(session, now)
+                    ran_stale_prune = True
                 session_count, stored_bytes = (
                     await session.execute(
                         select(
@@ -415,52 +553,32 @@ class PrivacyHistory:
                     session_count > HISTORY_MAX_SESSIONS
                     or stored_bytes > HISTORY_MAX_BYTES
                 ):
-                    if not ran_stale_prune:
-                        await self._prune_stale_sessions(session, now)
-                        ran_stale_prune = True
-                        session_count, stored_bytes = (
-                            await session.execute(
-                                select(
-                                    func.count(),
-                                    func.coalesce(
-                                        func.sum(
-                                            PrivacyHistorySessionEntity.size_bytes
-                                        ),
-                                        0,
-                                    ),
-                                )
+                    oldest_sessions = (
+                        await session.execute(
+                            select(
+                                PrivacyHistorySessionEntity.id,
+                                PrivacyHistorySessionEntity.size_bytes,
                             )
-                        ).one()
-                    if (
-                        session_count > HISTORY_MAX_SESSIONS
-                        or stored_bytes > HISTORY_MAX_BYTES
-                    ):
-                        oldest_sessions = (
-                            await session.execute(
-                                select(
-                                    PrivacyHistorySessionEntity.id,
-                                    PrivacyHistorySessionEntity.size_bytes,
-                                )
-                                .where(PrivacyHistorySessionEntity.id != session_id)
-                                .order_by(
-                                    PrivacyHistorySessionEntity.last_accessed,
-                                    PrivacyHistorySessionEntity.id,
-                                )
+                            .where(PrivacyHistorySessionEntity.id != session_id)
+                            .order_by(
+                                PrivacyHistorySessionEntity.last_accessed,
+                                PrivacyHistorySessionEntity.id,
                             )
-                        ).all()
-                        evicted_session_ids = []
-                        for oldest_session_id, oldest_size_bytes in oldest_sessions:
-                            evicted_session_ids.append(oldest_session_id)
-                            session_count -= 1
-                            stored_bytes -= oldest_size_bytes
-                            if (
-                                session_count <= HISTORY_MAX_SESSIONS
-                                and stored_bytes <= HISTORY_MAX_BYTES
-                            ):
-                                break
-                        else:
-                            raise PrivacyHistoryLimitError
-                        await self._delete_sessions(session, evicted_session_ids)
+                        )
+                    ).all()
+                    evicted_session_ids = []
+                    for oldest_session_id, oldest_size_bytes in oldest_sessions:
+                        evicted_session_ids.append(oldest_session_id)
+                        session_count -= 1
+                        stored_bytes -= oldest_size_bytes
+                        if (
+                            session_count <= HISTORY_MAX_SESSIONS
+                            and stored_bytes <= HISTORY_MAX_BYTES
+                        ):
+                            break
+                    else:
+                        raise PrivacyHistoryLimitError
+                    await self._delete_sessions(session, evicted_session_ids)
             if ran_stale_prune:
                 self._last_stale_prune = now
 

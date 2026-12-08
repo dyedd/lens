@@ -1,5 +1,6 @@
 """Bounded local detectors for credentials and personal identifiers."""
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -22,7 +23,18 @@ MAX_PRIVACY_MATCHES = 4096
 REQUEST_MAPPING_MAX_BYTES = 2_000_000
 DETECTION_BUDGET_SECONDS = 0.5
 REQUEST_BLOCKED_MESSAGE = "Request blocked by privacy rules"
-PLACEHOLDER_PATTERN = regex.compile(r"\[\[LENS:[a-z]+:[0-9a-f]{8,16}\]\]")
+PLACEHOLDER_PATTERN = re.compile(r"\[\[L[ceijkpsx]\d{9,18}\]\]")
+_KV_SECRET_KEYWORDS = (
+    "key",
+    "token",
+    "secret",
+    "pass",
+    "pwd",
+    "密码",
+    "口令",
+    "密钥",
+    "令牌",
+)
 SECRET_FIELD_PATTERN = regex.compile(
     r"(?i)^(?:[a-z0-9_.-]*[_.-]|(?-i:[a-z0-9]+(?=[A-Z])))?(?:api[_-]?key|access[_-]?(?:key|token)|"
     r"client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|"
@@ -235,7 +247,7 @@ class PrivacyDetector:
         spans: list[PrivacySpan] = []
         protected = (
             [match.span() for match in PLACEHOLDER_PATTERN.finditer(text)]
-            if "[[LENS:" in text
+            if "[[L" in text
             else []
         )
         if len(protected) > MAX_PRIVACY_MATCHES:
@@ -254,6 +266,7 @@ class PrivacyDetector:
         ):
             spans.append(PrivacySpan(0, len(text), "secrets", "secret"))
         digit_count: int | None = None
+        lower_text: str | None = None
         api_key_pattern_index = 0
         try:
             for rule_id, category, kind, pattern in self.patterns:
@@ -266,8 +279,13 @@ class PrivacyDetector:
                     if is_token_prefix_rule:
                         if not _has_api_key_prefix(text):
                             continue
-                    elif "b" not in text and "B" not in text:
-                        continue
+                    else:
+                        if "b" not in text and "B" not in text:
+                            continue
+                        if lower_text is None:
+                            lower_text = text.lower()
+                        if "bearer" not in lower_text and "basic" not in lower_text:
+                            continue
                 elif rule_id == "jwt":
                     if "eyJ" not in text:
                         continue
@@ -276,6 +294,12 @@ class PrivacyDetector:
                         continue
                 elif rule_id == "kv_secrets":
                     if ":" not in text and "=" not in text and "：" not in text:
+                        continue
+                    if lower_text is None:
+                        lower_text = text.lower()
+                    if not any(
+                        keyword in lower_text for keyword in _KV_SECRET_KEYWORDS
+                    ):
                         continue
                 elif rule_id == "email":
                     if "@" not in text:
@@ -308,8 +332,11 @@ class PrivacyDetector:
                         raise PrivacyError("Privacy match limit exceeded")
                 if monotonic() - started_at > DETECTION_BUDGET_SECONDS:
                     raise PrivacyError("Privacy detection time limit exceeded")
-            for word, category, kind in chain(
-                ((word, "custom", "custom") for word in self.config.words), known_values
+            for term_index, (word, category, kind) in enumerate(
+                chain(
+                    ((word, "custom", "custom") for word in self.config.words),
+                    known_values,
+                )
             ):
                 offset = 0
                 while (position := text.find(word, offset)) >= 0:
@@ -319,8 +346,15 @@ class PrivacyDetector:
                     offset = position + len(word)
                     if len(spans) > MAX_PRIVACY_MATCHES:
                         raise PrivacyError("Privacy match limit exceeded")
-                if monotonic() - started_at > DETECTION_BUDGET_SECONDS:
+                    if monotonic() - started_at > DETECTION_BUDGET_SECONDS:
+                        raise PrivacyError("Privacy detection time limit exceeded")
+                if (
+                    term_index % 32 == 31
+                    and monotonic() - started_at > DETECTION_BUDGET_SECONDS
+                ):
                     raise PrivacyError("Privacy detection time limit exceeded")
+            if monotonic() - started_at > DETECTION_BUDGET_SECONDS:
+                raise PrivacyError("Privacy detection time limit exceeded")
         except (TimeoutError, regex.error) as exc:
             raise PrivacyError("Privacy detection failed") from exc
         accepted: list[PrivacySpan] = []

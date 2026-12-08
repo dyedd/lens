@@ -16,6 +16,7 @@ from sqlalchemy import event, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
+from app.core.privacy_rules import PrivacyError
 from app.gateway.converters.spoke_gemini import DUMMY_THOUGHT_SIGNATURE
 from app.gateway.service.app_state import AppState
 from app.gateway.service.privacy_context import PrivacyContext
@@ -42,6 +43,7 @@ from app.persistence.privacy_history_entities import (
 
 EMAIL = "person@example.test"
 SECRET = "sk-proj-" + "a1b2c3d4" * 5
+PRIVACY_PLACEHOLDER_PATTERN = re.compile(r"\[\[L[ceijkpsx]\d{9,18}\]\]")
 
 
 def privacy_history_session_count(app_state: AppState) -> int:
@@ -216,15 +218,28 @@ def test_fragmented_stream_logs_and_backups(
     if not legacy_backup:
         log = latest_log(client, admin_headers)
         assert log["lifecycle_status"] == "succeeded"
-        assert "generated-pe" not in json.dumps(log)
-        assert "person@" not in json.dumps(log)
+        assert "[privacy" not in (log["response_content"] or "")
+        logged_chunks = json.loads(log["response_content"])
+        assert (
+            "".join(
+                choice.get("delta", {}).get("content", "")
+                for chunk in logged_chunks
+                for choice in chunk.get("choices", [])
+            )
+            == output_email
+        )
+        assert any(
+            item["original"] == EMAIL
+            for hit in log["privacy_summary"]
+            for item in hit["items"]
+        )
     configure(client, admin_headers)
     exported = client.get(
         "/api/admin/backups/export?include_logs=true", headers=admin_headers
     )
     assert exported.status_code == 200, exported.text
-    assert "generated-pe" not in exported.text
-    assert "person@" not in exported.text
+    assert output_email[:12] in exported.text and output_email[12:] in exported.text
+    assert "[privacy" not in exported.text
 
 
 def test_custom_words_preserve_placeholder_log_values(
@@ -258,17 +273,21 @@ def test_custom_words_preserve_placeholder_log_values(
         json={"model": "gpt-4o", "messages": [{"role": "user", "content": "LENS a"}]},
     )
     assert response.status_code == 200
+    assert "LENS" not in sent[0] and "a" not in sent[0]
     assert response.json()["choices"][0]["message"]["content"] == "LENS a"
     log = latest_log(client, admin_headers)
-    assert json.loads(log["request_content"])["messages"][0]["content"] == sent[0]
+    assert json.loads(log["request_content"])["messages"][0]["content"] == "LENS a"
     assert (
         json.loads(log["response_content"])["choices"][0]["message"]["content"]
-        == sent[0]
+        == "LENS a"
     )
+    assert {
+        item["original"] for hit in log["privacy_summary"] for item in hit["items"]
+    } == {"LENS", "a"}
 
 
 @pytest.mark.parametrize("failure", ["truncated", "interrupted"])
-def test_incomplete_stream_log_omits_sensitive_fragments(
+def test_incomplete_stream_log_preserves_captured_content(
     client: TestClient,
     admin_headers: dict[str, str],
     create_site_group_and_key: Callable[..., dict[str, Any]],
@@ -326,11 +345,11 @@ def test_incomplete_stream_log_omits_sensitive_fragments(
     )
     assert response.status_code == 200
     log = latest_log(client, admin_headers)
-    assert "generated-person" not in json.dumps(log)
-    assert "omitted" in log["response_content"]
+    assert "generated-person@" in (log["response_content"] or "")
+    assert "omitted" not in (log["response_content"] or "")
 
 
-def test_html_error_is_cleaned_before_summary_truncation(
+def test_html_error_summary_is_preserved_in_logs(
     client: TestClient,
     admin_headers: dict[str, str],
     create_site_group_and_key: Callable[..., dict[str, Any]],
@@ -361,8 +380,8 @@ def test_html_error_is_cleaned_before_summary_truncation(
         json={"model": "gpt-4o", "messages": [{"role": "user", "content": "hello"}]},
     )
     assert response.status_code == 400
-    assert "classified-business" not in response.text
-    assert "classified-business" not in json.dumps(latest_log(client, admin_headers))
+    assert "classified-business" in response.text
+    assert "classified-business" in json.dumps(latest_log(client, admin_headers))
 
 
 @pytest.mark.parametrize(
@@ -406,7 +425,7 @@ def test_mask_round_trip_and_logs(
     ) -> httpx.Response:
         serialized = body_bytes.decode()
         assert EMAIL not in serialized and SECRET not in serialized
-        tokens = re.findall(r"\[\[LENS:[a-z]+:[0-9a-f]{10,16}\]\]", serialized)
+        tokens = PRIVACY_PLACEHOLDER_PATTERN.findall(serialized)
         assert len(tokens) >= 2
         return httpx.Response(
             200,
@@ -422,8 +441,12 @@ def test_mask_round_trip_and_logs(
     assert response.status_code == 200, response.text
     assert EMAIL in response.text and SECRET in response.text
     log = latest_log(client, admin_headers)
-    assert EMAIL not in json.dumps(log) and SECRET not in json.dumps(log)
+    assert EMAIL in log["request_content"] and SECRET in log["request_content"]
+    assert EMAIL in log["response_content"] and SECRET in log["response_content"]
     assert sum(hit["count"] for hit in log["privacy_summary"]) == 2
+    assert {
+        item["original"] for hit in log["privacy_summary"] for item in hit["items"]
+    } == {EMAIL, SECRET}
 
 
 @pytest.mark.parametrize("action", ["mask", "warn", "block"])
@@ -463,7 +486,7 @@ def test_actions_and_preview_isolation(
     assert len(sent) == (0 if action == "block" else 1)
     if sent:
         assert (EMAIL in sent[0]) == (action == "warn")
-    assert EMAIL not in json.dumps(latest_log(client, admin_headers))
+    assert EMAIL in json.dumps(latest_log(client, admin_headers))
     count = privacy_history_session_count(app_state)
     preview = client.post(
         "/api/admin/settings/privacy/preview",
@@ -471,7 +494,9 @@ def test_actions_and_preview_isolation(
         json={"text": EMAIL, "config": {"enabled": True}},
     )
     assert preview.status_code == 200, preview.text
-    assert EMAIL not in preview.text
+    preview_payload = preview.json()
+    assert EMAIL not in preview_payload["text"]
+    assert preview_payload["hits"][0]["items"][0]["original"] == EMAIL
     assert privacy_history_session_count(app_state) == count
     assert (
         client.post(
@@ -571,7 +596,9 @@ def test_custom_rules_exceptions_and_timeout(
     assert response.status_code == 400
     assert "privacy_error" in response.text
     assert not sent
-    assert "a" * 100 not in json.dumps(latest_log(client, admin_headers))
+    timeout_log = latest_log(client, admin_headers)
+    assert timeout_log["privacy_status"] == "detection_error"
+    assert "a" * 100 in (timeout_log["request_content"] or "")
 
 
 @pytest.mark.parametrize(
@@ -848,8 +875,9 @@ def test_session_recognizes_previously_detected_value(
         assert original in response.text
     if not exempt:
         log = latest_log(client, admin_headers)
-        assert original not in json.dumps(log)
+        assert original in json.dumps(log)
         assert log["privacy_summary"][0]["action"] == action
+        assert log["privacy_summary"][0]["items"][0]["original"] == original
         assert log["privacy_status"] == ("blocked" if action == "block" else "checked")
         if action == "block":
             assert log["privacy_status"] == "blocked"
@@ -1076,7 +1104,18 @@ def test_stream_parallel_tools_and_json_escaping(
     assert all(json.loads(value) == {"value": original} for value in arguments.values())
     log = latest_log(client, admin_headers)
     assert log["lifecycle_status"] == "succeeded"
-    assert original not in json.dumps(log, ensure_ascii=False)
+    assert json.loads(log["request_content"])["messages"][0]["content"] == original
+    logged_arguments = {0: "", 1: ""}
+    for chunk in json.loads(log["response_content"]):
+        for choice in chunk.get("choices", []):
+            for tool in choice.get("delta", {}).get("tool_calls", []):
+                logged_arguments[tool["index"]] += tool.get("function", {}).get(
+                    "arguments", ""
+                )
+    assert all(
+        json.loads(value) == {"value": original} for value in logged_arguments.values()
+    )
+    assert log["privacy_summary"][0]["items"][0]["original"] == original
 
 
 def test_response_reference_session_and_key_isolation(
@@ -1312,7 +1351,10 @@ def test_parameter_override_and_retry_mapping(
         True,
         True,
     ]
-    assert SECRET not in json.dumps(log) and EMAIL not in json.dumps(log)
+    assert SECRET in json.dumps(log) and EMAIL in json.dumps(log)
+    assert {
+        item["original"] for hit in log["privacy_summary"] for item in hit["items"]
+    } >= {EMAIL, SECRET}
 
 
 def test_privacy_block_during_failover_records_attempt_send_state(
@@ -1404,7 +1446,8 @@ def test_privacy_block_during_failover_records_attempt_send_state(
         True,
         False,
     ]
-    assert EMAIL not in json.dumps(log)
+    assert EMAIL in json.dumps(log)
+    assert log["privacy_summary"][0]["items"][0]["original"] == EMAIL
 
 
 @pytest.mark.parametrize(
@@ -1449,7 +1492,7 @@ def test_additional_endpoints(
         body_bytes: bytes,
     ) -> httpx.Response:
         assert EMAIL.encode() not in body_bytes and SECRET.encode() not in body_bytes
-        assert b"[[LENS:" in body_bytes
+        assert b"[[L" in body_bytes
         if path.endswith("edits"):
             assert b"binary-image-untouched" in body_bytes
         return httpx.Response(
@@ -1473,7 +1516,7 @@ def test_additional_endpoints(
     assert response.status_code == 200, response.text
 
 
-def test_backups_scrub_logs_and_preserve_privacy_on_legacy_import(
+def test_backups_preserve_logs_and_privacy_on_legacy_import(
     client: TestClient,
     admin_headers: dict[str, str],
     create_site_group_and_key: Callable[..., dict[str, Any]],
@@ -1516,7 +1559,7 @@ def test_backups_scrub_logs_and_preserve_privacy_on_legacy_import(
         "/api/admin/backups/export?include_logs=true", headers=admin_headers
     )
     assert exported.status_code == 200, exported.text
-    assert original not in exported.text
+    assert original in exported.text
     assert original in json.dumps(latest_log(client, admin_headers))
     dump = exported.json()
     dump["settings"] = [
@@ -1532,7 +1575,7 @@ def test_backups_scrub_logs_and_preserve_privacy_on_legacy_import(
         files={"file": ("legacy.json", json.dumps(dump).encode(), "application/json")},
     )
     assert imported.status_code == 200, imported.text
-    assert original not in json.dumps(latest_log(client, admin_headers))
+    assert original in json.dumps(latest_log(client, admin_headers))
     settings = client.get("/api/admin/settings", headers=admin_headers).json()
     assert (
         json.loads(
@@ -1582,9 +1625,7 @@ def test_native_stream_text_across_events(
         token = (
             EMAIL
             if action == "warn"
-            else re.search(
-                r"\[\[LENS:[a-z]+:[0-9a-f]{10,16}\]\]", body_bytes.decode()
-            ).group()
+            else PRIVACY_PLACEHOLDER_PATTERN.search(body_bytes.decode()).group()
         )
         if protocol == "anthropic":
             events = [
@@ -1697,90 +1738,27 @@ def test_native_stream_text_across_events(
             for part in candidate.get("content", {}).get("parts", [])
         )
     assert text == EMAIL
-    assert "[[LENS:" not in response.text
+    assert "[[L" not in response.text
     log = latest_log(client, admin_headers)
     assert log["lifecycle_status"] == "succeeded"
-    assert EMAIL not in json.dumps(log) and "person@" not in json.dumps(log)
-
-
-@pytest.mark.skip
-@pytest.mark.parametrize("ndjson", [False, True])
-@pytest.mark.parametrize("closed_json", [False, True])
-def test_incomplete_tool_placeholder_fails_without_health_penalty(
-    client: TestClient,
-    admin_headers: dict[str, str],
-    create_site_group_and_key: Callable[..., dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-    ndjson: bool,
-    closed_json: bool,
-) -> None:
-    configure(client, admin_headers)
-    _, _, key = create_site_group_and_key()
-
-    async def send(
-        _client: httpx.AsyncClient,
-        upstream: UpstreamRequest,
-        *,
-        stream: bool,
-        body_bytes: bytes,
-    ) -> httpx.Response:
-        token = json.loads(body_bytes)["messages"][0]["content"]
-        events = [
-            {
-                "choices": [
-                    {
-                        "index": 0,
-                        "delta": {
-                            "tool_calls": [
-                                {
-                                    "index": 0,
-                                    "id": "call_1",
-                                    "type": "function",
-                                    "function": {
-                                        "name": "store",
-                                        "arguments": '{"value":"'
-                                        + token[:22]
-                                        + ('"}' if closed_json else ""),
-                                    },
-                                }
-                            ]
-                        },
-                    }
-                ]
-            },
-            {"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]},
-        ]
-        return httpx.Response(
-            200,
-            content=("\n".join(json.dumps(event) for event in events) + "\n")
-            if ndjson
-            else "".join(f"data: {json.dumps(event)}\n\n" for event in events),
-            headers={
-                "content-type": "application/x-ndjson"
-                if ndjson
-                else "text/event-stream"
-            },
-            request=httpx.Request("POST", upstream.url),
+    assert EMAIL in (log["request_content"] or "")
+    logged_response = json.loads(log["response_content"])
+    if convert_to_chat:
+        logged_text = "".join(
+            choice.get("delta", {}).get("content", "")
+            for chunk in logged_response
+            for choice in chunk.get("choices", [])
         )
-
-    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
-    response = client.post(
-        "/v1/chat/completions",
-        headers=gateway_headers(key),
-        json={
-            "model": "gpt-4o",
-            "stream": True,
-            "messages": [{"role": "user", "content": EMAIL}],
-        },
-    )
-    if ndjson:
-        frames = [json.loads(line) for line in response.text.splitlines() if line]
-        assert frames[-1]["error"]["type"] == "privacy_error"
-    assert "privacy" in response.text.lower()
-    assert '"finish_reason":"tool_calls"' not in response.text
-    assert latest_log(client, admin_headers)["lifecycle_status"] == "failed"
-    routes = client.get("/api/admin/routes", headers=admin_headers).json()
-    assert not any(entry.get("last_error_category") for entry in routes["health"])
+    elif protocol == "gemini":
+        logged_text = "".join(
+            part.get("text", "")
+            for candidate in logged_response.get("candidates", [])
+            for part in candidate.get("content", {}).get("parts", [])
+        )
+    else:
+        logged_text = json.dumps(logged_response)
+    assert EMAIL in logged_text
+    assert log["privacy_summary"][0]["items"][0]["original"] == EMAIL
 
 
 def test_stream_preserves_literal_brackets(
@@ -1903,9 +1881,7 @@ def test_stream_signed_content_replay(
         token = (
             EMAIL
             if initial_action == "warn"
-            else re.search(
-                r"\[\[LENS:[a-z]+:[0-9a-f]{10,16}\]\]", body_bytes.decode()
-            ).group()
+            else PRIVACY_PLACEHOLDER_PATTERN.search(body_bytes.decode()).group()
         )
         if protocol == "anthropic":
             signed.update(
@@ -2184,9 +2160,10 @@ def test_restoration_uses_current_mapping_and_preserves_unknown_tokens() -> None
     """Restoration must see newly added mappings and keep unknown tokens literal."""
     context = PrivacyContext(PrivacyConfig(enabled=True), "privacy-restoration-test")
     first_token = context.mask_text(EMAIL)
+    assert PRIVACY_PLACEHOLDER_PATTERN.fullmatch(first_token)
     assert context.restore_text(first_token) == EMAIL
     second_token = context.mask_text("second@example.test")
-    unknown_token = "[[LENS:email:0000000000]]"
+    unknown_token = "[[Le000000000]]"
     assert context.restore_text(f"{first_token} {second_token} {unknown_token}") == (
         f"{EMAIL} second@example.test {unknown_token}"
     )
@@ -3073,27 +3050,222 @@ def test_history_active_load_is_read_only_and_save_verifies_unknown_mappings(
 
     async def exercise() -> None:
         history = app_state.privacy_history
-        await history.save("gateway", "scope", {"[[LENS:email:11111111]]": EMAIL}, {})
+        await history.save("gateway", "scope", {"[[Le111111111]]": EMAIL}, {})
         statements.clear()
         event.listen(
             app_state.engine.sync_engine, "before_cursor_execute", before_execute
         )
         try:
             loaded = await history.load("gateway", "scope", [])
-            assert loaded.mapping == {"[[LENS:email:11111111]]": EMAIL}
+            assert loaded.mapping == {"[[Le111111111]]": EMAIL}
         finally:
             event.remove(
                 app_state.engine.sync_engine, "before_cursor_execute", before_execute
             )
-        assert statements == ["SELECT", "SELECT"]
+        assert statements == ["SELECT"]
 
         with pytest.raises(PrivacyHistoryUnavailableError):
             await history.save(
                 "gateway",
                 "scope",
-                {"[[LENS:email:11111111]]": "tampered@example.test"},
+                {"[[Le111111111]]": "tampered@example.test"},
                 {},
                 known_placeholders=frozenset(),
             )
 
     run_async(exercise())
+
+
+def test_compact_placeholder_collision_expansion_and_overflow() -> None:
+    """Compact placeholders expand from 9 to 18 digits on collision and fail closed past 18."""
+    context = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
+    seed_context = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
+    seed_context.scope = context.scope
+    base_token = seed_context.mask_text(EMAIL)
+    prefix = base_token[:4]
+    digits = base_token[4:-2]
+    assert len(digits) == 9
+
+    probe_context = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
+    probe_context.scope = context.scope
+    probe_context.mapping = {
+        f"{prefix}{digits}]]": "collision-9@example.test",
+    }
+    expanded_12 = probe_context.mask_text(EMAIL)
+    assert expanded_12.startswith(prefix) and expanded_12.endswith("]]")
+    assert len(expanded_12[4:-2]) == 12
+    full_digits_prefix = expanded_12[4:-2]
+
+    probe_15 = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
+    probe_15.scope = context.scope
+    probe_15.mapping = {
+        f"{prefix}{full_digits_prefix[:9]}]]": "c9@example.test",
+        f"{prefix}{full_digits_prefix}]]": "c12@example.test",
+    }
+    expanded_15 = probe_15.mask_text(EMAIL)
+    assert len(expanded_15[4:-2]) == 15
+    digits_15 = expanded_15[4:-2]
+
+    probe_18 = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
+    probe_18.scope = context.scope
+    probe_18.mapping = {
+        f"{prefix}{digits_15[:9]}]]": "c9@example.test",
+        f"{prefix}{digits_15[:12]}]]": "c12@example.test",
+        f"{prefix}{digits_15}]]": "c15@example.test",
+    }
+    expanded_18 = probe_18.mask_text(EMAIL)
+    assert len(expanded_18[4:-2]) == 18
+    assert probe_18.restore_text(expanded_18) == EMAIL
+
+    probe_18.mapping[expanded_18] = "c18@example.test"
+    probe_18._placeholder_cache.clear()
+    probe_18._known_values_count = -1
+    with pytest.raises(PrivacyError, match="collision"):
+        probe_18.mask_text(EMAIL)
+
+
+def test_stream_fragmentation_placeholder_boundaries() -> None:
+    """Streaming restoration handles split boundaries for compact placeholders."""
+
+    async def exercise() -> None:
+        context = PrivacyContext(PrivacyConfig(enabled=True), "stream-boundary-test")
+        first_token = context.mask_text(EMAIL)
+        second_token = context.mask_text("second@example.test")
+
+        chunks = [
+            f"{first_token[:1]}",
+            f"{first_token[1:2]}",
+            f"{first_token[2:6]}",
+            f"{first_token[6:-2]}",
+            f"{first_token[-2:]}{second_token[:5]}",
+            f"{second_token[5:-1]}",
+            f"{second_token[-1:]} [[unknown]] [",
+            "[literal] [[Le000000000]]",
+        ]
+        sse_frames = "".join(
+            "data: "
+            + json.dumps(
+                {
+                    "choices": [
+                        {"index": 0, "delta": {"content": part}, "finish_reason": None}
+                    ]
+                }
+            )
+            + "\n\n"
+            for part in chunks
+        ) + (
+            "data: "
+            + json.dumps(
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            )
+            + "\n\ndata: [DONE]\n\n"
+        )
+
+        async def byte_chunks() -> AsyncIterator[bytes]:
+            encoded = sse_frames.encode()
+            for offset in range(0, len(encoded), 5):
+                yield encoded[offset : offset + 5]
+
+        capture = StreamCapture(
+            capture_body=False,
+            chat_expected_choices=1,
+            deadline=RequestDeadline(0.0, 10.0, 10.0),
+            detection_rules=(),
+        )
+        restored_bytes = b"".join(
+            [
+                chunk
+                async for chunk in restore_privacy_stream(
+                    byte_chunks(),
+                    context,
+                    ProtocolKind.OPENAI_CHAT,
+                    capture,
+                    ndjson=False,
+                )
+            ]
+        ).decode()
+        restored_text = "".join(
+            choice.get("delta", {}).get("content", "")
+            for line in restored_bytes.splitlines()
+            if line.startswith("data: ") and line != "data: [DONE]"
+            for choice in json.loads(line[6:]).get("choices", [])
+        )
+        assert (
+            restored_text
+            == f"{EMAIL}second@example.test [[unknown]] [[literal] [[Le000000000]]"
+        )
+
+    run_async(exercise())
+
+
+def test_disabled_privacy_context_skips_detector_and_leaves_content_untouched() -> None:
+    """Disabled PrivacyContext avoids constructing PrivacyDetector and acts as a no-op."""
+    context = PrivacyContext(PrivacyConfig(enabled=False), "disabled-secret")
+    assert context.detector is None
+    assert context.status == "disabled"
+    assert context.mask_text(f"{EMAIL} {SECRET}") == f"{EMAIL} {SECRET}"
+    assert context.restore_text("[[Le123456789]]") == "[[Le123456789]]"
+    payload = {"messages": [{"role": "user", "content": EMAIL}]}
+    assert context.prepare(payload, ProtocolKind.OPENAI_CHAT) is payload
+    assert context.restore(payload, ProtocolKind.OPENAI_CHAT) is payload
+
+
+def test_sealed_history_compression_limits_and_corruption(
+    app_state: AppState,
+) -> None:
+    """Compressed sealed history enforces logical byte limits and fails closed on corruption."""
+
+    async def exercise() -> None:
+        history = app_state.privacy_history
+        context = PrivacyContext(
+            PrivacyConfig(enabled=True),
+            "sealed-compression-secret",
+            history=history,
+            session_id="sealed-session",
+        )
+        long_text = "x" * 2048
+        node = {
+            "type": "thinking",
+            "thinking": long_text,
+            "signature": "sig-compressed-1",
+        }
+        context.restore({"content": [node]}, ProtocolKind.ANTHROPIC)
+        assert context.sealed["sig-compressed-1"].startswith(b"\x01")
+        assert context.sealed_bytes == len(json.dumps([node], ensure_ascii=True))
+        await context.persist_history()
+
+        resumed = PrivacyContext(
+            PrivacyConfig(enabled=True),
+            "sealed-compression-secret",
+            history=history,
+            session_id="sealed-session",
+        )
+        await resumed.load_references(
+            {"messages": [{"role": "assistant", "content": [node]}]}
+        )
+        assert resumed.sealed_bytes == context.sealed_bytes
+        resumed.sealed["sig-compressed-1"] = b"\x01corrupted-zlib-payload"
+        with pytest.raises(PrivacyError) as exc_info:
+            resumed.prepare(
+                {"messages": [{"role": "assistant", "content": [node]}]},
+                ProtocolKind.ANTHROPIC,
+            )
+        assert exc_info.value.status == "history_error"
+
+    run_async(exercise())
+
+
+def test_prefilter_rules_preserve_kv_and_bearer_detection() -> None:
+    """Prefiltered kv_secrets and Bearer/Basic rules detect mixed-case and Chinese secrets."""
+    context = PrivacyContext(PrivacyConfig(enabled=True), "prefilter-secret")
+    samples = [
+        "Authorization: bearer Abc12345_token",
+        "authorization: BASIC ZGVtbzpwYXNz",
+        "Api_Key = my_secret_value_123",
+        "密码：hunter2_secret",
+        'accessToken: "quoted-secret-999"',
+    ]
+    for sample in samples:
+        masked = context.mask_text(sample)
+        assert masked != sample
+        assert context.restore_text(masked) == sample

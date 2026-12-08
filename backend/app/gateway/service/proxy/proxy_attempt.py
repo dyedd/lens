@@ -274,12 +274,29 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
         run.effective_user_agent = effective_user_agent_from_headers(
             upstream.headers, request.upstream_user_agent
         )
+        if (
+            run.log_body_enabled
+            and request.privacy.config.enabled
+            and request.privacy.mapping
+        ):
+            upstream_request_content = dump_log_json(
+                request.privacy.restore_for_log(upstream.json_body, channel.protocol)
+            )
     except UpstreamRequestError as exc:
+        error_request_content = exc.request_content
+        if (
+            error_request_content is not None
+            and request.privacy.config.enabled
+            and request.privacy.mapping
+        ):
+            error_request_content = dump_log_json(
+                request.privacy.restore_for_log(upstream_body, channel.protocol)
+            )
         return await _record_target_failure(
             run,
             exc,
             upstream_body=upstream_body,
-            request_content=exc.request_content,
+            request_content=error_request_content,
         )
     except HTTPException as exc:
         return await _record_target_failure(
@@ -415,6 +432,7 @@ async def _finish_attempt(
             target=target,
             was_probe=run.was_probe,
         )
+        run.log_ctx.body = {}
         return result.response
 
     await run.log_ctx.record_success(
@@ -497,11 +515,6 @@ async def _finalize_stream_request(
     target: RouteTarget,
     was_probe: bool,
 ) -> None:
-    if log_ctx.privacy is not None and result.stream_capture is not None:
-        result.stream_capture.errors[:] = [
-            log_ctx.privacy.clean_log(error) or "Stream failed"
-            for error in result.stream_capture.errors
-        ]
     outcome = stream_log_outcome(result, result.stream_capture)
     try:
         _record_stream_route_health(
@@ -627,11 +640,7 @@ async def _record_target_failure(
     request_content: str | None = None,
 ) -> Response | None:
     channel = run.target.channel
-    message = format_channel_error(
-        run.request.privacy.clean_log(
-            str(exc.detail) if exc.detail is not None else None
-        )
-    )
+    message = format_channel_error(str(exc.detail) if exc.detail is not None else None)
     policy = _failure_policy(exc)
     if (
         policy is not None

@@ -498,9 +498,7 @@ async def _prepare_proxy_context(
         history=app_state.privacy_history,
         session_id=session_id,
     )
-    request_content = (
-        dump_log_json(body) if log_body_enabled and not privacy.config.enabled else None
-    )
+    request_content = dump_log_json(body) if log_body_enabled else None
     inbound_ua = sanitize_user_agent(inbound_user_agent)
     upstream_user_agent = (
         inbound_ua
@@ -599,9 +597,8 @@ async def proxy_protocol(
     app_state.active_requests[log_ctx.request_log_id] = log_ctx.cancellation
     try:
         await privacy.load_references(body)
-        if runtime["relay_log_body_enabled"] and privacy.config.enabled:
-            log_ctx.request_content = privacy.clean_log(dump_log_json(body))
         body = privacy.prepare(body, protocol)
+        log_ctx.body = body
         access_error = await _check_gateway_model_access(
             protocol=protocol,
             gateway_key=gateway_key,
