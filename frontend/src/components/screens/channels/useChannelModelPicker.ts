@@ -113,7 +113,8 @@ export function useChannelModelPicker({
     for (const config of editor.protocolConfigs) {
       const address = editor.base_urls.find(
         (url) => url.id === config.base_url_id,
-      )!;
+      );
+      if (!address) continue;
       for (const credentialId of config.credential_ids) {
         if (rule && credentialId !== rule.credentialId) continue;
         const index = editor.credentials.findIndex(
@@ -188,12 +189,14 @@ export function useChannelModelPicker({
           ? result.value.flatMap((item) => {
               const credentialIndex = credentialIndexById.get(
                 item.credential_id,
-              )!;
+              );
+              if (credentialIndex === undefined) return [];
               const credential = editor.credentials[credentialIndex];
               return targets[index].configs.flatMap((config) => {
                 const address = editor.base_urls.find(
                   (url) => url.id === config.base_url_id,
-                )!;
+                );
+                if (!address) return [];
                 const existing = config.models.find(
                   (model) =>
                     model.credential_id === item.credential_id &&

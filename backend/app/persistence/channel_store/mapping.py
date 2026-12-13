@@ -248,8 +248,7 @@ async def load_sites(
     session: AsyncSession, site_ids: list[str] | None = None
 ) -> list[SiteConfig]:
     rows = await fetch_site_rows(session, site_ids=site_ids)
-    sites = build_site_configs(rows)
-    return sites
+    return build_site_configs(rows)
 
 
 async def site_name_keys(session: AsyncSession) -> set[str]:

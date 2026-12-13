@@ -21,10 +21,19 @@
       "preset": "recommended",
       "suspicious": {
         "noArrayIndexKey": "off",
-        "noDocumentCookie": "warn"
+        "noDocumentCookie": "warn",
+        "noExplicitAny": "error"
       },
       "style": {
-        "noNonNullAssertion": "off"
+        "noNonNullAssertion": "error",
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": {
+            "deniedGlobals": {
+              "fetch": "Use apiRequest or apiFetch from @/lib/api/client instead of raw fetch."
+            }
+          }
+        }
       },
       "performance": {
         "noAccumulatingSpread": "warn"
@@ -42,6 +51,16 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["**/src/lib/api/client.ts", "**/*.test.*"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": "off"
+          }
+        }
+      }
+    },
     {
       "includes": ["**/src/components/ui/**"],
       "linter": {

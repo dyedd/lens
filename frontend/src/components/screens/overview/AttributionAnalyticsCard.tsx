@@ -341,6 +341,7 @@ export function AttributionAnalyticsCard({
                     dimension,
                     zh,
                   );
+                  const rate = successRate(row);
                   return (
                     <Fragment key={row.key}>
                       <TableRow
@@ -400,9 +401,7 @@ export function AttributionAnalyticsCard({
                         </TableCell>
                         {[
                           formatCompact(row.requests),
-                          successRate(row) === null
-                            ? "—"
-                            : `${(successRate(row)! * 100).toFixed(1)}%`,
+                          rate === null ? "—" : `${(rate * 100).toFixed(1)}%`,
                           row.cache_hit_rate === null
                             ? "—"
                             : `${(row.cache_hit_rate * 100).toFixed(1)}%`,

@@ -46,13 +46,31 @@ exclude = ["app/alembic"]
 
 [tool.ruff.lint]
 select = [
-    "E",  # pycodestyle errors
-    "W",  # pycodestyle warnings
-    "F",  # pyflakes
-    "I",  # isort
-    "B",  # flake8-bugbear
-    "C4", # flake8-comprehensions
-    "UP", # pyupgrade
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+    "ANN001",
+    "ANN201",
+    "ANN202",
+    "ANN204",
+    "ANN205",
+    "ANN206",
+    "ERA001",
+    "G004",
+    "N801",
+    "N802",
+    "N803",
+    "N806",
+    "N815",
+    "PGH004",
+    "RUF100",
+    "RET504",
+    "S110",
+    "T201",
 ]
 ignore = [
     "E501",  # line length is handled by the formatter
@@ -64,6 +82,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Package facades may re-export their documented public surface.
 "**/__init__.py" = ["F401"]
+"app/cli.py" = ["T201"]
+"tests/**" = ["ANN001", "ANN201", "ANN202", "ANN204", "ANN205", "ANN206", "T201"]
 
 [project.scripts]
 lens = "app.cli:main"

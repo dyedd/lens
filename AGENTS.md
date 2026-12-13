@@ -61,7 +61,15 @@ pnpm exec biome check --write <paths>
 
 Add tests only when requested, required by repository guidance, or needed to verify specific behavior that existing tests do not cover. Run relevant existing tests and checks, and verify that the requested behavior works as intended.
 
-Follow the [lens-testing skill](.agents/skills/lens-testing/SKILL.md) for backend HTTP test conventions. Choose the applicable commands below according to the changed component.
+Choose the applicable commands below according to the changed component.
+
+### Backend HTTP tests
+
+- Put API tests in `backend/tests/api/test_<area>_api.py` and send requests through the `client` fixture so they exercise the actual routes and middleware.
+- Prioritize successful workflows through core endpoints. An admin CRUD test may cover listing, creation, retrieval, update, and deletion. Test gateway requests and responses through the corresponding public protocol endpoints.
+- Prepare state through public endpoints or shared fixtures from `backend/tests/conftest.py`. Reuse `admin_headers`, `create_site`, `create_model_group`, `create_gateway_key`, and `create_site_group_and_key`.
+- Use the temporary SQLite database provided by `app_state`. Its default setup skips the application lifespan. Follow `backend/tests/api/test_lifecycle_api.py` when a test needs real startup or shutdown behavior.
+- Mock upstream I/O at `app.gateway.service.proxy.proxy_upstream._send_upstream` for proxy-flow tests. Return an HTTP response or stream so authentication, routing, protocol conversion, and request logging remain in the tested path. Mock `app.gateway.service.proxy_routes.proxy_protocol` when testing protocol-endpoint dispatch alone.
 
 For documentation-only changes, verify local links.
 
