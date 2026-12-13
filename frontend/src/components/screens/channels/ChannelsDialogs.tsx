@@ -109,7 +109,6 @@ export function ChannelsDialogs({
           onDelete={editor.removeAggregateModel}
           onTest={modelTest.openAggregateModelTest}
           testing={modelTest.testingModel}
-          detecting={picker.detecting}
           detectionProgress={picker.detectionProgress}
           onDetectProtocols={picker.detectModelProtocols}
           onCancelDetect={picker.cancelProtocolDetection}
@@ -133,7 +132,6 @@ export function ChannelsDialogs({
             locale={locale}
             channelName={editor.form.name}
             loading={picker.fetching}
-            importing={picker.detecting}
             onOpenChange={onRemoteModelsOpenChange}
             onLoad={picker.discoverRemoteCatalog}
             onImport={picker.importRemoteModels}

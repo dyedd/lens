@@ -63,7 +63,6 @@ type Props = {
   onDelete: (key: string) => void;
   onTest: (key: string) => void;
   testing: boolean;
-  detecting: boolean;
   detectionProgress: ProtocolDetectionProgress | null;
   onDetectProtocols: (keys: string[]) => Promise<void>;
   onCancelDetect: () => void;
@@ -111,7 +110,6 @@ function ChannelModelsBody({
   onDelete,
   onTest,
   testing,
-  detecting,
   detectionProgress,
   onDetectProtocols,
   onCancelDetect,
@@ -171,15 +169,12 @@ function ChannelModelsBody({
   );
   const selectedCount = selectedKeys.length;
   const sortOptions = modelSortOptions(locale);
-  const activeProgress = detecting ? detectionProgress : null;
-  const showSelectionDetecting = selectedCount > 0 && detecting;
-  const detectingLabel = activeProgress
+  const detecting = detectionProgress !== null;
+  const detectingLabel = detectionProgress
     ? locale === "zh-CN"
-      ? `识别中 ${activeProgress.completed}/${activeProgress.total}`
-      : `Detecting ${activeProgress.completed}/${activeProgress.total}`
-    : locale === "zh-CN"
-      ? "识别中..."
-      : "Detecting...";
+      ? `识别中 ${detectionProgress.completed}/${detectionProgress.total}`
+      : `Detecting ${detectionProgress.completed}/${detectionProgress.total}`
+    : null;
 
   function applyBulkProtocols() {
     if (!bulkProtocols.length || selectedCount === 0 || detecting) return;
@@ -359,7 +354,7 @@ function ChannelModelsBody({
                   ? "识别协议"
                   : "Detect"}
             </Button>
-            {activeProgress ? (
+            {detecting ? (
               <Button
                 type="button"
                 size="xs"
@@ -428,7 +423,7 @@ function ChannelModelsBody({
               : `Showing ${visibleModels.length} of ${models.length} models`}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {activeProgress && selectedCount === 0 ? (
+            {detecting && selectedCount === 0 ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -457,7 +452,7 @@ function ChannelModelsBody({
                 ? locale === "zh-CN"
                   ? "保存中..."
                   : "Saving..."
-                : detecting && !showSelectionDetecting
+                : detecting && selectedCount === 0
                   ? detectingLabel
                   : locale === "zh-CN"
                     ? "保存"

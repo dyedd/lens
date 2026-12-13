@@ -172,7 +172,6 @@ function PickerWorkflow({
         onDelete={() => {}}
         onTest={() => {}}
         testing={false}
-        detecting={picker.detecting}
         detectionProgress={picker.detectionProgress}
         onDetectProtocols={picker.detectModelProtocols}
         onCancelDetect={picker.cancelProtocolDetection}
@@ -188,7 +187,6 @@ function PickerWorkflow({
           locale="en-US"
           channelName={form.name}
           loading={picker.fetching}
-          importing={picker.detecting}
           onOpenChange={setRemoteOpen}
           onLoad={picker.discoverRemoteCatalog}
           onImport={(items) => {
@@ -311,6 +309,27 @@ describe("channel model discovery workflow", () => {
     ]);
   });
 
+  it("lets users edit and save a model without a context window or extra requests on import", async () => {
+    const fetchModels = vi.fn(async () =>
+      Response.json([{ ...createModelResult()[0], context_window: null }]),
+    );
+    vi.stubGlobal("fetch", fetchModels);
+    await renderWorkflow();
+
+    await clickButton("Fetch model list");
+    await waitFor(() => Boolean(findButton("model-from-primary")));
+    await clickButton("model-from-primary");
+    fetchModels.mockClear();
+    await clickButton("Add selected 1");
+
+    expect(fetchModels).not.toHaveBeenCalled();
+    expect(findButton("OpenAI Chat")?.disabled).toBe(false);
+    expect(findButton("Save")?.disabled).toBe(false);
+    expect(screenText("model-protocols")).toBe(
+      "protocol-1/credential-primary/model-from-primary:openai_chat|protocol-2/credential-primary/model-from-primary:openai_chat",
+    );
+  });
+
   it("ignores discovery results that arrive after cancel", async () => {
     const pendingResponses: Array<{
       baseUrlId: string;
@@ -417,7 +436,7 @@ describe("channel model discovery workflow", () => {
     expect(onImport).not.toHaveBeenCalled();
   });
 
-  it("renders multi-protocol discovery rows and filters incompatible protocols on pinned URLs", async () => {
+  it("shows protocols only after import and filters incompatible protocols on pinned URLs", async () => {
     const form = createChannelForm();
     form.base_urls = [
       { id: "url-default", url: "https://default.example/v1", kind: "default" },
@@ -465,9 +484,10 @@ describe("channel model discovery workflow", () => {
     const headers = Array.from(document.querySelectorAll("th")).map((cell) =>
       cell.textContent?.trim(),
     );
-    expect(headers).toContain("Protocol");
+    expect(headers).not.toContain("Protocol");
     const row = findButton("claude-sonnet-4")?.closest("tr");
-    expect(row?.textContent).toContain("OpenAI Chat, Anthropic");
+    expect(row?.textContent).not.toContain("OpenAI Chat");
+    expect(row?.textContent).not.toContain("Anthropic");
 
     await clickButton("claude-sonnet-4");
     await clickButton("Add selected 1");
@@ -525,7 +545,7 @@ describe("channel model discovery workflow", () => {
     await clickButton("gpt-4o");
     await clickButton("Added (1)");
     const existingRow = findButton("claude-sonnet-4")?.closest("tr");
-    expect(existingRow?.textContent).toContain("Anthropic");
+    expect(existingRow?.textContent).not.toContain("Anthropic");
     expect(existingRow?.textContent).toContain("Added");
     expect(existingRow?.textContent).not.toContain("OpenAI Chat");
 

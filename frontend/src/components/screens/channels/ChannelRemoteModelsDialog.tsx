@@ -15,8 +15,6 @@ import {
 } from "@/components/ui/Table";
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import { TruncatedTooltip } from "@/components/ui/Tooltip";
-import type { ProtocolKind } from "@/lib/api/protocols";
-import { PROTOCOL_LIST, protocolLabel } from "@/lib/protocols";
 import { CredentialBadges } from "./CredentialBadges";
 import { formatBaseUrlLabel } from "./channelDisplay";
 import { modelSourceKey } from "./channelModels";
@@ -30,7 +28,6 @@ type CatalogFilter = "new" | "bound" | "all";
 type CatalogRow = {
   name: string;
   status: "new" | "partial" | "bound";
-  protocols: ProtocolKind[];
   sources: RemoteModelItem[];
 };
 
@@ -39,7 +36,6 @@ type Props = {
   locale: Locale;
   channelName: string;
   loading: boolean;
-  importing: boolean;
   onOpenChange: (open: boolean) => void;
   onLoad: (signal: AbortSignal) => Promise<RemoteModelCatalog | null>;
   onImport: (items: PickerModelItem[]) => void;
@@ -57,7 +53,6 @@ export function ChannelRemoteModelsDialog({
   locale,
   channelName,
   loading,
-  importing,
   onOpenChange,
   onLoad,
   onImport,
@@ -102,7 +97,6 @@ export function ChannelRemoteModelsDialog({
     if (!catalog) return [];
     const sourcesByName = Map.groupBy(catalog.items, (item) => item.model_name);
     return Array.from(sourcesByName, ([name, sources]): CatalogRow => {
-      const protocolSet = new Set(sources.map((source) => source.protocol));
       const boundCount = sources.filter((source) =>
         catalog.boundSources.has(modelSourceKey(source)),
       ).length;
@@ -114,9 +108,6 @@ export function ChannelRemoteModelsDialog({
             : boundCount > 0
               ? "partial"
               : "new",
-        protocols: PROTOCOL_LIST.filter((protocol) =>
-          protocolSet.has(protocol),
-        ),
         sources,
       };
     });
@@ -136,14 +127,10 @@ export function ChannelRemoteModelsDialog({
             (filter === "bound"
               ? row.status === "bound"
               : row.status !== "bound")) &&
-          (!keyword ||
-            row.name.toLowerCase().includes(keyword) ||
-            row.protocols.some((protocol) =>
-              protocolLabel(protocol, locale).toLowerCase().includes(keyword),
-            )),
+          (!keyword || row.name.toLowerCase().includes(keyword)),
       )
       .sort((left, right) => left.name.localeCompare(right.name));
-  }, [filter, locale, query, rows]);
+  }, [filter, query, rows]);
   const selectableNames = visibleRows.map((row) => row.name);
   const allSelected =
     selectableNames.length > 0 &&
@@ -205,21 +192,13 @@ export function ChannelRemoteModelsDialog({
               type="button"
               size="sm"
               className="tabular-nums"
-              disabled={loading || importing || selectedCount === 0}
+              disabled={loading || selectedCount === 0}
               onClick={importSelected}
             >
-              {importing ? (
-                <RefreshCw className="size-3.5 animate-spin" />
-              ) : (
-                <CloudDownload className="size-3.5" />
-              )}
-              {importing
-                ? locale === "zh-CN"
-                  ? "后台识别中..."
-                  : "Detecting in background..."
-                : locale === "zh-CN"
-                  ? `加入所选 ${selectedCount}`
-                  : `Add selected ${selectedCount}`}
+              <CloudDownload className="size-3.5" />
+              {locale === "zh-CN"
+                ? `加入所选 ${selectedCount}`
+                : `Add selected ${selectedCount}`}
             </Button>
           </>
         }
@@ -249,9 +228,7 @@ export function ChannelRemoteModelsDialog({
                 onClear={() => setQuery("")}
                 clearLabel={locale === "zh-CN" ? "清除搜索" : "Clear search"}
                 placeholder={
-                  locale === "zh-CN"
-                    ? "搜索模型名或协议..."
-                    : "Search model name or protocol..."
+                  locale === "zh-CN" ? "搜索模型名..." : "Search model name..."
                 }
                 className="max-w-none min-w-40 flex-1 sm:w-56"
               />
@@ -271,7 +248,7 @@ export function ChannelRemoteModelsDialog({
             </div>
           </div>
           <div className="max-h-[min(52vh,480px)] overflow-y-auto">
-            <Table className="min-w-[680px] table-fixed">
+            <Table className="min-w-[520px] table-fixed">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="w-[44px]">
@@ -307,9 +284,6 @@ export function ChannelRemoteModelsDialog({
                   <TableHead className="w-[144px]">
                     {locale === "zh-CN" ? "API Key" : "Keys"}
                   </TableHead>
-                  <TableHead className="w-[176px]">
-                    {locale === "zh-CN" ? "上游协议" : "Protocol"}
-                  </TableHead>
                   <TableHead className="w-[96px]">
                     {locale === "zh-CN" ? "状态" : "Status"}
                   </TableHead>
@@ -319,7 +293,7 @@ export function ChannelRemoteModelsDialog({
                 {visibleRows.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
                     <TableCell
-                      colSpan={5}
+                      colSpan={4}
                       className="h-24 text-center text-muted-foreground"
                     >
                       {loading
@@ -333,9 +307,10 @@ export function ChannelRemoteModelsDialog({
                   </TableRow>
                 ) : (
                   visibleRows.map((row) => {
-                    const protocolsText = row.protocols
-                      .map((protocol) => protocolLabel(protocol, locale))
-                      .join(", ");
+                    const sourceDetails = row.sources.map(
+                      (source) =>
+                        `${source.credentialTitle} · ${formatBaseUrlLabel(source.baseUrl)}`,
+                    );
                     return (
                       <TableRow key={row.name}>
                         <TableCell className="w-[44px]">
@@ -369,22 +344,9 @@ export function ChannelRemoteModelsDialog({
                               ).values(),
                             ]}
                             totalCount={catalog?.credentialCount ?? 0}
-                            details={row.sources.map(
-                              (source) =>
-                                `${source.credentialTitle} · ${formatBaseUrlLabel(source.baseUrl)} · ${protocolLabel(source.protocol, locale)}`,
-                            )}
+                            details={[...new Set(sourceDetails)]}
                             locale={locale}
                           />
-                        </TableCell>
-                        <TableCell className="w-[176px] py-1.5 text-xs text-foreground">
-                          <TruncatedTooltip
-                            content={protocolsText}
-                            contentClassName="z-[110] max-w-sm break-words"
-                          >
-                            <span className="block truncate">
-                              {protocolsText || "—"}
-                            </span>
-                          </TruncatedTooltip>
                         </TableCell>
                         <TableCell className="w-[96px] text-xs text-muted-foreground">
                           {statusLabel(row.status, locale)}
