@@ -22,7 +22,7 @@ import {
   endpointSupportsProtocol,
   rebuildProtocolConfigs,
 } from "./channelFormConversion";
-import { modelSourceKey, protocolConfigModelKey } from "./channelModels";
+import { modelSourceKey } from "./channelModels";
 import {
   applyDetectedProtocols,
   buildProtocolDetectionTargets,
@@ -47,8 +47,6 @@ export type RemoteModelCatalog = {
   credentialCount: number;
 };
 
-const CONTEXT_DETECTION_CHUNK_SIZE = 1000;
-
 type CredentialModelRule = { credentialId: string; pattern: string };
 
 export function useChannelModelPicker({
@@ -64,19 +62,13 @@ export function useChannelModelPicker({
 }) {
   const [fetching, setFetching] = useState(false);
   const catalogSignal = useRef<AbortSignal | null>(null);
-  const [detectingContext, setDetectingContext] = useState(false);
   const [detectionProgress, setDetectionProgress] =
     useState<ProtocolDetectionProgress | null>(null);
-  const contextController = useRef<AbortController | null>(null);
   const protocolController = useRef<AbortController | null>(null);
-  const detecting = detectingContext || detectionProgress !== null;
 
   useEffect(() => {
     if (sessionKey === null) return;
     return () => {
-      contextController.current?.abort();
-      contextController.current = null;
-      setDetectingContext(false);
       protocolController.current?.abort();
       protocolController.current = null;
       setDetectionProgress(null);
@@ -277,31 +269,10 @@ export function useChannelModelPicker({
   }
 
   function importRemoteModels(items: PickerModelItem[]) {
-    if (
-      contextController.current ||
-      protocolController.current ||
-      !items.length
-    )
-      return;
+    if (protocolController.current || !items.length) return;
     items = [
       ...new Map(items.map((item) => [modelSourceKey(item), item])).values(),
     ];
-    const existingSources = new Set(
-      form.protocolConfigs.flatMap((config) =>
-        config.models.map((model) => protocolConfigModelKey(config, model)),
-      ),
-    );
-    const newModels = items.filter(
-      (item) =>
-        !existingSources.has(
-          protocolConfigModelKey({ id: item.protocol_config_id }, item),
-        ),
-    );
-    const addedSources = new Set(
-      newModels.map((item) =>
-        protocolConfigModelKey({ id: item.protocol_config_id }, item),
-      ),
-    );
     setForm((current) => {
       const configs = rebuildProtocolConfigs(current);
       const enabledByCredential = new Map<string, Map<string, boolean>>();
@@ -360,80 +331,6 @@ export function useChannelModelPicker({
       };
       return { ...next, protocolConfigs: rebuildProtocolConfigs(next) };
     });
-
-    const contextNames = [
-      ...new Set(
-        newModels
-          .filter((item) => item.context_window === null)
-          .map((item) => item.model_name),
-      ),
-    ];
-    if (!contextNames.length) return;
-    const controller = new AbortController();
-    contextController.current = controller;
-    setDetectingContext(true);
-    const { signal } = controller;
-    const progress = toast.loading(
-      locale === "zh-CN"
-        ? "正在后台识别上下文"
-        : "Detecting context windows in the background",
-    );
-    const requests = Array.from(
-      { length: Math.ceil(contextNames.length / CONTEXT_DETECTION_CHUNK_SIZE) },
-      (_, index) =>
-        apiRequest<Record<string, number | null>>(
-          "/admin/model-context-detections",
-          {
-            method: "POST",
-            signal,
-            body: JSON.stringify({
-              model_names: contextNames.slice(
-                index * CONTEXT_DETECTION_CHUNK_SIZE,
-                (index + 1) * CONTEXT_DETECTION_CHUNK_SIZE,
-              ),
-            }),
-          },
-        ).then((windows) => {
-          if (signal.aborted) return;
-          setForm((current) => {
-            if (signal.aborted) return current;
-            return {
-              ...current,
-              protocolConfigs: current.protocolConfigs.map((config) => ({
-                ...config,
-                models: config.models.map((model) => {
-                  const key = protocolConfigModelKey(config, model);
-                  const contextWindow = windows[model.model_name];
-                  return addedSources.has(key) &&
-                    model.context_window === null &&
-                    contextWindow != null
-                    ? { ...model, context_window: contextWindow }
-                    : model;
-                }),
-              })),
-            };
-          });
-        }),
-    );
-    void Promise.allSettled(requests)
-      .then((results) => {
-        if (signal.aborted) return;
-        const failure = results.find((result) => result.status === "rejected");
-        if (failure)
-          toast.warning(
-            locale === "zh-CN"
-              ? "部分上下文未能自动识别，可稍后重试"
-              : "Some context windows could not be detected; retry later",
-            { description: getApiErrorMessage(failure.reason, "") },
-          );
-      })
-      .finally(() => {
-        toast.dismiss(progress);
-        if (contextController.current === controller) {
-          contextController.current = null;
-          setDetectingContext(false);
-        }
-      });
   }
 
   async function applyModelPattern(
@@ -441,12 +338,7 @@ export function useChannelModelPicker({
     pattern: string,
     signal: AbortSignal,
   ): Promise<boolean> {
-    if (
-      signal.aborted ||
-      contextController.current ||
-      protocolController.current
-    )
-      return false;
+    if (signal.aborted || protocolController.current) return false;
     const trimmed = pattern.trim();
     if (!trimmed) return false;
     const rule = { credentialId, pattern: trimmed };
@@ -464,13 +356,7 @@ export function useChannelModelPicker({
 
   /** Probes selected models sequentially by URL and applies only verified protocols. */
   async function detectModelProtocols(keys: string[]) {
-    if (
-      contextController.current ||
-      protocolController.current ||
-      !keys.length
-    ) {
-      return;
-    }
+    if (protocolController.current || !keys.length) return;
     const selected = new Set(keys);
     const { hasSelectedModel, targets } = buildProtocolDetectionTargets(
       form,
@@ -599,7 +485,6 @@ export function useChannelModelPicker({
 
   return {
     fetching,
-    detecting,
     detectionProgress,
     cancelProtocolDetection,
     discoverRemoteCatalog,
