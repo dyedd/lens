@@ -49,11 +49,12 @@ Destructive UI is a tint, not a billboard: `bg-destructive/10 text-destructive`.
 | Role | Token | Weight | Size | Line Height | Where |
 |------|-------|--------|------|-------------|-------|
 | micro | `text-[11px]` | 500 | 11px | 1 | Table headers, version chips |
-| caption | `text-xs` | 400 | 12px | 20px | Table cells, dialog description, pagination, field hints |
+| caption | `text-xs` | 400 | 12px | 20px | Compact pagination, field hints, and captions |
 | label | `text-xs` / `text-sm` | 400–500 | 12–14px | 1–1.25 | Field labels (`text-xs font-normal text-muted-foreground` in dense forms) |
-| body | `text-sm` | 400 | 14px | 20px | Dialogs, settings copy, buttons, nav items |
+| control | `text-[13px]` | 400–500 | 13px | 20px | Buttons, inputs, table cells, dialog and sheet content |
+| body | `text-sm` | 400 | 14px | 20px | Settings prose and popover content |
 | title | `.page-title` / `text-base font-semibold` | 600 | 16px | 22px | Top-level view headings |
-| section | `.page-section-title` / `text-sm font-semibold` | 600 | 14px | 20px | Overview blocks, dialog title, settings section |
+| section | `.page-section-title` / `text-sm font-semibold` | 600 | 14px | 19px | Overview blocks, dialog title, settings section |
 | stat | `text-base md:text-lg font-semibold tabular-nums` | 600 | 16–18px | 1.25 | Overview metric value |
 | display | — | — | — | — | Not used. This is not a marketing type system. |
 
@@ -92,7 +93,7 @@ Reuse the primitives in `../frontend/src/components/ui`. Do not restyle a one-of
 ### Primary Button
 **Role:** One committing action per view or footer
 
-`variant="default"` `size="sm"` in dialogs/sheets (`h-7`), `size="default"` (`h-8`) in page toolbars. `rounded-lg`, Lens cobalt fill (`bg-primary`), `text-sm font-medium`, no shadow. Ghost or secondary cancel sits to its left.
+`variant="default"` `size="sm"` in dialogs/sheets (`h-7`), `size="default"` (`h-8`) in page toolbars. `rounded-lg`, Lens cobalt fill (`bg-primary`), `text-[13px] font-medium`, no shadow. Ghost or secondary cancel sits to its left.
 
 ### Secondary & Ghost Buttons
 - **Secondary:** `bg-secondary text-secondary-foreground` (`#EEEDE7` oat fill, no border) for subtle pill/button actions.
@@ -112,15 +113,15 @@ Left: `共 N 条，第 X / Y 页` / `N items, page X / Y`. Right: ghost prev, gh
 ### Data Table Shell
 **Role:** Tabular data
 
-`Table` paints `rounded-xl border border-border/70 bg-card`. Header `text-[11px] font-medium text-muted-foreground` on `bg-muted/45`. Cells `text-xs` / `text-sm`. Do **not** wrap `Table` in another `rounded-md border`.
+`Table` provides a responsive horizontal scroll wrapper. For a card-style table surface, put one `rounded-xl border border-border/70 bg-card` shell around it. `TableHeader` uses the `data-table-header` surface from `globals.css`; `TableHead` uses `text-xs`, and `TableCell` defaults to `text-[13px]`. Do **not** add a second border around an existing table shell.
 
 ### Soft Paper Wells & Cards
 - **Quiet Well (`Card` / `OverviewStatCard` / charts):** `rounded-xl bg-muted/55`, no extra border, `shadow-none`. Lets warm alabaster and oat tones separate content effortlessly without boxy borders.
 - **Inset well:** `rounded-md bg-muted/45`, no border, `shadow-none`. Used for nested form blocks, empty states, and expanded code/JSON previews.
 
 ### Dialog & Sheet Panels
-- **Dialog:** Overlay `bg-black/50`. Panel `rounded-lg border border-border/70 bg-background/96 p-5 shadow-xl backdrop-blur`, default `sm:max-w-[560px]`. Footer right-aligned, default buttons forced to `h-7`.
-- **Sheet (Inspector Drawer):** Overlay `bg-black/45`. Edge-docked architectural drawer (`inset-y-0 right-0 h-dvh border-l border-border/75 bg-background shadow-2xl`, `sm:max-w-[540px]`–`[620px]`). Structured `border-b` header (`px-6 py-4`) and `border-t` footer (`px-6 py-3.5`) with comfortable `h-8` actions.
+- **Dialog:** Overlay `bg-black/50`. Panel `rounded-lg border border-border/70 bg-background/96 p-5 text-[13px] shadow-xl backdrop-blur`, default `sm:max-w-[520px]`. Footer right-aligned, default buttons forced to `h-7`.
+- **Sheet (Inspector Drawer):** Overlay `bg-black/45`. Edge-docked drawer (`inset-y-0 right-0 h-dvh border-l border-border/75 bg-background shadow-2xl`, default `sm:max-w-[480px]`). Structured `border-b` header (`px-6 py-4`) and `border-t` footer (`px-6 py-3.5`) with `h-8` actions.
 
 ### Editor Form & Member Layout
 - Group primary configuration fields into a quiet `rounded-xl bg-muted/50 p-4` card using a 2-column grid for paired choices (e.g., Group Type + Routing Strategy, Channel Name + Tags) and inline hint tooltips (`SettingsHint`) instead of stacked prose blocks.

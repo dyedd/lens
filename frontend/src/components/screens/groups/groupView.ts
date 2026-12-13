@@ -194,7 +194,12 @@ export function buildGroupRows(groups: ModelGroup[]): GroupRow[] {
   }
   return groups.map((group) => {
     const routeGroupId = group.route_group_id?.trim() ?? "";
-    if (!routeGroupId) return executionRowsById.get(group.id)!;
+    if (!routeGroupId) {
+      return (
+        executionRowsById.get(group.id) ??
+        buildExecutionRow(group, similarById.get(group.id) ?? [])
+      );
+    }
     const items = group.items
       .slice()
       .sort((left, right) => left.sort_order - right.sort_order);

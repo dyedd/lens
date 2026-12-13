@@ -573,16 +573,17 @@ export function ChannelCredentialSection({
                               .filter((config) =>
                                 config.credential_ids.includes(credential.id),
                               )
-                              .map((config) => (
-                                <SelectItem key={config.id} value={config.id}>
-                                  {formatEndpointLabel(
-                                    form.base_urls.find(
-                                      (url) => url.id === config.base_url_id,
-                                    )!,
-                                    locale,
-                                  )}
-                                </SelectItem>
-                              ))}
+                              .flatMap((config) => {
+                                const address = form.base_urls.find(
+                                  (url) => url.id === config.base_url_id,
+                                );
+                                if (!address) return [];
+                                return [
+                                  <SelectItem key={config.id} value={config.id}>
+                                    {formatEndpointLabel(address, locale)}
+                                  </SelectItem>,
+                                ];
+                              })}
                           </SelectContent>
                         </Select>
                         {credential.rate_source === "newapi" ? (

@@ -12,7 +12,7 @@ lens/
 │   ├── alembic.ini                 # Alembic 数据库迁移配置
 │   ├── pyproject.toml              # Python 包与 ruff / pytest 配置
 │   ├── app/                        # 核心后端源码
-│   └── tests/                      # API 与单元测试（遵循 lens-testing 规范）
+│   └── tests/                      # API 与单元测试
 ├── frontend/
 │   ├── src/                        # React 19 + TypeScript 控制台源码
 │   └── package.json                # pnpm 脚本与依赖
