@@ -1,14 +1,12 @@
 """Protocol content boundaries for rule privacy transformations."""
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 
 from app.models.protocols import ProtocolKind
 
 TextTransform = Callable[[str, str], str]
-SealedTransform = Callable[[dict[str, Any]], dict[str, Any]]
-SIGNATURE_FIELDS = ("signature", "thoughtSignature", "encrypted_content")
 ANTHROPIC_TOOL_TYPES = {"tool_use", "server_tool_use", "mcp_tool_use"}
 _TEXT_FIELDS = {
     "text",
@@ -42,8 +40,6 @@ _CONTENT_FIELDS = {
     "item",
     "response",
     "content_block",
-}
-_TOOL_FIELDS = {
     "tools",
     "functions",
     "function_declarations",
@@ -63,19 +59,67 @@ _SCHEMA_FIELDS = {
 }
 
 
-def signed_nodes(value: Any) -> Iterator[dict[str, Any]]:
-    if isinstance(value, dict):
-        if any(
-            isinstance(value.get(field), str) and value[field]
-            for field in SIGNATURE_FIELDS
-        ):
-            yield value
-        for field in _CONTENT_FIELDS | _TOOL_FIELDS:
-            if field in value:
-                yield from signed_nodes(value[field])
-    elif isinstance(value, list):
-        for child in value:
-            yield from signed_nodes(child)
+def _is_tool_data(node: dict[str, Any], name: str) -> bool:
+    return (
+        name in {"args", "arguments"}
+        or (name == "input" and node.get("type") in ANTHROPIC_TOOL_TYPES)
+        or (name == "response" and "name" in node)
+        or (
+            name == "output"
+            and node.get("type") in {"function_call_output", "custom_tool_call_output"}
+        )
+    )
+
+
+def _is_signed_node(node: dict[str, Any], protocol: ProtocolKind) -> bool:
+    signature_field = {
+        ProtocolKind.OPENAI_RESPONSES: "encrypted_content",
+        ProtocolKind.ANTHROPIC: "signature",
+        ProtocolKind.GEMINI: "thoughtSignature",
+    }.get(protocol)
+    if not signature_field or not isinstance(node.get(signature_field), str):
+        return False
+    if protocol == ProtocolKind.OPENAI_RESPONSES:
+        return node.get("type") == "reasoning"
+    if protocol == ProtocolKind.ANTHROPIC:
+        return node.get("type") == "thinking"
+    return "functionCall" in node or bool(node.get("thought"))
+
+
+def transform_latest_content(
+    body: dict[str, Any], protocol: ProtocolKind, transform: TextTransform
+) -> dict[str, Any]:
+    field = {
+        ProtocolKind.OPENAI_CHAT: "messages",
+        ProtocolKind.OPENAI_RESPONSES: "input",
+        ProtocolKind.ANTHROPIC: "messages",
+        ProtocolKind.GEMINI: "contents",
+    }.get(protocol)
+    if field is None or not isinstance(body.get(field), list):
+        return transform_content(body, protocol, transform)
+
+    entries = body[field]
+    current_start = max(len(entries) - 1, 0)
+    if protocol == ProtocolKind.OPENAI_RESPONSES and (
+        body.get("previous_response_id") or body.get("conversation")
+    ):
+        current_start = 0
+    elif protocol == ProtocolKind.OPENAI_CHAT:
+        while current_start > 0 and entries[current_start - 1].get("role") in {
+            "tool",
+            "function",
+        }:
+            current_start -= 1
+
+    remaining = {key: value for key, value in body.items() if key != field}
+    result = transform_content(remaining, protocol, transform)
+    transformed_entries = list(entries)
+    for index in range(current_start, len(entries)):
+        transformed_entries[index] = transform_content(
+            entries[index], protocol, transform
+        )
+    result[field] = transformed_entries
+    return result
 
 
 def transform_business(
@@ -107,7 +151,8 @@ def transform_content(
     value: Any,
     protocol: ProtocolKind,
     transform: TextTransform,
-    sealed: SealedTransform | None = None,
+    *,
+    preserve_signed_tokens: tuple[str, ...] = (),
 ) -> Any:
     def schema_descriptions(schema: Any) -> Any:
         if isinstance(schema, dict):
@@ -130,27 +175,23 @@ def transform_content(
             return [visit(child) for child in node]
         if not isinstance(node, dict):
             return node
-        if sealed is not None and any(node.get(field) for field in SIGNATURE_FIELDS):
-            return sealed(node)
+        if (
+            preserve_signed_tokens
+            and _is_signed_node(node, protocol)
+            and any(
+                token in json.dumps(node, ensure_ascii=False)
+                for token in preserve_signed_tokens
+            )
+        ):
+            return node
         result = dict(node)
         for name, child in node.items():
             if name in _TEXT_FIELDS and isinstance(child, str):
                 result[name] = transform(child, "")
-            elif name == "arguments" and isinstance(child, str):
-                result[name] = transform_json_text(child, transform)
-            elif (
-                name in {"args", "arguments"}
-                or (name == "input" and node.get("type") in ANTHROPIC_TOOL_TYPES)
-                or (name == "response" and "name" in node)
-            ):
-                result[name] = transform_business(child, transform)
-            elif name == "output" and node.get("type") in {
-                "function_call_output",
-                "custom_tool_call_output",
-            }:
+            elif _is_tool_data(node, name):
                 result[name] = (
                     transform_json_text(child, transform)
-                    if isinstance(child, str)
+                    if name in {"arguments", "output"} and isinstance(child, str)
                     else transform_business(child, transform)
                 )
             elif name == "content" and (
@@ -161,7 +202,7 @@ def transform_content(
                     if isinstance(child, str)
                     else visit(child)
                 )
-            elif name in _CONTENT_FIELDS | _TOOL_FIELDS:
+            elif name in _CONTENT_FIELDS:
                 result[name] = visit(child)
             elif name in _SCHEMA_FIELDS:
                 result[name] = schema_descriptions(child)

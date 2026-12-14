@@ -18,6 +18,7 @@ from ..privacy_content import ANTHROPIC_TOOL_TYPES
 from ..privacy_context import PrivacyContext
 from .capture import StreamCapture
 from .privacy_content import stream_text_fields
+from .types import OPENAI_RESPONSES_TERMINAL_EVENTS
 
 MAX_PRIVACY_STREAM_FIELDS = 256
 
@@ -38,6 +39,23 @@ class PrivacyStreamRestorer:
         self, text: str, identity: tuple[Any, ...], *, json_string: bool = False
     ) -> str:
         if not self.context.mapping:
+            return text
+        if (
+            (
+                self.protocol == ProtocolKind.ANTHROPIC
+                and identity[0] == "block"
+                and identity[2] == "thinking"
+            )
+            or (
+                self.protocol == ProtocolKind.OPENAI_RESPONSES
+                and "reasoning" in identity[-1]
+            )
+            or (
+                self.protocol == ProtocolKind.GEMINI
+                and identity[0] == "candidate"
+                and identity[-1] is True
+            )
+        ):
             return text
         text = self.pending.pop(identity, "") + text
         retained = 0
@@ -163,13 +181,15 @@ class PrivacyStreamRestorer:
                         self.blocks[identity] = {
                             "functionCall": deepcopy(part["functionCall"])
                         }
-                        part["functionCall"] = self.context.restore(
-                            part["functionCall"], self.protocol
-                        )
+                        if not part.get("thoughtSignature"):
+                            part["functionCall"] = self.context.restore(
+                                part["functionCall"], self.protocol
+                            )
                     if part.get("thoughtSignature"):
                         block = self.blocks.pop(identity, {})
                         block["thoughtSignature"] = part["thoughtSignature"]
-                        self.context.restore(block, self.protocol)
+                        restored = self.context.restore(block, self.protocol)
+                        part["thoughtSignature"] = restored["thoughtSignature"]
 
         for field in stream_text_fields(result, self.protocol):
             if self.protocol == ProtocolKind.OPENAI_RESPONSES:
@@ -222,26 +242,24 @@ class PrivacyStreamRestorer:
                 self.complete()
                 self.blocks.clear()
         elif self.protocol == ProtocolKind.OPENAI_RESPONSES:
-            if event_type.endswith(".done"):
-                self.complete(
-                    ("item", result.get("item_id", result.get("output_index", 0)))
-                )
-                result = self.context.restore(result, self.protocol)
+            is_done = event_type.endswith(".done")
+            if is_done:
+                item_id = result.get("item_id", result.get("output_index", 0))
+                self.complete(("item", item_id))
                 self.response_templates = {
                     identity: template
                     for identity, template in self.response_templates.items()
-                    if identity[1]
-                    != result.get("item_id", result.get("output_index", 0))
+                    if identity[1] != item_id
                 }
+            if is_done or event_type == "response.output_item.added":
+                result = self.context.restore(result, self.protocol)
             if isinstance(result.get("response"), dict):
-                if event_type in {
-                    "response.completed",
-                    "response.failed",
-                    "response.incomplete",
-                }:
+                is_terminal = event_type in OPENAI_RESPONSES_TERMINAL_EVENTS
+                if is_terminal or event_type == "response.failed":
                     self.complete()
                 result["response"] = self.context.restore(
-                    result["response"], self.protocol
+                    result["response"],
+                    self.protocol,
                 )
         elif self.protocol == ProtocolKind.GEMINI:
             for candidate_index, candidate in enumerate(result.get("candidates") or []):
@@ -311,8 +329,6 @@ async def restore_privacy_stream(
             restored = restorer.payload(payload, copy_payload=False)
         except Exception as exc:
             raise PrivacyError("Privacy response event could not be restored") from exc
-        if context.pending_references:
-            await context.persist_history()
         return drain() + encode(restored, prefix)
 
     try:

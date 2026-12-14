@@ -24,7 +24,7 @@ features:
     details: 通过执行组与别名组解耦客户端模型名，支持故障切换、平滑轮询、协议转换与推理强度后缀。
     link: /guide/model-groups
   - title: 可观测性与隐私保护
-    details: 追踪每次上游尝试、首字延迟与成本倍率，提供基于本地规则的隐私脱敏与可逆恢复。
+    details: 追踪每次上游尝试、首字延迟与成本倍率，提供基于本地规则的隐私脱敏与请求内恢复。
     link: /guide/monitoring
   - title: 工作流与源码解析
     details: 从请求编排、Unified IR 协议转换、熔断状态机到前后端模块与扩展配方，完整拆解源码实现。

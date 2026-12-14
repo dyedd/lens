@@ -48,7 +48,7 @@
 1. **网关密钥认证**（`service/auth.py :: get_current_gateway_key`）：按 `Authorization: Bearer` → `x-api-key` → `x-goog-api-key` 顺序提取凭证，校验启用状态、过期时间与累计费用上限（`spent_cost_usd < max_cost_usd`）。失败直接返回 `401`，**不生成请求日志**。
 2. **上下文准备**（`proxy_flow.py :: _prepare_proxy_context`）：并发加载运行时渠道列表与 `RuntimeSettings`，初始化请求级共享预算 `RequestDeadline`、同步路由器配置（`apply_router_settings`）、构建 `PrivacyContext`，并规范化透传 `User-Agent`。
 3. **解析模型名与推理后缀**（`model_name_parser.py :: parse_model_name`）：从 `"daily-chat(high)"` 拆出基础模型名 `daily-chat` 与显式推理意图 `high`（若括号内容非法直接返回 `400 invalid_model`）。
-4. **创建日志行与隐私预处理**：写入一条状态为 `connecting` 的 `request_logs` 记录，并在 `app_state.active_requests` 注册 `RequestCancellation`；加载会话历史映射并执行 `privacy.prepare()`（`block` 命中直接报错中止，不计入路由惩罚）；检查该网关密钥的模型权限白名单（`forbidden_model` → `403`）。
+4. **创建日志行与隐私预处理**：写入一条状态为 `connecting` 的 `request_logs` 记录，并在 `app_state.active_requests` 注册 `RequestCancellation`；执行 `privacy.prepare()`（`block` 命中直接报错中止，不计入路由惩罚）；检查该网关密钥的模型权限白名单（`forbidden_model` → `403`）。
 
 ### 阶段 2：路由规划与候选筛选
 

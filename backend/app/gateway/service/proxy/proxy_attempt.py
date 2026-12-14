@@ -248,11 +248,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
         upstream_body.pop("stream", None)
 
     if protocol_converted or override_rules:
-        upstream_body = request.privacy.prepare(
-            upstream_body,
-            channel.protocol,
-            verify_signed=not protocol_converted,
-        )
+        upstream_body = request.privacy.prepare(upstream_body, channel.protocol)
     try:
         upstream, body_bytes, upstream_request_content = prepare_upstream_request(
             channel,
@@ -328,7 +324,6 @@ async def _send_attempt(
     plan = run.plan
     target = run.target
     channel = prepared.channel
-    await request.privacy.persist_history(only_changes=True)
     run.attempt.reasoning_effort = prepared.reasoning_effort
     try:
         response_context = UpstreamResponseContext(

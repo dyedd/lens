@@ -1,23 +1,15 @@
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
-from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 from conftest import gateway_headers, run_async, valid_site_payload
 from fastapi.testclient import TestClient
-from sqlalchemy import event, func, select
-from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import settings
-from app.core.privacy_rules import PrivacyError
-from app.gateway.converters.spoke_gemini import DUMMY_THOUGHT_SIGNATURE
 from app.gateway.service.app_state import AppState
 from app.gateway.service.privacy_context import PrivacyContext
 from app.gateway.service.proxy import proxy_upstream
@@ -28,32 +20,10 @@ from app.gateway.upstream_request import UpstreamRequest
 from app.models.privacy import PrivacyConfig
 from app.models.protocols import ProtocolKind
 from app.models.settings import SettingItem
-from app.persistence import privacy_history as history_store
-from app.persistence.privacy_history import (
-    PrivacyHistory,
-    PrivacyHistoryKind,
-    PrivacyHistoryLimitError,
-    PrivacyHistoryUnavailableError,
-)
-from app.persistence.privacy_history_entities import (
-    PrivacyHistoryMappingEntity,
-    PrivacyHistoryReferenceEntity,
-    PrivacyHistorySessionEntity,
-)
 
 EMAIL = "person@example.test"
 SECRET = "sk-proj-" + "a1b2c3d4" * 5
 PRIVACY_PLACEHOLDER_PATTERN = re.compile(r"\[\[L[ceijkpsx]\d{9,18}\]\]")
-
-
-def privacy_history_session_count(app_state: AppState) -> int:
-    async def count() -> int:
-        async with app_state.session_factory() as session:
-            return await session.scalar(
-                select(func.count()).select_from(PrivacyHistorySessionEntity)
-            )
-
-    return run_async(count())
 
 
 def configure(client: Any, admin_headers: dict[str, str], **config: Any) -> None:
@@ -454,7 +424,6 @@ def test_actions_and_preview_isolation(
     client: TestClient,
     admin_headers: dict[str, str],
     create_site_group_and_key: Callable[..., dict[str, Any]],
-    app_state: AppState,
     monkeypatch: pytest.MonkeyPatch,
     action: str,
 ) -> None:
@@ -487,7 +456,6 @@ def test_actions_and_preview_isolation(
     if sent:
         assert (EMAIL in sent[0]) == (action == "warn")
     assert EMAIL in json.dumps(latest_log(client, admin_headers))
-    count = privacy_history_session_count(app_state)
     preview = client.post(
         "/api/admin/settings/privacy/preview",
         headers=admin_headers,
@@ -497,7 +465,6 @@ def test_actions_and_preview_isolation(
     preview_payload = preview.json()
     assert EMAIL not in preview_payload["text"]
     assert preview_payload["hits"][0]["items"][0]["original"] == EMAIL
-    assert privacy_history_session_count(app_state) == count
     assert (
         client.post(
             "/api/admin/settings/privacy/preview", json={"text": EMAIL}
@@ -750,6 +717,48 @@ def test_tool_content_preserves_structure(
                 ],
             },
         ]
+    history_field = {
+        "openai_chat": "messages",
+        "openai_responses": "input",
+        "anthropic": "messages",
+        "gemini": "contents",
+    }[protocol]
+    if protocol == "openai_chat":
+        body[history_field].extend(
+            [
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_2",
+                            "type": "function",
+                            "function": {"name": "lookup", "arguments": "{}"},
+                        },
+                        {
+                            "id": "call_3",
+                            "type": "function",
+                            "function": {"name": "lookup", "arguments": "{}"},
+                        },
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "call_2", "content": EMAIL},
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_3",
+                    "content": "second@example.test",
+                },
+            ]
+        )
+        current_count = 2
+    else:
+        body[history_field].append(
+            {"role": "user", "content": EMAIL}
+            if protocol != "gemini"
+            else {"role": "user", "parts": [{"text": EMAIL}]}
+        )
+        current_count = 1
+    prior_entries = json.loads(json.dumps(body[history_field][:-current_count]))
 
     async def send(
         _client: httpx.AsyncClient,
@@ -760,8 +769,21 @@ def test_tool_content_preserves_structure(
     ) -> httpx.Response:
         outgoing = json.loads(body_bytes)
         serialized = json.dumps(outgoing)
-        assert serialized.count(EMAIL) == 1
-        assert SECRET not in serialized and "otherwise-unrecognized" not in serialized
+        current_entries = outgoing[history_field][-current_count:]
+        assert outgoing[history_field][:-current_count] == prior_entries
+        assert SECRET in json.dumps(outgoing[history_field][:-current_count])
+        assert all(
+            "second@example.test" not in json.dumps(entry) for entry in current_entries
+        )
+        if protocol == "openai_chat":
+            assert all(
+                PRIVACY_PLACEHOLDER_PATTERN.fullmatch(entry["content"])
+                for entry in current_entries
+            )
+        else:
+            assert SECRET not in json.dumps(current_entries[-1])
+        assert "otherwise-unrecognized" in serialized
+        assert EMAIL in json.dumps(outgoing[history_field][:-current_count])
         assert '"name": "store"' in serialized
         assert '"model": "native-model"' in serialized or protocol == "gemini"
         result = response_body(protocol, "ok")
@@ -816,107 +838,29 @@ def test_tool_content_preserves_structure(
         assert restored["input"] == arguments
 
 
-@pytest.mark.parametrize("action", ["mask", "warn", "block"])
-@pytest.mark.parametrize("exempt", [False, True])
-def test_session_recognizes_previously_detected_value(
-    client: TestClient,
-    admin_headers: dict[str, str],
-    create_site_group_and_key: Callable[..., dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-    action: str,
-    exempt: bool,
-) -> None:
-    original = "cedar-lantern-42"
-    configure(client, admin_headers)
-    _, _, key = create_site_group_and_key()
-    sent: list[str] = []
-
-    async def send(
-        _client: httpx.AsyncClient,
-        upstream: UpstreamRequest,
-        *,
-        stream: bool,
-        body_bytes: bytes,
-    ) -> httpx.Response:
-        text = json.loads(body_bytes)["messages"][0]["content"]
-        sent.append(text)
-        return httpx.Response(
-            200,
-            json=response_body("openai_chat", text),
-            request=httpx.Request("POST", upstream.url),
-        )
-
-    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
-    headers = {**gateway_headers(key), "x-lens-session-id": "known-secret"}
-    body = {
-        "model": "gpt-4o",
-        "messages": [{"role": "user", "content": f"secret = {original}"}],
-    }
-    response = client.post("/v1/chat/completions", headers=headers, json=body)
-    assert response.status_code == 200, response.text
-    assert original in response.text and original not in sent[0]
-    token = sent[0].removeprefix("secret = ")
-
-    configure(
-        client,
-        admin_headers,
-        action=action,
-        exceptions=[original] if exempt else [],
-    )
-    body["messages"][0]["content"] = f"Use {original} when connecting."
-    response = client.post("/v1/chat/completions", headers=headers, json=body)
-    if action == "block" and not exempt:
-        assert response.status_code == 400, response.text
-        assert len(sent) == 1
-    else:
-        assert response.status_code == 200, response.text
-        expected = original if action == "warn" or exempt else token
-        assert sent[1] == f"Use {expected} when connecting."
-        assert original in response.text
-    if not exempt:
-        log = latest_log(client, admin_headers)
-        assert original in json.dumps(log)
-        assert log["privacy_summary"][0]["action"] == action
-        assert log["privacy_summary"][0]["items"][0]["original"] == original
-        assert log["privacy_status"] == ("blocked" if action == "block" else "checked")
-        if action == "block":
-            assert log["privacy_status"] == "blocked"
-            assert log["attempts"] == []
-            filtered = client.get(
-                "/api/admin/request-logs/page",
-                params={"privacy": "blocked"},
-                headers=admin_headers,
-            ).json()
-            assert filtered["total"] == 1
-            assert filtered["items"][0]["id"] == log["id"]
-
-
-@pytest.mark.parametrize("vendor_text", ["vendor-context", "vendor@example.test"])
-def test_signed_gemini_function_call_roundtrip(
+def test_privacy_toggle_uses_only_the_current_responses_request(
     client: TestClient,
     admin_headers: dict[str, str],
     create_site: Callable[..., dict[str, Any]],
     create_model_group: Callable[..., dict[str, Any]],
     create_gateway_key: Callable[..., dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
-    app_state: AppState,
-    vendor_text: str,
 ) -> None:
-    configure(client, admin_headers)
-    create_site(valid_site_payload(protocols=["gemini"], model_name="native-model"))
+    configure(client, admin_headers, enabled=False)
+    create_site(valid_site_payload(protocols=["openai_responses"], model_name="native"))
     create_model_group(
         name="public-model",
         items=[
             {
-                "channel_id": "pc-1_gemini",
+                "channel_id": "pc-1_openai_responses",
                 "credential_id": "cred-1",
-                "model_name": "native-model",
+                "model_name": "native",
                 "enabled": True,
             }
         ],
     )
-    vendor_part = None
-    calls = 0
+    sent: list[dict[str, Any]] = []
+    followup_token = ""
 
     async def send(
         _client: httpx.AsyncClient,
@@ -925,62 +869,315 @@ def test_signed_gemini_function_call_roundtrip(
         stream: bool,
         body_bytes: bytes,
     ) -> httpx.Response:
-        nonlocal vendor_part, calls
-        calls += 1
+        nonlocal followup_token
         outgoing = json.loads(body_bytes)
-        if calls == 1:
-            token = outgoing["contents"][0]["parts"][0]["text"]
-            vendor_part = {
-                "functionCall": {
-                    "name": "store",
-                    "args": {"email": token, "vendor": vendor_text},
-                },
-                "thoughtSignature": "signature-private",
-            }
-            return httpx.Response(
-                200,
-                json={
-                    "candidates": [
-                        {
-                            "content": {"role": "model", "parts": [vendor_part]},
-                            "finishReason": "STOP",
-                        }
-                    ]
-                },
-                request=httpx.Request("POST", upstream.url),
+        sent.append(outgoing)
+        if len(sent) == 1:
+            text = EMAIL
+        elif len(sent) == 2:
+            serialized = json.dumps(outgoing)
+            assert outgoing["previous_response_id"] == "resp-1"
+            assert EMAIL not in serialized
+            assert "first-new@example.test" not in serialized
+            assert "next@example.test" not in serialized
+            tokens = PRIVACY_PLACEHOLDER_PATTERN.findall(serialized)
+            assert len(set(tokens)) == 2
+            assert all(
+                PRIVACY_PLACEHOLDER_PATTERN.fullmatch(entry)
+                for entry in outgoing["input"]
             )
-        assert outgoing["contents"][1]["parts"][0] == vendor_part
+            followup_token = outgoing["input"][1]
+            text = followup_token
+        elif len(sent) == 3:
+            assert outgoing["previous_response_id"] == "resp-2"
+            assert EMAIL in json.dumps(outgoing)
+            assert outgoing["input"] == EMAIL
+            text = followup_token
+        else:
+            assert outgoing["previous_response_id"] == f"resp-{len(sent) - 1}"
+            assert EMAIL not in json.dumps(outgoing)
+            assert len(PRIVACY_PLACEHOLDER_PATTERN.findall(json.dumps(outgoing))) == 1
+            text = followup_token
+        response = response_body("openai_responses", text)
+        response["id"] = f"resp-{len(sent)}"
+        return httpx.Response(
+            200, json=response, request=httpx.Request("POST", upstream.url)
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    key = create_gateway_key()
+    path = "/v1/responses"
+    first = client.post(
+        path,
+        headers=gateway_headers(key),
+        json={"model": "public-model", "input": EMAIL},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["output"][0]["content"][0]["text"] == EMAIL
+    assert sent[0]["input"] == EMAIL
+
+    configure(client, admin_headers, enabled=True)
+    second = client.post(
+        path,
+        headers=gateway_headers(key),
+        json={
+            "model": "public-model",
+            "previous_response_id": first.json()["id"],
+            "input": ["first-new@example.test", "next@example.test"],
+        },
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["output"][0]["content"][0]["text"] == "next@example.test"
+
+    configure(client, admin_headers, enabled=False)
+    third = client.post(
+        path,
+        headers=gateway_headers(key),
+        json={
+            "model": "public-model",
+            "previous_response_id": second.json()["id"],
+            "input": EMAIL,
+        },
+    )
+    assert third.status_code == 200, third.text
+    assert third.json()["output"][0]["content"][0]["text"] == followup_token
+    assert sent[2]["input"] == EMAIL
+
+    configure(client, admin_headers, enabled=True)
+    fourth = client.post(
+        path,
+        headers=gateway_headers(key),
+        json={
+            "model": "public-model",
+            "previous_response_id": third.json()["id"],
+            "input": "private@example.test",
+        },
+    )
+    assert fourth.status_code == 200, fourth.text
+    assert sent[3]["previous_response_id"] == "resp-3"
+    assert "private@example.test" not in json.dumps(sent[3])
+    assert len(sent) == 4
+
+
+def test_privacy_toggle_preserves_anthropic_tool_exchange(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site: Callable[..., dict[str, Any]],
+    create_model_group: Callable[..., dict[str, Any]],
+    create_gateway_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(client, admin_headers, enabled=False)
+    create_site(valid_site_payload(protocols=["anthropic"], model_name="native"))
+    create_model_group(
+        name="public-model",
+        items=[
+            {
+                "channel_id": "pc-1_anthropic",
+                "credential_id": "cred-1",
+                "model_name": "native",
+                "enabled": True,
+            }
+        ],
+    )
+    tool_use = {
+        "type": "tool_use",
+        "id": "call_1",
+        "name": "lookup",
+        "input": {"email": EMAIL, "query": "find account"},
+    }
+    tool_result = {
+        "type": "tool_result",
+        "tool_use_id": "call_1",
+        "content": EMAIL,
+    }
+    sent: list[dict[str, Any]] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        outgoing = json.loads(body_bytes)
+        sent.append(outgoing)
+        if len(sent) == 2:
+            assert outgoing["messages"][0]["content"] == EMAIL
+            assert outgoing["messages"][1]["content"] == first.json()["content"]
+            current_user_content = outgoing["messages"][2]["content"]
+            tool_result_token = PRIVACY_PLACEHOLDER_PATTERN.fullmatch(
+                current_user_content[0]["content"]
+            )
+            user_text_token = PRIVACY_PLACEHOLDER_PATTERN.fullmatch(
+                current_user_content[1]["text"]
+            )
+            assert tool_result_token and user_text_token
+            assert "new@example.test" not in json.dumps(outgoing)
+            assistant_content = outgoing["messages"][1]["content"]
+            call = next(
+                block for block in assistant_content if block["type"] == "tool_use"
+            )
+            result = outgoing["messages"][2]["content"][0]
+            assert any(block.get("type") == "thinking" for block in assistant_content)
+            assert call["id"] == result["tool_use_id"] == "call_1"
+            assert call["name"] == "lookup"
+            assert call["input"]["email"] == EMAIL
+            assert result["content"] == tool_result_token.group()
+        response = response_body("anthropic", "ordinary reply")
+        if len(sent) == 1:
+            response["content"] = [
+                {
+                    "type": "thinking",
+                    "thinking": EMAIL,
+                    "signature": "unverifiable-signature",
+                },
+                tool_use,
+            ]
+        elif len(sent) == 2:
+            token = PRIVACY_PLACEHOLDER_PATTERN.findall(json.dumps(outgoing))[-1]
+            response["content"] = [
+                {
+                    "type": "thinking",
+                    "thinking": f"checking {token}",
+                    "signature": "response-signature",
+                },
+                {"type": "text", "text": f"ordinary reply {token}"},
+            ]
         return httpx.Response(
             200,
-            json=response_body("gemini", "ok"),
+            json=response,
             request=httpx.Request("POST", upstream.url),
         )
 
     monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
     key = create_gateway_key()
-    path, body = request_body("gemini", EMAIL)
-    response = client.post(path, headers=gateway_headers(key), json=body)
-    assert response.status_code == 200, response.text
-    returned = response.json()["candidates"][0]["content"]
-    assert returned["parts"][0]["functionCall"]["args"] == {
-        "email": EMAIL,
-        "vendor": vendor_text,
-    }
-    body["contents"].append(returned)
-    response = client.post(path, headers=gateway_headers(key), json=body)
-    if vendor_text == "vendor@example.test":
-        assert response.status_code == 400, response.text
-        assert calls == 1
-        return
-    assert response.status_code == 200, response.text
-    other_key = create_gateway_key(remark="other")
-    assert (
-        client.post(path, headers=gateway_headers(other_key), json=body).status_code
-        == 400
+    path = "/v1/messages"
+    first = client.post(
+        path,
+        headers=gateway_headers(key),
+        json={
+            "model": "public-model",
+            "max_tokens": 64,
+            "messages": [{"role": "user", "content": EMAIL}],
+        },
     )
-    run_async(app_state.privacy_history.clear())
-    assert client.post(path, headers=gateway_headers(key), json=body).status_code == 400
-    assert calls == 2
+    assert first.status_code == 200, first.text
+    assert sent[0]["messages"][0]["content"] == EMAIL
+
+    history = [
+        {"role": "user", "content": EMAIL},
+        {
+            "role": "assistant",
+            "content": first.json()["content"],
+        },
+        {
+            "role": "user",
+            "content": [tool_result, {"type": "text", "text": "new@example.test"}],
+        },
+    ]
+    configure(client, admin_headers, enabled=True)
+    second = client.post(
+        path,
+        headers=gateway_headers(key),
+        json={"model": "public-model", "max_tokens": 64, "messages": history},
+    )
+    assert second.status_code == 200, second.text
+    assert (
+        second.json()["content"][0]["thinking"]
+        == "checking " + PRIVACY_PLACEHOLDER_PATTERN.findall(json.dumps(sent[1]))[-1]
+    )
+    assert second.json()["content"][1]["text"] == "ordinary reply new@example.test"
+    current_input = sent[1]["messages"][-1]["content"]
+    assert PRIVACY_PLACEHOLDER_PATTERN.fullmatch(current_input[0]["content"])
+    assert PRIVACY_PLACEHOLDER_PATTERN.fullmatch(current_input[1]["text"])
+
+    configure(client, admin_headers, enabled=False)
+    third = client.post(
+        path,
+        headers=gateway_headers(key),
+        json={
+            "model": "public-model",
+            "max_tokens": 64,
+            "messages": [
+                *history,
+                {"role": "assistant", "content": second.json()["content"]},
+                {"role": "user", "content": "continue normally"},
+            ],
+        },
+    )
+    assert third.status_code == 200, third.text
+    assert sent[2]["messages"][3]["content"] == second.json()["content"]
+    assert sent[2]["messages"][-1]["content"] == "continue normally"
+
+
+def test_privacy_masks_new_message_without_rewriting_signed_history(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site: Callable[..., dict[str, Any]],
+    create_model_group: Callable[..., dict[str, Any]],
+    create_gateway_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(client, admin_headers, enabled=True)
+    create_site(valid_site_payload(protocols=["anthropic"], model_name="native"))
+    create_model_group(
+        name="public-model",
+        items=[
+            {
+                "channel_id": "pc-1_anthropic",
+                "credential_id": "cred-1",
+                "model_name": "native",
+                "enabled": True,
+            }
+        ],
+    )
+    sent: list[dict[str, Any]] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        sent.append(json.loads(body_bytes))
+        return httpx.Response(
+            200,
+            json=response_body("anthropic", "unexpected"),
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    response = client.post(
+        "/v1/messages",
+        headers=gateway_headers(create_gateway_key()),
+        json={
+            "model": "public-model",
+            "max_tokens": 64,
+            "messages": [
+                {"role": "user", "content": "continue"},
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": EMAIL,
+                            "signature": "unverifiable-signature",
+                        }
+                    ],
+                },
+                {"role": "user", "content": EMAIL},
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert sent[0]["messages"][1]["content"][0] == {
+        "type": "thinking",
+        "thinking": EMAIL,
+        "signature": "unverifiable-signature",
+    }
+    assert PRIVACY_PLACEHOLDER_PATTERN.fullmatch(sent[0]["messages"][2]["content"])
 
 
 @pytest.mark.parametrize("ndjson", [False, True])
@@ -1116,141 +1313,6 @@ def test_stream_parallel_tools_and_json_escaping(
         json.loads(value) == {"value": original} for value in logged_arguments.values()
     )
     assert log["privacy_summary"][0]["items"][0]["original"] == original
-
-
-def test_response_reference_session_and_key_isolation(
-    client: TestClient,
-    peer_client: TestClient,
-    admin_headers: dict[str, str],
-    create_site: Callable[..., dict[str, Any]],
-    create_model_group: Callable[..., dict[str, Any]],
-    create_gateway_key: Callable[..., dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-    app_state: AppState,
-) -> None:
-    configure(client, admin_headers)
-    create_site(
-        valid_site_payload(protocols=["openai_responses"], model_name="native-model")
-    )
-    create_model_group(
-        name="public-model",
-        items=[
-            {
-                "channel_id": "pc-1_openai_responses",
-                "credential_id": "cred-1",
-                "model_name": "native-model",
-                "enabled": True,
-            }
-        ],
-    )
-    token = ""
-    calls = 0
-
-    async def send(
-        _client: httpx.AsyncClient,
-        upstream: UpstreamRequest,
-        *,
-        stream: bool,
-        body_bytes: bytes,
-    ) -> httpx.Response:
-        nonlocal token, calls
-        calls += 1
-        outgoing = json.loads(body_bytes)
-        if calls == 1:
-            token = outgoing["input"]
-        payload = response_body("openai_responses", token)
-        payload["output"].extend(
-            {
-                "type": "reasoning",
-                "encrypted_content": f"signature-{index}",
-                "summary": [],
-            }
-            for index in range(300)
-        )
-        return httpx.Response(
-            200,
-            json=payload,
-            request=httpx.Request("POST", upstream.url),
-        )
-
-    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
-    key = create_gateway_key()
-    path, body = request_body("openai_responses", EMAIL)
-    headers = {**gateway_headers(key), "x-lens-session-id": "session-a"}
-    assert EMAIL in client.post(path, headers=headers, json=body).text
-
-    async def read_stored_history() -> tuple[list[bytes], list[bytes], int, int]:
-        async with app_state.session_factory() as session:
-            session_rows = (
-                await session.scalars(select(PrivacyHistorySessionEntity))
-            ).all()
-            mapping_rows = (
-                await session.scalars(select(PrivacyHistoryMappingEntity))
-            ).all()
-            reference_rows = (
-                await session.scalars(select(PrivacyHistoryReferenceEntity))
-            ).all()
-            assert sum(row.size_bytes for row in session_rows) == (
-                len(session_rows) * history_store.HISTORY_ROW_BYTES
-                + sum(row.size_bytes for row in mapping_rows)
-                + sum(row.size_bytes for row in reference_rows)
-            )
-            return (
-                [row.encrypted_value for row in mapping_rows],
-                [row.encrypted_node for row in reference_rows if row.encrypted_node],
-                len(reference_rows),
-                sum(row.size_bytes for row in session_rows),
-            )
-
-    encrypted_mappings, encrypted_nodes, reference_count, stored_bytes = run_async(
-        read_stored_history()
-    )
-    assert len(encrypted_mappings) == 1
-    assert all(EMAIL.encode() not in value for value in encrypted_mappings)
-    assert all(b"signature-0" not in value for value in encrypted_nodes)
-    assert reference_count == 301
-    assert stored_bytes < 16_000_000
-    response = peer_client.post(
-        path,
-        headers=headers,
-        json={
-            "model": "public-model",
-            "input": [
-                {
-                    "type": "reasoning",
-                    "encrypted_content": "signature-0",
-                    "summary": [],
-                }
-            ],
-            "previous_response_id": "resp-private",
-        },
-    )
-    assert response.status_code == 200, response.text
-    assert EMAIL in response.text
-    followup = {
-        "model": "public-model",
-        "input": "continue",
-        "previous_response_id": "resp-private",
-    }
-    assert EMAIL in client.post(path, headers=headers, json=followup).text
-    assert (
-        client.post(
-            path,
-            headers={**gateway_headers(key), "x-lens-session-id": "session-b"},
-            json=followup,
-        ).status_code
-        == 400
-    )
-    other = create_gateway_key(remark="other")
-    assert (
-        client.post(path, headers=gateway_headers(other), json=followup).status_code
-        == 400
-    )
-    forged = {"model": "public-model", "input": token}
-    response = client.post(path, headers=gateway_headers(other), json=forged)
-    assert token in response.text and EMAIL not in response.text
-    run_async(app_state.privacy_history.clear())
-    assert client.post(path, headers=headers, json=followup).status_code == 400
 
 
 def test_parameter_override_and_retry_mapping(
@@ -1826,11 +1888,8 @@ def test_stream_preserves_literal_brackets(
 
 
 @pytest.mark.parametrize("protocol", ["anthropic", "gemini"])
-@pytest.mark.parametrize(
-    ("initial_action", "replay_action"),
-    [("mask", "mask"), ("warn", "mask"), ("warn", "block")],
-)
-def test_stream_signed_content_replay(
+@pytest.mark.parametrize("action", ["mask", "warn"])
+def test_stream_signed_content_is_restored_within_the_request(
     client: TestClient,
     admin_headers: dict[str, str],
     create_site: Callable[..., dict[str, Any]],
@@ -1838,10 +1897,9 @@ def test_stream_signed_content_replay(
     create_gateway_key: Callable[..., dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
     protocol: str,
-    initial_action: str,
-    replay_action: str,
+    action: str,
 ) -> None:
-    configure(client, admin_headers, action=initial_action)
+    configure(client, admin_headers, action=action)
     create_site(valid_site_payload(protocols=[protocol], model_name="native-model"))
     create_model_group(
         name="public-model",
@@ -1855,7 +1913,7 @@ def test_stream_signed_content_replay(
         ],
     )
     signed = {}
-    calls = []
+    response_token = ""
 
     async def send(
         _client: httpx.AsyncClient,
@@ -1864,25 +1922,13 @@ def test_stream_signed_content_replay(
         stream: bool,
         body_bytes: bytes,
     ) -> httpx.Response:
-        outgoing = json.loads(body_bytes)
-        calls.append(outgoing)
-        if not stream:
-            replay = (
-                outgoing["messages"][1]["content"][0]
-                if protocol == "anthropic"
-                else outgoing["contents"][1]["parts"][0]
-            )
-            assert replay == signed
-            return httpx.Response(
-                200,
-                json=response_body(protocol, "ok"),
-                request=httpx.Request("POST", upstream.url),
-            )
+        nonlocal response_token
         token = (
             EMAIL
-            if initial_action == "warn"
+            if action == "warn"
             else PRIVACY_PLACEHOLDER_PATTERN.search(body_bytes.decode()).group()
         )
+        response_token = token
         if protocol == "anthropic":
             signed.update(
                 {
@@ -1972,111 +2018,10 @@ def test_stream_signed_content_replay(
             for line in response.text.splitlines()
             if line.startswith("data: ")
         )
-        assert thinking == EMAIL + " vendor-context"
+        assert thinking == response_token + " vendor-context"
     else:
-        assert EMAIL in response.text, response.text
+        assert response_token in response.text, response.text
     assert "sig-stream" in response.text
-    configure(client, admin_headers, action=replay_action)
-    path, body = request_body(protocol, "continue")
-    if protocol == "anthropic":
-        body["messages"].append(
-            {
-                "role": "assistant",
-                "content": [{**signed, "thinking": EMAIL + " vendor-context"}],
-            }
-        )
-    else:
-        body["contents"].append(
-            {
-                "role": "model",
-                "parts": [
-                    {
-                        **signed,
-                        "functionCall": {
-                            "name": "store",
-                            "args": {"email": EMAIL, "vendor": "vendor-context"},
-                        },
-                    }
-                ],
-            }
-        )
-    response = client.post(path, headers=gateway_headers(key), json=body)
-    if initial_action == "warn":
-        assert response.status_code == 400, response.text
-        assert "privacy" in response.json()["error"]["message"].lower()
-        assert len(calls) == 1
-    else:
-        assert response.status_code == 200, response.text
-        assert len(calls) == 2
-
-
-def test_stream_session_history_and_active_request_survive_eviction(
-    client: TestClient,
-    admin_headers: dict[str, str],
-    create_site_group_and_key: Callable[..., dict[str, Any]],
-    create_gateway_key: Callable[..., dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-    app_state: AppState,
-) -> None:
-    configure(client, admin_headers)
-    _, _, key = create_site_group_and_key()
-    token = ""
-    calls = 0
-
-    async def send(
-        _client: httpx.AsyncClient,
-        upstream: UpstreamRequest,
-        *,
-        stream: bool,
-        body_bytes: bytes,
-    ) -> httpx.Response:
-        nonlocal token, calls
-        calls += 1
-        if calls == 1:
-            token = json.loads(body_bytes)["messages"][0]["content"]
-            events = [
-                {"choices": [{"index": 0, "delta": {"content": token}}]},
-                {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
-            ]
-            return httpx.Response(
-                200,
-                content="".join(f"data: {json.dumps(event)}\n\n" for event in events),
-                headers={"content-type": "text/event-stream"},
-                request=httpx.Request("POST", upstream.url),
-            )
-        if calls == 2:
-            await app_state.privacy_history.clear()
-        return httpx.Response(
-            200,
-            json=response_body("openai_chat", token),
-            request=httpx.Request("POST", upstream.url),
-        )
-
-    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
-    headers = {**gateway_headers(key), "x-lens-session-id": "session-a"}
-    body = {
-        "model": "gpt-4o",
-        "messages": [{"role": "user", "content": EMAIL}],
-        "stream": True,
-    }
-    assert EMAIL in client.post("/v1/chat/completions", headers=headers, json=body).text
-    body = {"model": "gpt-4o", "messages": [{"role": "user", "content": "continue"}]}
-    assert EMAIL in client.post("/v1/chat/completions", headers=headers, json=body).text
-    response = client.post(
-        "/v1/chat/completions",
-        headers={**gateway_headers(key), "x-lens-session-id": "session-b"},
-        json=body,
-    )
-    assert EMAIL not in response.text and token in response.text
-    response = client.post(
-        "/v1/chat/completions",
-        headers={
-            **gateway_headers(create_gateway_key(remark="other")),
-            "x-lens-session-id": "session-a",
-        },
-        json=body,
-    )
-    assert EMAIL not in response.text and token in response.text
 
 
 def test_builtin_rule_fixes_and_disabled_rules(
@@ -2149,8 +2094,7 @@ def test_secret_assignment_separators_preserve_custom_detection(
     assert response.status_code == 200, response.text
     assert "private-value" not in response.json()["text"]
     context = PrivacyContext(
-        PrivacyConfig(enabled=True, regex_rules=[{"pattern": "private-value"}]),
-        "privacy-detection-test",
+        PrivacyConfig(enabled=True, regex_rules=[{"pattern": "private-value"}])
     )
     assert "private-value" not in context.mask_text("private-value")
     assert "another-value" not in context.mask_text("another-value", "password")
@@ -2158,7 +2102,7 @@ def test_secret_assignment_separators_preserve_custom_detection(
 
 def test_restoration_uses_current_mapping_and_preserves_unknown_tokens() -> None:
     """Restoration must see newly added mappings and keep unknown tokens literal."""
-    context = PrivacyContext(PrivacyConfig(enabled=True), "privacy-restoration-test")
+    context = PrivacyContext(PrivacyConfig(enabled=True))
     first_token = context.mask_text(EMAIL)
     assert PRIVACY_PLACEHOLDER_PATTERN.fullmatch(first_token)
     assert context.restore_text(first_token) == EMAIL
@@ -2169,192 +2113,6 @@ def test_restoration_uses_current_mapping_and_preserves_unknown_tokens() -> None
     )
     shorter_token = first_token[:-4] + "]]"
     assert context.restore_text(shorter_token) == shorter_token
-
-
-@pytest.mark.parametrize("protocol", ["anthropic", "openai_responses", "gemini"])
-def test_signed_content_replay_tolerates_client_metadata_and_gemini_empty_delta(
-    client: TestClient,
-    admin_headers: dict[str, str],
-    create_site: Callable[..., dict[str, Any]],
-    create_model_group: Callable[..., dict[str, Any]],
-    create_gateway_key: Callable[..., dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-    protocol: str,
-) -> None:
-    configure(client, admin_headers)
-    create_site(valid_site_payload(protocols=[protocol], model_name="native-model"))
-    create_model_group(
-        name="public-model",
-        items=[
-            {
-                "channel_id": f"pc-1_{protocol}",
-                "credential_id": "cred-1",
-                "model_name": "native-model",
-                "enabled": True,
-            }
-        ],
-    )
-    calls = 0
-
-    async def send(
-        _client: httpx.AsyncClient,
-        upstream: UpstreamRequest,
-        *,
-        stream: bool,
-        body_bytes: bytes,
-    ) -> httpx.Response:
-        nonlocal calls
-        calls += 1
-        outgoing = json.loads(body_bytes)
-        if calls == 1:
-            if protocol == "anthropic":
-                return httpx.Response(
-                    200,
-                    json={
-                        "id": "msg-1",
-                        "type": "message",
-                        "role": "assistant",
-                        "content": [
-                            {
-                                "type": "thinking",
-                                "thinking": "checked "
-                                + outgoing["messages"][0]["content"],
-                                "signature": "sig-anthropic-meta",
-                            },
-                            {"type": "text", "text": "done"},
-                        ],
-                        "stop_reason": "end_turn",
-                        "usage": {"input_tokens": 1, "output_tokens": 1},
-                    },
-                    request=httpx.Request("POST", upstream.url),
-                )
-            if protocol == "openai_responses":
-                return httpx.Response(
-                    200,
-                    json={
-                        "id": "resp-1",
-                        "object": "response",
-                        "status": "completed",
-                        "output": [
-                            {
-                                "id": "rs-1",
-                                "type": "reasoning",
-                                "status": "completed",
-                                "summary": [
-                                    {
-                                        "type": "summary_text",
-                                        "text": outgoing["input"],
-                                    }
-                                ],
-                                "encrypted_content": "enc-reasoning-1",
-                            }
-                        ],
-                        "usage": {"input_tokens": 1, "output_tokens": 1},
-                    },
-                    request=httpx.Request("POST", upstream.url),
-                )
-            events = [
-                {
-                    "candidates": [
-                        {
-                            "index": 0,
-                            "content": {
-                                "parts": [
-                                    {"text": "thinking ", "thought": True},
-                                ]
-                            },
-                        }
-                    ]
-                },
-                {
-                    "candidates": [
-                        {
-                            "index": 0,
-                            "content": {
-                                "parts": [
-                                    {"text": "", "thoughtSignature": "sig-gemini-empty"}
-                                ]
-                            },
-                            "finishReason": "STOP",
-                        }
-                    ]
-                },
-            ]
-            return httpx.Response(
-                200,
-                content="".join(f"data: {json.dumps(event)}\n\n" for event in events),
-                headers={"content-type": "text/event-stream"},
-                request=httpx.Request("POST", upstream.url),
-            )
-        assert EMAIL not in body_bytes.decode()
-        return httpx.Response(
-            200,
-            json=response_body(protocol, "ok"),
-            request=httpx.Request("POST", upstream.url),
-        )
-
-    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
-    key = create_gateway_key()
-    path, first_body = request_body(protocol, EMAIL)
-    if protocol == "gemini":
-        stream_path = path.replace(":generateContent", ":streamGenerateContent?alt=sse")
-        first = client.post(
-            stream_path,
-            headers=gateway_headers(key),
-            json={**first_body, "stream": True},
-        )
-        assert first.status_code == 200, first.text
-        followup = {
-            "contents": [
-                *first_body["contents"],
-                {
-                    "role": "model",
-                    "parts": [
-                        {
-                            "text": "thinking ",
-                            "thought": True,
-                            "thoughtSignature": "sig-gemini-empty",
-                        }
-                    ],
-                },
-                {"role": "user", "parts": [{"text": "follow up"}]},
-            ]
-        }
-    elif protocol == "anthropic":
-        first = client.post(path, headers=gateway_headers(key), json=first_body)
-        assert first.status_code == 200, first.text
-        thinking_block = first.json()["content"][0]
-        followup = {
-            "model": "public-model",
-            "max_tokens": 64,
-            "messages": [
-                *first_body["messages"],
-                {
-                    "role": "assistant",
-                    "content": [
-                        {**thinking_block, "cache_control": {"type": "ephemeral"}}
-                    ],
-                },
-                {"role": "user", "content": "follow up"},
-            ],
-        }
-    else:
-        first = client.post(path, headers=gateway_headers(key), json=first_body)
-        assert first.status_code == 200, first.text
-        reasoning_item = dict(first.json()["output"][0])
-        reasoning_item.pop("status", None)
-        reasoning_item.pop("id", None)
-        followup = {
-            "model": "public-model",
-            "input": [
-                {"role": "user", "content": EMAIL},
-                reasoning_item,
-                {"role": "user", "content": "follow up"},
-            ],
-        }
-    second = client.post(path, headers=gateway_headers(key), json=followup)
-    assert second.status_code == 200, second.text
-    assert calls == 2
 
 
 def test_cross_protocol_signed_tool_conversion_does_not_fail_privacy_replay(
@@ -2386,7 +2144,7 @@ def test_cross_protocol_signed_tool_conversion_does_not_fail_privacy_replay(
         stream: bool,
         body_bytes: bytes,
     ) -> httpx.Response:
-        assert EMAIL not in body_bytes.decode()
+        assert "call_1" in body_bytes.decode()
         return httpx.Response(
             200,
             json=response_body("gemini", "ok"),
@@ -2424,711 +2182,18 @@ def test_cross_protocol_signed_tool_conversion_does_not_fail_privacy_replay(
                         }
                     ],
                 },
-            ],
-        },
-    )
-    assert response.status_code == 200, response.text
-
-
-def test_responses_stream_reasoning_preserves_item_variants_for_replay(
-    client: TestClient,
-    admin_headers: dict[str, str],
-    create_site: Callable[..., dict[str, Any]],
-    create_model_group: Callable[..., dict[str, Any]],
-    create_gateway_key: Callable[..., dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    configure(client, admin_headers)
-    create_site(
-        valid_site_payload(protocols=["openai_responses"], model_name="native-model")
-    )
-    create_model_group(
-        name="public-model",
-        items=[
-            {
-                "channel_id": "pc-1_openai_responses",
-                "credential_id": "cred-1",
-                "model_name": "native-model",
-                "enabled": True,
-            }
-        ],
-    )
-    calls = 0
-
-    async def send(
-        _client: httpx.AsyncClient,
-        upstream: UpstreamRequest,
-        *,
-        stream: bool,
-        body_bytes: bytes,
-    ) -> httpx.Response:
-        nonlocal calls
-        calls += 1
-        outgoing = json.loads(body_bytes)
-        if calls == 1:
-            token = outgoing["input"]
-            events = [
-                {
-                    "type": "response.output_item.done",
-                    "output_index": 0,
-                    "item": {
-                        "id": "rs-stream-1",
-                        "type": "reasoning",
-                        "status": "completed",
-                        "summary": [{"type": "summary_text", "text": token}],
-                        "encrypted_content": "enc-stream-1",
-                    },
-                },
-                {
-                    "type": "response.completed",
-                    "response": {
-                        "id": "resp-stream-1",
-                        "object": "response",
-                        "status": "completed",
-                        "output": [
-                            {
-                                "id": "rs-stream-1",
-                                "type": "reasoning",
-                                "status": "completed",
-                                "summary": [],
-                                "content": [],
-                                "encrypted_content": "enc-stream-1",
-                            }
-                        ],
-                    },
-                },
-            ]
-            return httpx.Response(
-                200,
-                content="".join(
-                    f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"
-                    for event in events
-                ),
-                headers={"content-type": "text/event-stream"},
-                request=httpx.Request("POST", upstream.url),
-            )
-        assert EMAIL not in body_bytes.decode()
-        return httpx.Response(
-            200,
-            json=response_body("openai_responses", "ok"),
-            request=httpx.Request("POST", upstream.url),
-        )
-
-    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
-    key = create_gateway_key()
-    first = client.post(
-        "/v1/responses",
-        headers=gateway_headers(key),
-        json={"model": "public-model", "stream": True, "input": EMAIL},
-    )
-    assert first.status_code == 200, first.text
-    followup = client.post(
-        "/v1/responses",
-        headers=gateway_headers(key),
-        json={
-            "model": "public-model",
-            "input": [
                 {"role": "user", "content": EMAIL},
-                {
-                    "type": "reasoning",
-                    "id": None,
-                    "summary": [{"type": "summary_text", "text": EMAIL}],
-                    "content": [],
-                    "encrypted_content": "enc-stream-1",
-                },
-                {"role": "user", "content": "follow up"},
             ],
         },
     )
-    assert followup.status_code == 200, followup.text
-    assert calls == 2
-
-
-@pytest.mark.parametrize("storage_failure", [False, True])
-def test_stream_reference_commit_and_storage_failure(
-    client: TestClient,
-    peer_client: TestClient,
-    admin_headers: dict[str, str],
-    create_site: Callable[..., dict[str, Any]],
-    create_model_group: Callable[..., dict[str, Any]],
-    create_gateway_key: Callable[..., dict[str, Any]],
-    app_state: AppState,
-    monkeypatch: pytest.MonkeyPatch,
-    storage_failure: bool,
-) -> None:
-    """A completed stream can be resumed, and failed writes never complete."""
-    configure(client, admin_headers)
-    create_site(
-        valid_site_payload(protocols=["openai_responses"], model_name="native-model")
-    )
-    create_model_group(
-        name="public-model",
-        items=[
-            {
-                "channel_id": "pc-1_openai_responses",
-                "credential_id": "cred-1",
-                "model_name": "native-model",
-                "enabled": True,
-            }
-        ],
-    )
-    key = create_gateway_key()
-    token = ""
-
-    class CompletionStream(httpx.AsyncByteStream):
-        async def __aiter__(self) -> AsyncIterator[bytes]:
-            delta = {
-                "type": "response.output_text.delta",
-                "item_id": "msg-1",
-                "output_index": 0,
-                "content_index": 0,
-                "delta": "ready",
-            }
-            yield ("data: " + json.dumps(delta) + "\n\n").encode()
-            completed = {
-                "type": "response.completed",
-                "response": response_body("openai_responses", token),
-            }
-            yield ("data: " + json.dumps(completed) + "\n\n").encode()
-
-    async def send(
-        _client: httpx.AsyncClient,
-        upstream: UpstreamRequest,
-        *,
-        stream: bool,
-        body_bytes: bytes,
-    ) -> httpx.Response:
-        nonlocal token
-        if stream:
-            token = json.loads(body_bytes)["input"]
-            if storage_failure:
-                monkeypatch.setattr(
-                    app_state.privacy_history,
-                    "save",
-                    AsyncMock(side_effect=SQLAlchemyError("storage unavailable")),
-                )
-            return httpx.Response(
-                200,
-                stream=CompletionStream(),
-                headers={"content-type": "text/event-stream"},
-                request=httpx.Request("POST", upstream.url),
-            )
-        return httpx.Response(
-            200,
-            json=response_body("openai_responses", token),
-            request=httpx.Request("POST", upstream.url),
-        )
-
-    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
-    response = client.post(
-        "/v1/responses",
-        headers=gateway_headers(key),
-        json={"model": "public-model", "input": EMAIL, "stream": True},
-    )
     assert response.status_code == 200, response.text
-    if storage_failure:
-        assert "response.completed" not in response.text
-        assert "privacy_error" in response.text
-        assert latest_log(client, admin_headers)["lifecycle_status"] == "failed"
-        routes = client.get("/api/admin/routes", headers=admin_headers).json()
-        assert not any(entry.get("last_error_category") for entry in routes["health"])
-    else:
-        assert "response.completed" in response.text
-        followup = peer_client.post(
-            "/v1/responses",
-            headers=gateway_headers(key),
-            json={
-                "model": "public-model",
-                "input": "continue",
-                "previous_response_id": "resp-private",
-            },
-        )
-        assert followup.status_code == 200, followup.text
-        assert EMAIL in followup.text
-
-
-@pytest.mark.parametrize("ndjson", [False, True])
-def test_history_is_durable_when_completion_is_yielded(
-    app_state: AppState, ndjson: bool
-) -> None:
-    """Stopping at a completion event must not skip persistence after the yield."""
-
-    async def exercise() -> None:
-        config = PrivacyConfig(enabled=True)
-        context = PrivacyContext(
-            config, settings.auth_secret_key, history=app_state.privacy_history
-        )
-        token = context.mask_text(EMAIL)
-        terminal = {
-            "type": "response.completed",
-            "response": response_body("openai_responses", token),
-        }
-
-        async def upstream() -> AsyncIterator[bytes]:
-            yield (
-                json.dumps(terminal) + "\n"
-                if ndjson
-                else "data: " + json.dumps(terminal) + "\n\n"
-            ).encode()
-            raise AssertionError("The consumer must stop at the completion event")
-
-        capture = StreamCapture(capture_body=False, deadline=RequestDeadline(0, 0, 0))
-        stream = restore_privacy_stream(
-            upstream(), context, ProtocolKind.OPENAI_RESPONSES, capture, ndjson=ndjson
-        )
-        try:
-            assert b"response.completed" in await anext(stream)
-            peer = PrivacyContext(
-                config,
-                settings.auth_secret_key,
-                history=PrivacyHistory(
-                    app_state.session_factory, settings.auth_secret_key
-                ),
-            )
-            await peer.load_references({"previous_response_id": "resp-private"})
-            assert peer.restore_text(token) == EMAIL
-        finally:
-            await stream.aclose()
-
-    run_async(exercise())
-
-
-def test_history_merges_concurrent_snapshots_and_recovers_after_eviction(
-    app_state: AppState, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Concurrent workers retain both mappings and an evicted request can finish."""
-    monkeypatch.setattr(history_store, "HISTORY_MAX_SESSIONS", 1)
-
-    async def exercise() -> None:
-        history = app_state.privacy_history
-        peer = PrivacyHistory(app_state.session_factory, settings.auth_secret_key)
-        config = PrivacyConfig(enabled=True)
-        first = PrivacyContext(
-            config, settings.auth_secret_key, history=history, session_id="shared"
-        )
-        first_token = first.mask_text(EMAIL)
-        await first.persist_history()
-        second = PrivacyContext(
-            config, settings.auth_secret_key, history=peer, session_id="shared"
-        )
-        await second.load_references({})
-        assert second.mask_text(EMAIL) == first_token
-        second_token = second.mask_text("other@example.test")
-        third = PrivacyContext(
-            config, settings.auth_secret_key, history=history, session_id="shared"
-        )
-        await third.load_references({})
-        third_token = third.mask_text("third@example.test")
-        await asyncio.gather(second.persist_history(), third.persist_history())
-        combined = await peer.load("preview", first.scope, [])
-        assert combined.mapping == {
-            first_token: EMAIL,
-            second_token: "other@example.test",
-            third_token: "third@example.test",
-        }
-        await first.load_references({})
-        other = PrivacyContext(
-            config, settings.auth_secret_key, history=peer, session_id="other"
-        )
-        other.mask_text("new@example.test")
-        await other.persist_history()
-        assert (await peer.load("preview", first.scope, [])).mapping is None
-        first.restore(
-            response_body("openai_responses", first_token),
-            ProtocolKind.OPENAI_RESPONSES,
-        )
-        await first.persist_history()
-        resumed = PrivacyContext(config, settings.auth_secret_key, history=peer)
-        await resumed.load_references({"previous_response_id": "resp-private"})
-        assert resumed.restore_text(first_token) == EMAIL
-        assert resumed.restore_text(second_token) == "other@example.test"
-        assert (await peer.load("preview", other.scope, [])).mapping is None
-
-    run_async(exercise())
-
-
-def test_history_expiry_slides_with_access(
-    app_state: AppState, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An active session survives its creation deadline and expires after idle time."""
-    current_time = datetime(2026, 1, 1, tzinfo=UTC)
-
-    class HistoryClock(datetime):
-        @classmethod
-        def now(cls, tz: tzinfo | None = None) -> datetime:
-            return current_time
-
-    monkeypatch.setattr(history_store, "datetime", HistoryClock)
-
-    async def exercise() -> None:
-        nonlocal current_time
-        history = app_state.privacy_history
-        await history.save(
-            "gateway", "scope", {"token": EMAIL}, {("response", "response"): None}
-        )
-        current_time += timedelta(days=6)
-        assert (
-            await history.load("gateway", None, [("response", "response")])
-        ).mapping == {"token": EMAIL}
-        current_time += timedelta(days=2)
-        assert (
-            await history.load("gateway", None, [("response", "response")])
-        ).mapping == {"token": EMAIL}
-        current_time += timedelta(days=8)
-        expired = await history.load("gateway", None, [("response", "response")])
-        assert expired.mapping is None and not expired.references
-        async with app_state.session_factory() as session:
-            assert (
-                await session.scalar(
-                    select(func.count()).select_from(PrivacyHistoryMappingEntity)
-                )
-                == 0
-            )
-            assert (
-                await session.scalar(
-                    select(func.count()).select_from(PrivacyHistoryReferenceEntity)
-                )
-                == 0
-            )
-
-    run_async(exercise())
-
-
-@pytest.mark.parametrize("reference_kind", ["signature", "response"])
-@pytest.mark.parametrize("tampering", ["truncated", "scope"])
-def test_history_authenticates_reference_scope_and_ciphertext(
-    app_state: AppState, reference_kind: PrivacyHistoryKind, tampering: str
-) -> None:
-    """Corrupt reference rows cannot restore another session's private mapping."""
-
-    async def exercise() -> None:
-        history = app_state.privacy_history
-        await history.save(
-            "gateway",
-            "scope-a",
-            {"token": EMAIL},
-            {
-                (reference_kind, "reference-a"): "[]"
-                if reference_kind == "signature"
-                else None
-            },
-        )
-        await history.save("gateway", "scope-b", {"token": "other@example.test"}, {})
-        async with app_state.session_factory.begin() as session:
-            row = await session.scalar(select(PrivacyHistoryReferenceEntity))
-            if tampering == "scope":
-                row.session_id = "scope-b"
-            else:
-                row.encrypted_node = b"short"
-        with pytest.raises(PrivacyHistoryUnavailableError):
-            await history.load("gateway", None, [(reference_kind, "reference-a")])
-
-    run_async(exercise())
-
-
-@pytest.mark.parametrize(
-    "limit", ["HISTORY_MAX_BYTES", "HISTORY_MAX_REFERENCES_PER_SESSION"]
-)
-def test_history_limit_rolls_back_without_losing_existing_references(
-    app_state: AppState, monkeypatch: pytest.MonkeyPatch, limit: str
-) -> None:
-    """An oversized update leaves previously committed history readable."""
-
-    async def exercise() -> None:
-        history = app_state.privacy_history
-        await history.save(
-            "gateway", "scope", {"token": EMAIL}, {("response", "old"): None}
-        )
-        monkeypatch.setattr(history_store, limit, 1)
-        with pytest.raises(PrivacyHistoryLimitError):
-            await history.save(
-                "gateway",
-                "scope",
-                {"new-token": "other@example.test"},
-                {("response", "new"): None},
-            )
-        snapshot = await history.load("gateway", None, [("response", "old")])
-        assert snapshot.mapping == {"token": EMAIL}
-        assert (
-            await history.load("gateway", None, [("response", "new")])
-        ).mapping is None
-
-    run_async(exercise())
-
-
-def test_synthetic_signature_does_not_claim_another_session(
-    app_state: AppState,
-) -> None:
-    """Shared converter signatures preserve masking across unrelated conversations."""
-
-    async def exercise() -> None:
-        for session_id in ("first", "second"):
-            context = PrivacyContext(
-                PrivacyConfig(enabled=True),
-                settings.auth_secret_key,
-                history=app_state.privacy_history,
-                session_id=session_id,
-            )
-            token = context.mask_text(EMAIL)
-            response = {
-                "candidates": [
-                    {
-                        "content": {
-                            "parts": [
-                                {
-                                    "text": EMAIL,
-                                    "thoughtSignature": DUMMY_THOUGHT_SIGNATURE,
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
-            prepared = context.prepare(response, ProtocolKind.GEMINI)
-            assert prepared["candidates"][0]["content"]["parts"][0]["text"] == token
-            restored = context.restore(prepared, ProtocolKind.GEMINI)
-            await context.persist_history()
-            assert restored["candidates"][0]["content"]["parts"][0]["text"] == EMAIL
-
-    run_async(exercise())
-
-
-def test_empty_session_without_references_does_not_store_history(
-    app_state: AppState,
-) -> None:
-    """An empty session header cannot create unreachable persisted mappings."""
-
-    async def exercise() -> None:
-        context = PrivacyContext(
-            PrivacyConfig(enabled=True),
-            settings.auth_secret_key,
-            history=app_state.privacy_history,
-            session_id="",
-        )
-        await context.load_references({})
-        context.mask_text(EMAIL)
-        await context.persist_history()
-
-    run_async(exercise())
-    assert privacy_history_session_count(app_state) == 0
-
-
-def test_history_waiters_do_not_exhaust_database_connections(
-    app_state: AppState,
-) -> None:
-    """Concurrent history writes leave pool connections available to other services."""
-    active_connections = 0
-    peak_connections = 0
-
-    def checkout(connection: Any, record: Any, proxy: Any) -> None:
-        nonlocal active_connections, peak_connections
-        active_connections += 1
-        peak_connections = max(peak_connections, active_connections)
-
-    def checkin(connection: Any, record: Any) -> None:
-        nonlocal active_connections
-        active_connections -= 1
-
-    async def exercise() -> None:
-        history = app_state.privacy_history
-        await asyncio.gather(
-            *(
-                history.save("gateway", "scope", {f"token-{index}": EMAIL}, {})
-                for index in range(16)
-            )
-        )
-        snapshot = await history.load("gateway", "scope", [])
-        assert snapshot.mapping == {f"token-{index}": EMAIL for index in range(16)}
-
-    event.listen(app_state.engine.sync_engine, "checkout", checkout)
-    event.listen(app_state.engine.sync_engine, "checkin", checkin)
-    try:
-        run_async(exercise())
-    finally:
-        event.remove(app_state.engine.sync_engine, "checkout", checkout)
-        event.remove(app_state.engine.sync_engine, "checkin", checkin)
-    assert peak_connections == 1
-    assert active_connections == 0
-
-
-def test_history_skips_unchanged_presend_mapping_but_restores_after_eviction(
-    app_state: AppState, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Unchanged requests skip duplicate writes but responses restore evicted snapshots."""
-    save = AsyncMock(wraps=app_state.privacy_history.save)
-    monkeypatch.setattr(app_state.privacy_history, "save", save)
-
-    async def exercise() -> None:
-        context = PrivacyContext(
-            PrivacyConfig(enabled=True),
-            settings.auth_secret_key,
-            history=app_state.privacy_history,
-            session_id="session",
-        )
-        context.mask_text(EMAIL)
-        await context.persist_history(only_changes=True)
-        assert save.await_count == 1
-        resumed = PrivacyContext(
-            PrivacyConfig(enabled=True),
-            settings.auth_secret_key,
-            history=app_state.privacy_history,
-            session_id="session",
-        )
-        await resumed.load_references({})
-        await resumed.persist_history(only_changes=True)
-        assert save.await_count == 1
-        resumed.mask_text("other@example.test")
-        await resumed.persist_history(only_changes=True)
-        assert save.await_count == 2
-        await app_state.privacy_history.clear()
-        await resumed.persist_history()
-        assert save.await_count == 3
-        assert (
-            await app_state.privacy_history.load("preview", resumed.scope, [])
-        ).mapping == resumed.mapping
-
-    run_async(exercise())
-
-
-def test_history_capacity_accounts_for_reference_replacement(
-    app_state: AppState, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Replacing a reference updates its session size without evicting valid history."""
-
-    async def exercise() -> None:
-        history = app_state.privacy_history
-        await history.save(
-            "gateway", "scope", {"token": EMAIL}, {("signature", "same"): "x" * 1000}
-        )
-        await history.save("gateway", "other", {}, {("response", "other"): None})
-        async with app_state.session_factory() as session:
-            size_before = await session.scalar(
-                select(func.sum(PrivacyHistorySessionEntity.size_bytes))
-            )
-        monkeypatch.setattr(history_store, "HISTORY_MAX_BYTES", size_before)
-        await history.save(
-            "gateway", "scope", {"token": EMAIL}, {("signature", "same"): "x"}
-        )
-        await history.save(
-            "gateway", "scope", {"token": EMAIL}, {("signature", "same"): "x" * 1000}
-        )
-        assert (await history.load("gateway", None, [("response", "other")])).references
-        async with app_state.session_factory() as session:
-            assert (
-                await session.scalar(
-                    select(func.sum(PrivacyHistorySessionEntity.size_bytes))
-                )
-                == size_before
-            )
-        with pytest.raises(PrivacyHistoryLimitError):
-            await history.save(
-                "gateway", "scope", {}, {("signature", "same"): "x" * (size_before + 1)}
-            )
-        assert (await history.load("gateway", None, [("response", "other")])).references
-        assert (
-            await history.load("gateway", None, [("signature", "same")])
-        ).references == {("signature", "same"): "x" * 1000}
-
-    run_async(exercise())
-
-
-def test_history_active_load_is_read_only_and_save_verifies_unknown_mappings(
-    app_state: AppState,
-) -> None:
-    """Recent active loads skip write locks while saves still verify unverified entries."""
-    statements: list[str] = []
-
-    def before_execute(
-        connection: Any,
-        cursor: Any,
-        statement: str,
-        parameters: Any,
-        context: Any,
-        executemany: bool,
-    ) -> None:
-        statements.append(statement.lstrip().split(None, 1)[0].upper())
-
-    async def exercise() -> None:
-        history = app_state.privacy_history
-        await history.save("gateway", "scope", {"[[Le111111111]]": EMAIL}, {})
-        statements.clear()
-        event.listen(
-            app_state.engine.sync_engine, "before_cursor_execute", before_execute
-        )
-        try:
-            loaded = await history.load("gateway", "scope", [])
-            assert loaded.mapping == {"[[Le111111111]]": EMAIL}
-        finally:
-            event.remove(
-                app_state.engine.sync_engine, "before_cursor_execute", before_execute
-            )
-        assert statements == ["SELECT"]
-
-        with pytest.raises(PrivacyHistoryUnavailableError):
-            await history.save(
-                "gateway",
-                "scope",
-                {"[[Le111111111]]": "tampered@example.test"},
-                {},
-                known_placeholders=frozenset(),
-            )
-
-    run_async(exercise())
-
-
-def test_compact_placeholder_collision_expansion_and_overflow() -> None:
-    """Compact placeholders expand from 9 to 18 digits on collision and fail closed past 18."""
-    context = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
-    seed_context = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
-    seed_context.scope = context.scope
-    base_token = seed_context.mask_text(EMAIL)
-    prefix = base_token[:4]
-    digits = base_token[4:-2]
-    assert len(digits) == 9
-
-    probe_context = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
-    probe_context.scope = context.scope
-    probe_context.mapping = {
-        f"{prefix}{digits}]]": "collision-9@example.test",
-    }
-    expanded_12 = probe_context.mask_text(EMAIL)
-    assert expanded_12.startswith(prefix) and expanded_12.endswith("]]")
-    assert len(expanded_12[4:-2]) == 12
-    full_digits_prefix = expanded_12[4:-2]
-
-    probe_15 = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
-    probe_15.scope = context.scope
-    probe_15.mapping = {
-        f"{prefix}{full_digits_prefix[:9]}]]": "c9@example.test",
-        f"{prefix}{full_digits_prefix}]]": "c12@example.test",
-    }
-    expanded_15 = probe_15.mask_text(EMAIL)
-    assert len(expanded_15[4:-2]) == 15
-    digits_15 = expanded_15[4:-2]
-
-    probe_18 = PrivacyContext(PrivacyConfig(enabled=True), "collision-secret")
-    probe_18.scope = context.scope
-    probe_18.mapping = {
-        f"{prefix}{digits_15[:9]}]]": "c9@example.test",
-        f"{prefix}{digits_15[:12]}]]": "c12@example.test",
-        f"{prefix}{digits_15}]]": "c15@example.test",
-    }
-    expanded_18 = probe_18.mask_text(EMAIL)
-    assert len(expanded_18[4:-2]) == 18
-    assert probe_18.restore_text(expanded_18) == EMAIL
-
-    probe_18.mapping[expanded_18] = "c18@example.test"
-    probe_18._placeholder_cache.clear()
-    probe_18._known_values_count = -1
-    with pytest.raises(PrivacyError, match="collision"):
-        probe_18.mask_text(EMAIL)
 
 
 def test_stream_fragmentation_placeholder_boundaries() -> None:
     """Streaming restoration handles split boundaries for compact placeholders."""
 
     async def exercise() -> None:
-        context = PrivacyContext(PrivacyConfig(enabled=True), "stream-boundary-test")
+        context = PrivacyContext(PrivacyConfig(enabled=True))
         first_token = context.mask_text(EMAIL)
         second_token = context.mask_text("second@example.test")
 
@@ -3200,7 +2265,7 @@ def test_stream_fragmentation_placeholder_boundaries() -> None:
 
 def test_disabled_privacy_context_skips_detector_and_leaves_content_untouched() -> None:
     """Disabled PrivacyContext avoids constructing PrivacyDetector and acts as a no-op."""
-    context = PrivacyContext(PrivacyConfig(enabled=False), "disabled-secret")
+    context = PrivacyContext(PrivacyConfig(enabled=False))
     assert context.detector is None
     assert context.status == "disabled"
     assert context.mask_text(f"{EMAIL} {SECRET}") == f"{EMAIL} {SECRET}"
@@ -3210,54 +2275,9 @@ def test_disabled_privacy_context_skips_detector_and_leaves_content_untouched() 
     assert context.restore(payload, ProtocolKind.OPENAI_CHAT) is payload
 
 
-def test_sealed_history_compression_limits_and_corruption(
-    app_state: AppState,
-) -> None:
-    """Compressed sealed history enforces logical byte limits and fails closed on corruption."""
-
-    async def exercise() -> None:
-        history = app_state.privacy_history
-        context = PrivacyContext(
-            PrivacyConfig(enabled=True),
-            "sealed-compression-secret",
-            history=history,
-            session_id="sealed-session",
-        )
-        long_text = "x" * 2048
-        node = {
-            "type": "thinking",
-            "thinking": long_text,
-            "signature": "sig-compressed-1",
-        }
-        context.restore({"content": [node]}, ProtocolKind.ANTHROPIC)
-        assert context.sealed["sig-compressed-1"].startswith(b"\x01")
-        assert context.sealed_bytes == len(json.dumps([node], ensure_ascii=True))
-        await context.persist_history()
-
-        resumed = PrivacyContext(
-            PrivacyConfig(enabled=True),
-            "sealed-compression-secret",
-            history=history,
-            session_id="sealed-session",
-        )
-        await resumed.load_references(
-            {"messages": [{"role": "assistant", "content": [node]}]}
-        )
-        assert resumed.sealed_bytes == context.sealed_bytes
-        resumed.sealed["sig-compressed-1"] = b"\x01corrupted-zlib-payload"
-        with pytest.raises(PrivacyError) as exc_info:
-            resumed.prepare(
-                {"messages": [{"role": "assistant", "content": [node]}]},
-                ProtocolKind.ANTHROPIC,
-            )
-        assert exc_info.value.status == "history_error"
-
-    run_async(exercise())
-
-
 def test_prefilter_rules_preserve_kv_and_bearer_detection() -> None:
     """Prefiltered kv_secrets and Bearer/Basic rules detect mixed-case and Chinese secrets."""
-    context = PrivacyContext(PrivacyConfig(enabled=True), "prefilter-secret")
+    context = PrivacyContext(PrivacyConfig(enabled=True))
     samples = [
         "Authorization: bearer Abc12345_token",
         "authorization: BASIC ZGVtbzpwYXNz",

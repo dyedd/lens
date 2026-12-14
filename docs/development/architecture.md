@@ -62,7 +62,7 @@ Gemini            ◀──┘     StreamEvent     └──▶ Gemini
 
 ### 设计要点
 
-1. **同协议零损直通**：`needs_protocol_conversion(client, upstream)` 为 `False` 时（即协议相同），请求不进入 Spoke 解析/重建，仅做必要的轻量清理（如剥离跨供应商封印的推理签名 `strip_foreign_reasoning`、展开 Codex `additional_tools`）与规则覆盖后直接转发，完整保留 Prompt Cache 断点、`previous_response_id` 等原生语义。
+1. **同协议零损直通**：`needs_protocol_conversion(client, upstream)` 为 `False` 时（即协议相同），请求不进入 Spoke 解析/重建，仅做必要的轻量清理（如剥离跨供应商封印的推理签名 `strip_foreign_reasoning`、展开 Codex `additional_tools`）与规则覆盖后直接转发。规则隐私关闭时完整保留 Prompt Cache 断点、`previous_response_id` 等原生语义；开启时仅扫描本轮新增的对话内容，历史消息和 Responses 服务端引用保持原样。
 2. **结构化能力降级（`capabilities.py`）**：
    - 目标协议不支持某个内容块时（如不支持部分媒体类型），按“每轮用户消息”统计：可表达的其余部分继续保留，仅当整轮消息被丢弃为空时才拒绝请求（`UnsupportedContentError`），避免静默丢消息或发送空消息导致上游报莫名其妙的 400。
    - Responses 的自由格式工具（`ToolKind.CUSTOM`）在其他协议中降级为单字段字符串函数 `{"input": "..."}`，并在响应与流式返回时通过 `tool_mapping` 逆向解包还原；带命名空间的工具名在扁平协议中展平为 `ns__tool` 并在响应时还原。
@@ -84,7 +84,7 @@ Gemini            ◀──┘     StreamEvent     └──▶ Gemini
 | 站点、Key、模型、模型组、设置、价格、网关密钥 | 数据库（SQLite / PostgreSQL） | 持久存储；每次请求实时读取配置并生效 |
 | 请求日志、尝试链、统计归档 | 数据库 `request_logs` 等表 | 持久存储；重启时启动钩子自动将遗留 `connecting`/`streaming` 标为 `failed` |
 | 冷却账本（`CooldownLedger`）、健康分窗口、SWRR 游标、故障亲和 | 当前进程的 `GatewayRouter` | **仅进程内存**；重启清空；多 worker / 多副本间不共享冷却与单探测锁 |
-| 规则隐私历史映射与签名引用 | 数据库 `privacy_history_*` 表 | SQLite / PostgreSQL 共享；映射值和签名节点使用 `LENS_AUTH_SECRET_KEY` 派生的 AES-GCM 密钥加密，最多 256 个会话 / 16 MB 逻辑数据，空闲 7 天后清理 |
+| 当前请求的规则隐私映射 | `PrivacyContext` | **仅当前请求内存**；响应还原完成后释放，不跨请求恢复 |
 | 后台计划任务租约（`lease_owner`, `lease_until`） | 数据库 `cronjobs` 表 | 跨进程互斥：多副本部署下同一时刻只有一个持有租约的进程执行任务 |
 | 直连与按代理分组的 HTTP 连接池 | `AppState`（`httpx.AsyncClient`） | 按 `proxy_url` 缓存复用，应用退出 lifespan 时优雅关闭 |
 
