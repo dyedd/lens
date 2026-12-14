@@ -82,7 +82,7 @@ lens/
 
 | 路径 | 职责说明 |
 | --- | --- |
-| `app_state.py` / `app_context.py` / `lifecycle.py` | 进程单例 `AppState`（持有引擎、所有仓储、`GatewayRouter`、HTTP 连接池、`CronjobRunner`、`PrivacyHistory`、`active_requests`）及 FastAPI lifespan |
+| `app_state.py` / `app_context.py` / `lifecycle.py` | 进程单例 `AppState`（持有引擎、所有仓储、`GatewayRouter`、HTTP 连接池、`CronjobRunner`、`active_requests`）及 FastAPI lifespan |
 | `auth.py` | 管理员 JWT 登录限流保护（滑动窗口 + 并发信号量）与网关密钥校验 |
 | `proxy_routes.py` | 各协议 FastAPI Handler（含 multipart 图像编辑解析、Anthropic system 消息提升、`/v1/models` 与 `/v1beta/models` 目录构造） |
 | `proxy/proxy_flow.py` | 请求总编排：预算创建、隐私准备、权限校验、两层路由解析、重试循环、全冷却等待、终态收口 |

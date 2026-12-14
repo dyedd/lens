@@ -232,7 +232,7 @@ async def _json_upstream_result(
         image_count=image_count,
         rate_multiplier=context.rate_multiplier,
     )
-    if context.privacy is not None and context.privacy.config.enabled:
+    if context.privacy is not None and context.privacy.mapping:
         content = json_body_bytes(
             context.privacy.restore(
                 json.loads(content), context.client_protocol or context.channel.protocol
@@ -240,7 +240,6 @@ async def _json_upstream_result(
         )
         if context.log_body_enabled:
             response_content = decode_log_content_bytes(content)
-        await context.privacy.persist_history()
         headers.pop("content-length", None)
     return UpstreamResult(
         response=Response(
@@ -371,7 +370,7 @@ def _build_stream_result(
     needs_conversion = client_protocol is not None and needs_protocol_conversion(
         client_protocol, channel.protocol
     )
-    privacy_enabled = context.privacy is not None and context.privacy.config.enabled
+    restore_privacy = context.privacy is not None and bool(context.privacy.mapping)
     if needs_conversion:
         assert client_protocol is not None
         converted_iter = convert_stream_iterator(
@@ -387,7 +386,7 @@ def _build_stream_result(
         stream_media = response.headers.get("content-type")
 
     ndjson = bool(stream_media and stream_media.split(";")[0] in _NDJSON_MEDIA_TYPES)
-    if privacy_enabled:
+    if restore_privacy:
         assert context.privacy is not None
         converted_iter = restore_privacy_stream(
             converted_iter,
@@ -396,7 +395,7 @@ def _build_stream_result(
             capture,
             ndjson=ndjson,
         )
-    if needs_conversion or privacy_enabled:
+    if needs_conversion or restore_privacy:
         converted_iter = capture_converted_stream_iterator(converted_iter, capture)
 
     converted_iter = _stream_client_iterator(

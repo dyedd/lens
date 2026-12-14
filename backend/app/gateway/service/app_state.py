@@ -18,7 +18,6 @@ from ...models.settings import RuntimeSettings
 from ...persistence.backup_store import BackupStore
 from ...persistence.channel_store import ChannelStore
 from ...persistence.cronjob_store import CronjobSpec, CronjobStore
-from ...persistence.privacy_history import PrivacyHistory
 from ...persistence.repositories import (
     AdminRepository,
     GatewayApiKeyRepository,
@@ -100,9 +99,6 @@ class AppState:
         self.active_requests: dict[int, RequestCancellation] = {}
         self.engine = create_engine(settings.database_url)
         self.session_factory = create_session_factory(self.engine)
-        self.privacy_history = PrivacyHistory(
-            self.session_factory, settings.auth_secret_key
-        )
         self.admin_repo = AdminRepository(self.session_factory)
         self.settings_repo = SettingsRepository(self.session_factory)
         self.gateway_api_key_repo = GatewayApiKeyRepository(self.session_factory)

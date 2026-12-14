@@ -11,7 +11,6 @@ from typing import Any
 from fastapi import Response
 from fastapi.responses import JSONResponse
 
-from app.core.config import settings
 from app.core.model_group_status import ChannelSnapshot
 from app.core.privacy_rules import PrivacyError
 from app.models.request_logs import RequestLogInput
@@ -468,8 +467,6 @@ async def _prepare_proxy_context(
     *,
     body: dict[str, Any],
     inbound_user_agent: str | None,
-    gateway_key_id: str,
-    session_id: str | None,
 ) -> tuple[
     ChannelSnapshot,
     RuntimeSettings,
@@ -491,13 +488,7 @@ async def _prepare_proxy_context(
     )
     app_state.apply_router_settings(runtime)
     log_body_enabled = bool(runtime["relay_log_body_enabled"])
-    privacy = PrivacyContext(
-        runtime["privacy_config"],
-        settings.auth_secret_key,
-        gateway_key_id=gateway_key_id,
-        history=app_state.privacy_history,
-        session_id=session_id,
-    )
+    privacy = PrivacyContext(runtime["privacy_config"])
     request_content = dump_log_json(body) if log_body_enabled else None
     inbound_ua = sanitize_user_agent(inbound_user_agent)
     upstream_user_agent = (
@@ -553,8 +544,6 @@ async def proxy_protocol(
     ) = await _prepare_proxy_context(
         body=body,
         inbound_user_agent=inbound_user_agent,
-        gateway_key_id=gateway_key.id,
-        session_id=(inbound_headers or {}).get("x-lens-session-id"),
     )
     started_at = deadline.started_at
     requested_model = body.get("model")
@@ -596,7 +585,6 @@ async def proxy_protocol(
     is_streaming = False
     app_state.active_requests[log_ctx.request_log_id] = log_ctx.cancellation
     try:
-        await privacy.load_references(body)
         body = privacy.prepare(body, protocol)
         log_ctx.body = body
         access_error = await _check_gateway_model_access(

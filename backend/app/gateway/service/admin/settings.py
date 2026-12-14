@@ -4,7 +4,6 @@ from typing import Any
 
 from fastapi import Depends
 
-from app.core.config import settings
 from app.core.privacy_rules import PrivacyError
 from app.models.privacy import PrivacyPreviewRequest, PrivacyPreviewResponse
 
@@ -58,7 +57,7 @@ async def preview_privacy(
         payload.config
         or (await app_state.settings_repo.get_runtime_settings())["privacy_config"]
     )
-    context = PrivacyContext(config, settings.auth_secret_key)
+    context = PrivacyContext(config)
     blocked = False
     try:
         text = context.mask_text(payload.text)
