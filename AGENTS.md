@@ -93,6 +93,10 @@ cd backend
 uv run --no-sync python -m alembic check
 ```
 
+## Pull Request Titles
+
+Write pull request titles in Simplified Chinese. Keep the Conventional Commits type and optional scope in English, followed by a concise Chinese summary, such as `fix(privacy): 修复隐私历史校验并支持模式切换`.
+
 Before finishing, review the full diff against this guide and the applicable coding style guide. Apply its comment rules to every added comment.
 
 Report the checks that ran, any skipped or failed checks and why, and relevant assumptions or unresolved limitations.
