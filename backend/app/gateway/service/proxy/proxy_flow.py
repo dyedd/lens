@@ -477,9 +477,10 @@ async def _prepare_proxy_context(
     PrivacyContext,
 ]:
     started_at = perf_counter()
-    channels, runtime = await asyncio.gather(
+    channels, runtime, privacy_config = await asyncio.gather(
         app_state.channel_store.channel_snapshot(),
         app_state.settings_repo.get_runtime_settings(),
+        app_state.settings_repo.get_privacy_config(),
     )
     deadline = RequestDeadline(
         started_at,
@@ -488,7 +489,7 @@ async def _prepare_proxy_context(
     )
     app_state.apply_router_settings(runtime)
     log_body_enabled = bool(runtime["relay_log_body_enabled"])
-    privacy = PrivacyContext(runtime["privacy_config"])
+    privacy = PrivacyContext(privacy_config)
     request_content = dump_log_json(body) if log_body_enabled else None
     inbound_ua = sanitize_user_agent(inbound_user_agent)
     upstream_user_agent = (
