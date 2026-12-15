@@ -55,9 +55,10 @@ export function RequestOutcomeBadge({
       variant={variant}
       tabIndex={reason ? 0 : undefined}
       className={cn(
-        "h-5 gap-1.5 px-2 text-xs font-normal",
+        "h-5 gap-1.5 bg-muted/50 px-2 text-xs font-normal",
         isActive &&
-          "bg-primary/10 text-primary dark:bg-primary/20 dark:text-chart-1",
+          "bg-primary/5 text-primary dark:bg-primary/20 dark:text-chart-1",
+        isFailure && "bg-card",
         status === "succeeded" && !isFailure && "text-foreground/85",
         status === "cancelled" && !isFailure && "text-muted-foreground",
       )}
@@ -70,9 +71,7 @@ export function RequestOutcomeBadge({
       ) : null}
       <span>{label}</span>
       {status === "failed" && statusCode != null ? (
-        <span className="font-mono tabular-nums opacity-85">
-          · {statusCode}
-        </span>
+        <span className="font-mono tabular-nums">· {statusCode}</span>
       ) : null}
     </Badge>
   );

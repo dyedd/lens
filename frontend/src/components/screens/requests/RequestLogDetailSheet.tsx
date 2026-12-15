@@ -186,7 +186,7 @@ function AttemptErrorValue({
             {parsed.cooldownNote ? (
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 font-mono text-[11px] font-normal"
+                className="h-5 bg-muted/50 px-1.5 font-mono text-[11px] font-normal"
               >
                 {parsed.cooldownNote}
               </Badge>
@@ -353,14 +353,14 @@ function FailureSummaryBlock({
                     {entry.skipped ? (
                       <Badge
                         variant="secondary"
-                        className="h-5 px-1.5 text-[11px] font-normal"
+                        className="h-5 bg-muted/50 px-1.5 text-[11px] font-normal"
                       >
                         {titleForLocale(locale, "冷却跳过", "Skipped")}
                       </Badge>
                     ) : entry.statusCode != null ? (
                       <Badge
                         variant="destructive"
-                        className="h-5 px-1.5 font-mono text-[11px] font-normal tabular-nums"
+                        className="h-5 border-destructive/40 bg-card px-1.5 font-mono text-[11px] font-normal tabular-nums"
                       >
                         {entry.statusCode}
                       </Badge>
@@ -368,7 +368,7 @@ function FailureSummaryBlock({
                     {entry.cooldownNote ? (
                       <Badge
                         variant="secondary"
-                        className="h-5 px-1.5 font-mono text-[11px] font-normal"
+                        className="h-5 bg-muted/50 px-1.5 font-mono text-[11px] font-normal"
                       >
                         {entry.cooldownNote}
                       </Badge>
