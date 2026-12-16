@@ -132,12 +132,14 @@ function DetailBlock({
   title,
   children,
 }: {
-  title: string;
+  title?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-1.5">
-      <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
+    <section className={title ? "space-y-1.5" : undefined}>
+      {title ? (
+        <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
+      ) : null}
       <div>{children}</div>
     </section>
   );
@@ -595,6 +597,9 @@ export function RequestLogDetailSheet({
   const time = record
     ? formatLogDateTime(record.created_at, locale, timeZone)
     : "";
+  const userAgent = record?.user_agent
+    ? formatUserAgentDisplay(record.user_agent, locale)
+    : null;
 
   return (
     <Sheet
@@ -711,9 +716,16 @@ export function RequestLogDetailSheet({
                 </TabsList>
 
                 <TabsContent value="request" className="mt-0 space-y-4">
-                  {detail ? (
+                  {detail &&
+                  (detail.privacy_summary.length > 0 ||
+                    detail.privacy_status === "blocked") ? (
                     <DetailBlock
-                      title={titleForLocale(locale, "隐私处理", "Privacy")}
+                      title={
+                        detail.privacy_summary.length ||
+                        detail.privacy_status === "blocked"
+                          ? titleForLocale(locale, "隐私处理", "Privacy")
+                          : undefined
+                      }
                     >
                       {detail.privacy_summary.length ? (
                         detail.privacy_summary.map((hit) => {
@@ -801,7 +813,15 @@ export function RequestLogDetailSheet({
                         })
                       ) : (
                         <DetailRow
-                          label={titleForLocale(locale, "状态", "Status")}
+                          label={titleForLocale(
+                            locale,
+                            detail.privacy_status === "blocked"
+                              ? "状态"
+                              : "隐私处理",
+                            detail.privacy_status === "blocked"
+                              ? "Status"
+                              : "Privacy",
+                          )}
                           value={privacyOutcomeLabel(detail, locale)}
                         />
                       )}
@@ -836,16 +856,27 @@ export function RequestLogDetailSheet({
                       ) : null}
                     </DetailBlock>
                   ) : null}
-                  <DetailBlock
-                    title={titleForLocale(locale, "请求", "Request")}
-                  >
-                    <DetailRow label="ID" value={record.id} mono />
+                  <DetailBlock>
+                    <DetailRow
+                      label={titleForLocale(locale, "请求 ID", "Request ID")}
+                      value={record.id}
+                      mono
+                    />
                     <DetailRow
                       label={titleForLocale(locale, "客户端", "Client")}
                       value={
-                        record.user_agent
-                          ? formatUserAgentDisplay(record.user_agent, locale)
-                          : "-"
+                        userAgent ? (
+                          <div className="grid gap-px">
+                            <span>{userAgent.client}</span>
+                            {userAgent.platform ? (
+                              <span className="text-muted-foreground">
+                                {userAgent.platform}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          "-"
+                        )
                       }
                     />
                     <DetailRow

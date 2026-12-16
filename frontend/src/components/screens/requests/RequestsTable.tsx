@@ -1,4 +1,4 @@
-import { CornerDownRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
@@ -54,95 +54,94 @@ function isRunning(item: RequestLogItem) {
   );
 }
 
-function ModelCell({ item, locale }: { item: RequestLogItem; locale: Locale }) {
+function ModelCell({ item }: { item: RequestLogItem }) {
   const name = item.requested_group_name || getRequestModelDisplayName(item);
   const resolved = item.resolved_group_name?.trim();
   const upstream = getDistinctUpstreamModelName(item);
-  const channel = formatChannelCredentialLabel(item, locale);
   const display = item.reasoning_effort
     ? `${name} ${item.reasoning_effort}`
     : name;
-  const lines = [
-    {
-      label: titleForLocale(locale, "请求模型", "Requested model"),
-      value: display,
-    },
-    resolved && resolved !== name
-      ? {
-          label: titleForLocale(locale, "执行模型组", "Resolved group"),
-          value: resolved,
-        }
-      : null,
-    upstream
-      ? {
-          label: titleForLocale(locale, "上游模型", "Upstream"),
-          value: upstream,
-        }
-      : null,
-    {
-      label: titleForLocale(locale, "渠道", "Channel"),
-      value: channel,
-    },
-    item.gateway_key_id
-      ? {
-          label: titleForLocale(locale, "网关密钥", "Gateway key"),
-          value: formatGatewayKeyLabel(item, locale),
-        }
-      : null,
-    item.rate_multiplier === null
-      ? null
-      : {
-          label: titleForLocale(locale, "倍率", "Rate"),
-          value: `${item.rate_multiplier}x`,
-        },
-    {
-      label: titleForLocale(locale, "协议", "Protocol"),
-      value: protocolLabel(item.protocol, locale),
-    },
-    {
-      label: titleForLocale(locale, "模式", "Mode"),
-      value: item.is_stream
-        ? titleForLocale(locale, "流式", "Stream")
-        : titleForLocale(locale, "非流式", "Non-stream"),
-    },
-  ].filter((line): line is { label: string; value: string } => line !== null);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div className="grid w-fit max-w-[260px] min-w-0 gap-px">
-          <div className="truncate font-medium leading-4">{display}</div>
-          <div className="truncate text-xs leading-4 text-muted-foreground">
-            {channel}
-          </div>
-          {resolved && resolved !== name ? (
-            <div className="flex min-w-0 items-center gap-1 font-mono text-xs leading-4 text-muted-foreground">
-              <CornerDownRight className="size-3.5 shrink-0 stroke-1" />
-              <span className="min-w-0 truncate">{resolved}</span>
-            </div>
-          ) : null}
-          {upstream ? (
-            <div className="truncate font-mono text-xs leading-4 text-muted-foreground">
-              {upstream}
-            </div>
-          ) : null}
+    <div className="grid min-w-0 gap-px">
+      <div className="truncate text-[13px] font-medium leading-4">
+        {display}
+      </div>
+      {resolved && resolved !== name ? (
+        <div className="truncate text-xs leading-4 text-muted-foreground">
+          {resolved}
         </div>
-      </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-sm">
-        <div className="min-w-52 space-y-1 text-xs">
-          {lines.map((line) => (
-            <div
-              key={line.label}
-              className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-6"
-            >
-              <span className="whitespace-nowrap text-left">{line.label}</span>
-              <span className="min-w-0 break-words text-right [overflow-wrap:anywhere]">
-                {line.value}
-              </span>
-            </div>
-          ))}
+      ) : null}
+      {upstream ? (
+        <div className="truncate font-mono text-xs leading-4 text-muted-foreground">
+          {upstream}
         </div>
-      </TooltipContent>
-    </Tooltip>
+      ) : null}
+    </div>
+  );
+}
+
+function ChannelKeyCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  return (
+    <div className="grid min-w-0 gap-px">
+      <div className="truncate text-[13px] leading-4">
+        {formatChannelCredentialLabel(item, locale)}
+      </div>
+      <div className="truncate text-xs leading-4 text-muted-foreground">
+        {formatGatewayKeyLabel(item, locale)}
+      </div>
+    </div>
+  );
+}
+
+function RequestModeCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  return (
+    <div className="grid gap-px">
+      <span className="truncate text-[13px] leading-4">
+        {protocolLabel(item.protocol, locale)}
+      </span>
+      <span className="text-xs leading-4 text-muted-foreground">
+        {item.is_stream
+          ? titleForLocale(locale, "流式", "Stream")
+          : titleForLocale(locale, "非流式", "Non-stream")}
+      </span>
+    </div>
+  );
+}
+
+function ClientCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  const { client, platform } = item.user_agent
+    ? formatUserAgentDisplay(item.user_agent, locale)
+    : {
+        client: titleForLocale(locale, "未知客户端", "Unknown client"),
+        platform: null,
+      };
+  return (
+    <div className="grid min-w-0 gap-px">
+      <span className="max-w-40 truncate text-[13px] leading-4">{client}</span>
+      {platform ? (
+        <span className="text-xs leading-4 text-muted-foreground">
+          {platform}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -346,7 +345,7 @@ function ResultCell({
   cancellingId?: number;
 }) {
   return (
-    <div className="grid w-max max-w-full gap-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <RequestOutcomeBadge
           status={item.lifecycle_status}
@@ -375,12 +374,6 @@ function ResultCell({
           </span>
         ) : null}
       </div>
-      {item.privacy_count > 0 ? (
-        <span className="text-xs text-muted-foreground">
-          {privacyActionLabel(item.privacy_action, locale)} ·{" "}
-          {item.privacy_count} {titleForLocale(locale, "项", "items")}
-        </span>
-      ) : null}
       {item.privacy_status &&
       ["detection_error", "history_error", "restoration_error"].includes(
         item.privacy_status,
@@ -450,23 +443,54 @@ export function RequestsTable({
                 onClick={(event) => onOpenDetail(item.id, event.currentTarget)}
               >
                 <div className="flex min-w-0 items-start justify-between gap-3">
-                  <ModelCell item={item} locale={locale} />
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                  <ModelCell item={item} />
+                  <RequestOutcomeBadge
+                    status={item.lifecycle_status}
+                    statusCode={item.status_code}
+                    locale={locale}
+                    errorMessage={item.error_message}
+                    privacyStatus={item.privacy_status}
+                  />
+                </div>
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                  <span className="whitespace-nowrap font-mono tabular-nums">
                     #{item.id}
                   </span>
+                  <span className="whitespace-nowrap text-right tabular-nums">
+                    {formatLogDateTime(item.created_at, locale, timeZone)}
+                  </span>
+                  <span className="min-h-4 truncate">
+                    {item.privacy_count > 0
+                      ? `${privacyActionLabel(item.privacy_action, locale)} · ${item.privacy_count} ${titleForLocale(locale, "项", "items")}`
+                      : ""}
+                  </span>
                 </div>
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <ResultCell item={item} locale={locale} />
+                <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-left [&>*]:min-w-0">
+                  <div className="grid gap-1">
+                    <span className="text-[11px] leading-3 text-muted-foreground">
+                      {titleForLocale(locale, "渠道", "Channel")}
+                    </span>
+                    <ChannelKeyCell item={item} locale={locale} />
+                  </div>
+                  <div className="grid gap-1">
+                    <span className="text-[11px] leading-3 text-muted-foreground">
+                      {titleForLocale(locale, "客户端", "Client")}
+                    </span>
+                    <ClientCell item={item} locale={locale} />
+                  </div>
+                  <div className="grid gap-1">
+                    <span className="text-[11px] leading-3 text-muted-foreground">
+                      {titleForLocale(locale, "协议", "Protocol")}
+                    </span>
+                    <RequestModeCell item={item} locale={locale} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 items-start gap-3 border-t border-border/50 pt-2">
                   <LatencyCell
                     item={item}
                     locale={locale}
                     elapsedMs={elapsedMs}
                   />
-                </div>
-                <div className="flex flex-wrap items-end justify-between gap-3 text-xs text-muted-foreground">
-                  <span>
-                    {formatLogDateTime(item.created_at, locale, timeZone)}
-                  </span>
                   <UsageAndCostCell
                     item={item}
                     locale={locale}
@@ -489,17 +513,23 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table className="min-w-[840px]">
+        <Table className="min-w-[1120px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[136px] min-w-[136px]">
+              <TableHead className="w-[320px] min-w-[320px]">
                 {titleForLocale(locale, "请求", "Request")}
               </TableHead>
-              <TableHead className="w-[24%] min-w-[200px]">
-                {titleForLocale(locale, "模型与渠道", "Model & channel")}
+              <TableHead className="min-w-[190px]">
+                {titleForLocale(locale, "请求模型", "Model")}
               </TableHead>
-              <TableHead className="w-[22%] min-w-[164px]">
-                {titleForLocale(locale, "结果", "Result")}
+              <TableHead className="min-w-[160px]">
+                {titleForLocale(locale, "渠道与密钥", "Channel & key")}
+              </TableHead>
+              <TableHead className="min-w-[140px]">
+                {titleForLocale(locale, "客户端", "Client")}
+              </TableHead>
+              <TableHead className="min-w-[145px]">
+                {titleForLocale(locale, "协议与模式", "Protocol & mode")}
               </TableHead>
               <TableHead className="w-[18%] min-w-[128px]">
                 {titleForLocale(locale, "耗时", "Latency")}
@@ -513,7 +543,7 @@ export function RequestsTable({
             {loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={5}
+                  colSpan={7}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {titleForLocale(locale, "加载中...", "Loading...")}
@@ -523,7 +553,7 @@ export function RequestsTable({
             {!loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={5}
+                  colSpan={7}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {emptyLabel}
@@ -553,7 +583,7 @@ export function RequestsTable({
                   }
                 >
                   <TableCell className="py-1.5">
-                    <div className="grid gap-0.5">
+                    <div className="grid min-w-[320px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5">
                       <Button
                         type="button"
                         variant="ghost"
@@ -573,38 +603,35 @@ export function RequestsTable({
                       >
                         #{item.id}
                       </Button>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="cursor-default whitespace-nowrap text-xs text-muted-foreground">
-                            {formatLogDateTime(
-                              item.created_at,
-                              locale,
-                              timeZone,
-                            )}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="max-w-sm">
-                          {item.user_agent
-                            ? formatUserAgentDisplay(item.user_agent, locale)
-                            : titleForLocale(
-                                locale,
-                                "未知客户端",
-                                "Unknown client",
-                              )}
-                        </TooltipContent>
-                      </Tooltip>
+                      <div className="justify-self-end">
+                        <ResultCell
+                          item={item}
+                          locale={locale}
+                          onCancel={onCancel}
+                          cancellingId={cancellingId}
+                        />
+                      </div>
+                      <span className="min-h-4 truncate text-[11px] text-muted-foreground">
+                        {item.privacy_count > 0
+                          ? `${privacyActionLabel(item.privacy_action, locale)} · ${item.privacy_count} ${titleForLocale(locale, "项", "items")}`
+                          : ""}
+                      </span>
+                      <span className="whitespace-nowrap text-right text-[11px] tabular-nums text-muted-foreground">
+                        {formatLogDateTime(item.created_at, locale, timeZone)}
+                      </span>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <ModelCell item={item} locale={locale} />
+                    <ModelCell item={item} />
                   </TableCell>
                   <TableCell>
-                    <ResultCell
-                      item={item}
-                      locale={locale}
-                      onCancel={onCancel}
-                      cancellingId={cancellingId}
-                    />
+                    <ChannelKeyCell item={item} locale={locale} />
+                  </TableCell>
+                  <TableCell>
+                    <ClientCell item={item} locale={locale} />
+                  </TableCell>
+                  <TableCell>
+                    <RequestModeCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
                     <LatencyCell
