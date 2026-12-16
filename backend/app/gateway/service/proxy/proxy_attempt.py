@@ -262,6 +262,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
                 if plan.requested_group is not None
                 else None
             ),
+            protocol_conversion=protocol_converted,
             log_body_enabled=run.log_body_enabled,
             max_request_body_bytes=int(request.runtime["max_request_body_bytes"]),
             path_suffix=request.path_suffix,

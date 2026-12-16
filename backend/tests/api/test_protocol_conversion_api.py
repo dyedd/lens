@@ -687,6 +687,8 @@ def test_protocol_conversion_preserves_tool_history_response_and_usage(
             assert results[0]["is_error"] is True
         sent.append(body)
         request = httpx.Request("POST", upstream.url)
+        if target == "openai_responses" and source != target and stream:
+            assert upstream.headers["accept"] == "text/event-stream"
         if target == "gemini":
             assert (
                 request.url.path
