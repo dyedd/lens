@@ -1,7 +1,9 @@
 import json
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
+from time import monotonic, sleep
 
 import pytest
 from conftest import gateway_headers, valid_site_payload
@@ -26,6 +28,8 @@ def upstream() -> Iterator[tuple[str, list[str]]]:
                 return
             failed = body["model"].startswith("fail")
             self.send_response(503 if failed else 200)
+            if body["model"].startswith("fail-cooled"):
+                self.send_header("Retry-After", "60")
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             if failed:
@@ -49,19 +53,9 @@ def upstream() -> Iterator[tuple[str, list[str]]]:
             thread.join()
 
 
-@pytest.mark.parametrize(
-    "models", [("alias",), ("first",), ("fail-a", "second"), ("fail-a", "fail-b")]
-)
-def test_terminal_model_attribution(
-    client: TestClient,
-    admin_headers: dict[str, str],
-    upstream: tuple[str, list[str]],
-    create_site: Callable[..., object],
-    create_model_group: Callable[..., object],
-    create_gateway_key: Callable[..., dict[str, str]],
-    models: tuple[str, ...],
-) -> None:
-    url, agents = upstream
+def create_members(
+    url: str, models: tuple[str, ...], create_site: Callable[..., object]
+) -> list[dict[str, object]]:
     members: list[dict[str, object]] = []
     for model in models:
         site = valid_site_payload(
@@ -81,6 +75,23 @@ def test_terminal_model_attribution(
                 "enabled": True,
             }
         )
+    return members
+
+
+@pytest.mark.parametrize(
+    "models", [("alias",), ("first",), ("fail-a", "second"), ("fail-a", "fail-b")]
+)
+def test_terminal_model_attribution(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    upstream: tuple[str, list[str]],
+    create_site: Callable[..., object],
+    create_model_group: Callable[..., object],
+    create_gateway_key: Callable[..., dict[str, str]],
+    models: tuple[str, ...],
+) -> None:
+    url, agents = upstream
+    members = create_members(url, models, create_site)
     create_model_group(name="public", items=members)
     response = client.post(
         "/v1/chat/completions",
@@ -108,6 +119,88 @@ def test_terminal_model_attribution(
     ).json()["items"]
     assert [(item["key"], item["requests"]) for item in items] == [(expected, 1)]
     assert items[0]["failed_requests"] == int(not success)
+
+
+@pytest.mark.parametrize("send_first", [False, True])
+def test_cancel_during_cooldown_skips_unsent_model(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    upstream: tuple[str, list[str]],
+    create_site: Callable[..., object],
+    create_model_group: Callable[..., object],
+    create_gateway_key: Callable[..., dict[str, str]],
+    send_first: bool,
+) -> None:
+    url, agents = upstream
+    models = ("fail-cooled-a", "fail-cooled-b") if send_first else ("fail-cooled-b",)
+    members = create_members(url, models, create_site)
+    create_model_group(name="warmup", items=members[-1:])
+    create_model_group(name="public", items=members)
+    headers = gateway_headers(create_gateway_key())
+    messages = [{"role": "user", "content": "hello"}]
+    path = "/v1/chat/completions"
+    first = client.post(
+        path, headers=headers, json={"model": "warmup", "messages": messages}
+    )
+    assert first.status_code == 503
+    settings = client.put(
+        "/api/admin/settings",
+        headers=admin_headers,
+        json={"items": [{"key": "failover_cooled_wait_seconds", "value": "30"}]},
+    )
+    assert settings.status_code == 200
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(
+            client.post,
+            path,
+            headers=headers,
+            json={"model": "public", "messages": messages},
+        )
+        deadline = monotonic() + 5
+        while monotonic() < deadline:
+            logs = client.get(
+                "/api/admin/request-logs/page",
+                headers=admin_headers,
+                params={"status": "running"},
+            ).json()["items"]
+            health = client.get(
+                "/api/admin/model-health",
+                headers=admin_headers,
+                params={"mode": "channel"},
+            ).json()["items"]
+            if (
+                logs
+                and logs[0]["can_cancel"]
+                and sum(item["cooldown_remaining_seconds"] > 0 for item in health)
+                == len(models)
+            ):
+                break
+            sleep(0.01)
+        else:
+            pytest.fail("request did not enter cooldown wait")
+        log_path = f"/api/admin/request-logs/{logs[0]['id']}"
+        assert (
+            client.post(f"{log_path}/cancel", headers=admin_headers).status_code == 204
+        )
+        assert pending.result(timeout=5).status_code == 499
+    detail = client.get(log_path, headers=admin_headers).json()
+    assert detail["lifecycle_status"] == "cancelled"
+    assert detail["status_code"] == 499
+    assert len(agents) == len(models)
+    assert [attempt["model_name"] for attempt in detail["attempts"]] == list(models)
+    assert [attempt["upstream_started"] for attempt in detail["attempts"]] == (
+        [True, False] if send_first else [False]
+    )
+    expected = "fail-cooled-a" if send_first else None
+    assert detail["upstream_model_name"] == expected
+    items = client.get(
+        "/api/admin/overview-attribution",
+        params={"dimension": "model", "metric": "requests", "days": -1},
+        headers=admin_headers,
+    ).json()["items"]
+    assert {
+        item["key"]: (item["requests"], item["failed_requests"]) for item in items
+    } == {"fail-cooled-b": (1, 1), expected or "": (1, 0)}
 
 
 def test_missing_model_keeps_unattributed_failure(
