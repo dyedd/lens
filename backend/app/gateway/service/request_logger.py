@@ -44,9 +44,8 @@ class RequestLogger:
     cancellation: RequestCancellation = field(default_factory=RequestCancellation)
 
     async def record_cancelled(self, message: str, *, is_stream: bool) -> None:
-        last_attempt = self.attempts[-1] if self.attempts else None
         await self._write(
-            upstream_model_name=last_attempt.model_name if last_attempt else None,
+            upstream_model_name=None,
             channel=None,
             lifecycle_status=RequestLogLifecycleStatus.CANCELLED,
             status_code=499,
