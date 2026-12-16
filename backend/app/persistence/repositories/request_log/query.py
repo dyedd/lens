@@ -39,7 +39,7 @@ from app.persistence.entities import (
 )
 from app.persistence.json_columns import load_base_url_ids, load_json_column
 
-from .agents import user_agent_sql_expression
+from .agents import classify_user_agent, user_agent_sql_expression
 from .health import list_model_health as read_model_health
 from .types import (
     REQUEST_LOG_MODEL_FAMILY_PREFIXES,
@@ -153,6 +153,7 @@ def to_request_log(
         id=entity.id,
         protocol=entity.protocol,
         user_agent=entity.user_agent,
+        agent=classify_user_agent(entity.user_agent),
         requested_group_name=entity.requested_group_name,
         resolved_group_name=entity.resolved_group_name,
         upstream_model_name=entity.upstream_model_name,

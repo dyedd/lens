@@ -73,7 +73,9 @@ function formatUserAgentPlatform(raw: string) {
 export function formatUserAgentDisplay(
   value: string,
   locale: "zh-CN" | "en-US",
+  agent?: string,
 ) {
+  if (agent === "agy") return "AGY";
   const raw = value.trim();
   const parts: string[] = [];
   const client = selectUserAgentProduct(parseUserAgentProducts(raw));

@@ -15,7 +15,7 @@ from .sites import (
 from .upstream_rules import HeaderRule, ParamOverrideRule
 from .validation import ContextWindow, StrictBaseModel, validate_model_pattern
 
-ModelTestMode = Literal["direct", "codex", "claude"]
+ModelTestMode = Literal["direct", "codex", "claude", "agy"]
 ProtocolDetectionStatus = Literal["detected", "inconclusive", "aborted"]
 
 

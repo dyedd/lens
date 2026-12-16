@@ -585,7 +585,11 @@ export function RequestsTable({
                         </TooltipTrigger>
                         <TooltipContent side="top" className="max-w-sm">
                           {item.user_agent
-                            ? formatUserAgentDisplay(item.user_agent, locale)
+                            ? formatUserAgentDisplay(
+                                item.user_agent,
+                                locale,
+                                item.agent,
+                              )
                             : titleForLocale(
                                 locale,
                                 "未知客户端",

@@ -8,7 +8,7 @@ import {
 } from "@/lib/upstreamRules";
 import { isProtocolKind, type ProtocolKind } from "./protocols";
 
-export type ModelTestMode = "direct" | "codex" | "claude";
+export type ModelTestMode = "direct" | "codex" | "claude" | "agy";
 
 export type RoutingStrategy = "round_robin" | "failover";
 export type MatchRegexOperator = "and" | "or";

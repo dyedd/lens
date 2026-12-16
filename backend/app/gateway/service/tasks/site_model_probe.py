@@ -19,6 +19,7 @@ from ....core.upstream_rules import (
     apply_param_rules,
     param_rule_layers,
 )
+from ....core.user_agents import AGY_USER_AGENT
 from ....models.channels import ChannelConfig
 from ....models.protocols import ProtocolKind
 from ....models.settings import RuntimeSettings
@@ -154,6 +155,12 @@ async def run_site_model_probe(
             status_code=400,
             error_type="invalid_request_error",
         )
+    if payload.test_mode == "agy" and payload.protocol != ProtocolKind.GEMINI:
+        raise LensError(
+            "AGY tests require Gemini protocol",
+            status_code=400,
+            error_type="invalid_request_error",
+        )
     channel = channel or _site_model_probe_channel(payload)
     runtime = await app_state.settings_repo.get_runtime_settings()
     if timeout_seconds is not None:
@@ -282,6 +289,8 @@ async def _call_site_model_probe_channel(
             "anthropic-beta": "claude-code-20250219",
             "accept": "application/json, text/event-stream",
         }
+    elif test_mode == "agy":
+        client_headers = {"user-agent": AGY_USER_AGENT}
     upstream = build_upstream_request(
         channel,
         body,

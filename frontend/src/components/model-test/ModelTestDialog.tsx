@@ -203,26 +203,28 @@ export function ModelTestDialog({
                   aria-label={isChinese ? "测试方式" : "Test mode"}
                   className="shrink-0"
                 >
-                  {(["direct", "codex", "claude"] as const).map((value) => (
-                    <ToggleGroupItem
-                      key={value}
-                      value={value}
-                      disabled={
-                        !items.some(
-                          (item) =>
-                            modelTestProtocols(item.protocols, value).length,
-                        )
-                      }
-                    >
-                      {value === "direct"
-                        ? isChinese
-                          ? "直接发送"
-                          : "Direct"
-                        : value === "codex"
-                          ? "Codex"
-                          : "Claude"}
-                    </ToggleGroupItem>
-                  ))}
+                  {(["direct", "codex", "claude", "agy"] as const).map(
+                    (value) => (
+                      <ToggleGroupItem
+                        key={value}
+                        value={value}
+                        disabled={
+                          !items.some(
+                            (item) =>
+                              modelTestProtocols(item.protocols, value).length,
+                          )
+                        }
+                      >
+                        {value === "direct"
+                          ? isChinese
+                            ? "直接发送"
+                            : "Direct"
+                          : { codex: "Codex", claude: "Claude", agy: "AGY" }[
+                              value
+                            ]}
+                      </ToggleGroupItem>
+                    ),
+                  )}
                 </ToggleGroup>
                 {items.length === 1 && credentialOptions.length > 1 ? (
                   <Field
