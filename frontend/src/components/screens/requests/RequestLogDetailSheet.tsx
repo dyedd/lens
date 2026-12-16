@@ -844,7 +844,11 @@ export function RequestLogDetailSheet({
                       label={titleForLocale(locale, "客户端", "Client")}
                       value={
                         record.user_agent
-                          ? formatUserAgentDisplay(record.user_agent, locale)
+                          ? formatUserAgentDisplay(
+                              record.user_agent,
+                              locale,
+                              record.agent,
+                            )
                           : "-"
                       }
                     />

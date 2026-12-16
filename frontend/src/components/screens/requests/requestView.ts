@@ -29,7 +29,12 @@ export type PrivacyFilter =
   | "warned"
   | "blocked"
   | "failed_masked";
-export type RequestLogAgent = "codex" | "claude_code" | "other" | "unknown";
+export type RequestLogAgent =
+  | "codex"
+  | "agy"
+  | "claude_code"
+  | "other"
+  | "unknown";
 
 export function privacyActionLabel(
   action: RequestLogItem["privacy_action"],
@@ -122,6 +127,7 @@ export function isRequestLogAgent(
 ): value is RequestLogAgent {
   return (
     value === "codex" ||
+    value === "agy" ||
     value === "claude_code" ||
     value === "other" ||
     value === "unknown"

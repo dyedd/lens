@@ -195,6 +195,11 @@ class RequestLogger:
             self.last_channel = channel
         else:
             channel = self.last_channel
+        if not upstream_model_name and channel is not None:
+            for attempt in reversed(self.attempts):
+                if attempt.upstream_started and attempt.channel_id == channel.id:
+                    upstream_model_name = attempt.model_name
+                    break
         payload = RequestLogInput(
             protocol=self.protocol.value,
             requested_group_name=self.requested_group_name,

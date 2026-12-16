@@ -32,6 +32,7 @@ export type RequestLogItem = {
   id: number;
   protocol: ProtocolKind;
   user_agent: string;
+  agent?: string;
   requested_group_name?: string | null;
   resolved_group_name?: string | null;
   upstream_model_name?: string | null;
