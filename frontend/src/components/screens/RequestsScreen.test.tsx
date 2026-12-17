@@ -166,6 +166,29 @@ it("shows streaming mode only on successful request badges", async () => {
     });
     expect(container.textContent).toContain("失败");
     expect(container.textContent).not.toContain("流式");
+
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TooltipProvider>
+            {(["connecting", "streaming", "cancelled"] as const).map(
+              (status) => (
+                <RequestOutcomeBadge
+                  key={status}
+                  status={status}
+                  statusCode={null}
+                  locale="zh-CN"
+                  privacyStatus={null}
+                />
+              ),
+            )}
+          </TooltipProvider>
+        </I18nProvider>,
+      );
+    });
+    expect(container.textContent).toContain("连接中");
+    expect(container.textContent).toContain("响应中");
+    expect(container.textContent).toContain("已取消");
   } finally {
     await act(async () => root.unmount());
   }

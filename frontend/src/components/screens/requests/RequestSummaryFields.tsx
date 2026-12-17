@@ -38,7 +38,6 @@ export function RequestOutcomeBadge({
       : titleForLocale(locale, ...labelMap[status]);
   const isActive = status === "connecting" || status === "streaming";
   const isFailure = status === "failed" || privacyStatus === "blocked";
-  const variant = isFailure ? "destructive" : "secondary";
 
   const reason =
     status === "failed"
@@ -54,13 +53,13 @@ export function RequestOutcomeBadge({
 
   const badge = (
     <Badge
-      variant={variant}
+      variant="secondary"
       tabIndex={reason ? 0 : undefined}
       className={cn(
         "h-5 gap-control bg-muted/50 px-control text-xs font-normal",
         isActive &&
           "bg-primary/5 text-primary dark:bg-primary/20 dark:text-chart-1",
-        isFailure && "bg-card",
+        isFailure && "bg-muted text-destructive dark:bg-muted",
         status === "succeeded" && !isFailure && "text-foreground/85",
         status === "cancelled" && !isFailure && "text-muted-foreground",
       )}

@@ -359,8 +359,8 @@ function ResultCell({
   cancellingId?: number;
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-relationship">
-      <div className="flex flex-wrap items-center gap-relationship">
+    <div className="grid min-w-0 justify-items-end gap-relationship text-right">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-relationship">
         <RequestOutcomeBadge
           status={item.lifecycle_status}
           statusCode={item.status_code}
@@ -389,6 +389,12 @@ function ResultCell({
           </span>
         ) : null}
       </div>
+      {item.privacy_count > 0 ? (
+        <span className="text-[11px] leading-4 text-muted-foreground">
+          {privacyActionLabel(item.privacy_action, locale)} ·{" "}
+          {item.privacy_count} {titleForLocale(locale, "项", "items")}
+        </span>
+      ) : null}
       {item.privacy_status &&
       ["detection_error", "history_error", "restoration_error"].includes(
         item.privacy_status,
@@ -459,26 +465,14 @@ export function RequestsTable({
               >
                 <div className="flex min-w-0 items-start justify-between gap-field">
                   <ModelCell item={item} />
-                  <RequestOutcomeBadge
-                    status={item.lifecycle_status}
-                    statusCode={item.status_code}
-                    locale={locale}
-                    errorMessage={item.error_message}
-                    privacyStatus={item.privacy_status}
-                    isStream={item.is_stream}
-                  />
+                  <ResultCell item={item} locale={locale} />
                 </div>
-                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-control gap-y-relationship text-[11px] text-muted-foreground">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-control text-[11px] text-muted-foreground">
                   <span className="whitespace-nowrap font-mono tabular-nums">
                     #{item.id}
                   </span>
                   <span className="whitespace-nowrap text-right tabular-nums">
                     {formatLogDateTime(item.created_at, locale, timeZone)}
-                  </span>
-                  <span className="min-h-4 truncate">
-                    {item.privacy_count > 0
-                      ? `${privacyActionLabel(item.privacy_action, locale)} · ${item.privacy_count} ${titleForLocale(locale, "项", "items")}`
-                      : ""}
                   </span>
                 </div>
                 <div className="grid min-w-0 grid-cols-2 gap-x-field gap-y-control text-left [&>*]:min-w-0">
@@ -637,13 +631,6 @@ export function RequestsTable({
                         <span className="whitespace-nowrap tabular-nums">
                           {formatLogDateTime(item.created_at, locale, timeZone)}
                         </span>
-                        {item.privacy_count > 0 ? (
-                          <span className="whitespace-nowrap">
-                            {privacyActionLabel(item.privacy_action, locale)} ·{" "}
-                            {item.privacy_count}{" "}
-                            {titleForLocale(locale, "项", "items")}
-                          </span>
-                        ) : null}
                       </div>
                     </div>
                   </TableCell>
