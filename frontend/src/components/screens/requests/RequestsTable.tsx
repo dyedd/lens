@@ -99,7 +99,7 @@ function ChannelKeyCell({
   );
 }
 
-function ProtocolCell({
+function ClientProtocolCell({
   item,
   locale,
 }: {
@@ -108,27 +108,39 @@ function ProtocolCell({
 }) {
   return (
     <div className="grid gap-relationship">
-      <span className="flex min-w-0 flex-wrap items-center gap-x-relationship gap-y-relationship text-[13px] leading-4">
-        <span className="truncate">{protocolLabel(item.protocol, locale)}</span>
-        {item.upstream_protocol && item.upstream_protocol !== item.protocol ? (
-          <>
-            <span aria-hidden="true" className="text-muted-foreground">
-              →
-            </span>
-            <span className="truncate">
-              {protocolLabel(item.upstream_protocol, locale)}
-            </span>
-            <span className="rounded bg-muted px-relationship text-[10px] text-muted-foreground">
-              {titleForLocale(locale, "转换", "Converted")}
-            </span>
-          </>
-        ) : null}
+      <span className="truncate text-[13px] leading-4">
+        {protocolLabel(item.protocol, locale)}
       </span>
       <span className="text-xs leading-4 text-muted-foreground">
         {item.is_stream
           ? titleForLocale(locale, "流式", "Stream")
           : titleForLocale(locale, "非流式", "Non-stream")}
       </span>
+    </div>
+  );
+}
+
+function ChannelProtocolCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  const protocol = item.upstream_protocol;
+  const isConverted = Boolean(protocol && protocol !== item.protocol);
+  return (
+    <div className="grid min-w-0 gap-relationship">
+      <span className="truncate text-[13px] leading-4">
+        {protocol
+          ? protocolLabel(protocol, locale)
+          : titleForLocale(locale, "未记录", "Not recorded")}
+      </span>
+      {isConverted ? (
+        <span className="w-fit rounded bg-muted px-relationship text-[10px] leading-4 text-muted-foreground">
+          {titleForLocale(locale, "已转换", "Converted")}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -493,9 +505,15 @@ export function RequestsTable({
                   </div>
                   <div className="grid gap-relationship">
                     <span className="text-[11px] leading-3 text-muted-foreground">
-                      {titleForLocale(locale, "协议", "Protocol")}
+                      {titleForLocale(locale, "客户端协议", "Client protocol")}
                     </span>
-                    <ProtocolCell item={item} locale={locale} />
+                    <ClientProtocolCell item={item} locale={locale} />
+                  </div>
+                  <div className="grid gap-relationship">
+                    <span className="text-[11px] leading-3 text-muted-foreground">
+                      {titleForLocale(locale, "渠道协议", "Channel protocol")}
+                    </span>
+                    <ChannelProtocolCell item={item} locale={locale} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 items-start gap-field border-t border-border/50 pt-control">
@@ -526,27 +544,26 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table className="min-w-[1200px]">
+        <Table className="min-w-[1320px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[220px] min-w-[220px]">
+              <TableHead className="w-[200px] min-w-[200px]">
                 {titleForLocale(locale, "请求", "Request")}
               </TableHead>
-              <TableHead className="min-w-[190px]">
+              <TableHead className="min-w-[170px]">
                 {titleForLocale(locale, "请求模型", "Model")}
               </TableHead>
-              <TableHead className="min-w-[160px]">
+              <TableHead className="min-w-[150px]">
                 {titleForLocale(locale, "渠道与密钥", "Channel & key")}
               </TableHead>
-              <TableHead className="min-w-[140px]">
+              <TableHead className="min-w-[170px]">
                 {titleForLocale(locale, "客户端", "Client")}
               </TableHead>
-              <TableHead className="min-w-[190px]">
-                {titleForLocale(
-                  locale,
-                  "客户端 → 上游协议",
-                  "Client → upstream",
-                )}
+              <TableHead className="min-w-[150px]">
+                {titleForLocale(locale, "客户端协议", "Client protocol")}
+              </TableHead>
+              <TableHead className="min-w-[170px]">
+                {titleForLocale(locale, "渠道协议", "Channel protocol")}
               </TableHead>
               <TableHead className="w-[18%] min-w-[128px]">
                 {titleForLocale(locale, "耗时", "Latency")}
@@ -560,7 +577,7 @@ export function RequestsTable({
             {loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={7}
+                  colSpan={8}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {titleForLocale(locale, "加载中...", "Loading...")}
@@ -570,7 +587,7 @@ export function RequestsTable({
             {!loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={7}
+                  colSpan={8}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {emptyLabel}
@@ -652,7 +669,10 @@ export function RequestsTable({
                     <ClientCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
-                    <ProtocolCell item={item} locale={locale} />
+                    <ClientProtocolCell item={item} locale={locale} />
+                  </TableCell>
+                  <TableCell>
+                    <ChannelProtocolCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
                     <LatencyCell

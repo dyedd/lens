@@ -644,7 +644,7 @@ export function RequestLogDetailSheet({
           ) : null}
           {record ? (
             <>
-              <div className="grid grid-cols-2 gap-field pb-relationship sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-field pb-relationship sm:grid-cols-3">
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
                     {titleForLocale(locale, "状态", "Status")}
@@ -660,18 +660,26 @@ export function RequestLogDetailSheet({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
-                    {titleForLocale(
-                      locale,
-                      "客户端 → 上游",
-                      "Client → upstream",
-                    )}
+                    {titleForLocale(locale, "客户端协议", "Client protocol")}
                   </div>
                   <div className="mt-relationship break-words text-[13px] font-semibold leading-4 text-card-foreground">
                     {protocolLabel(record.protocol, locale)}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs text-muted-foreground">
+                    {titleForLocale(locale, "渠道协议", "Channel protocol")}
+                  </div>
+                  <div className="mt-relationship break-words text-[13px] font-semibold leading-4 text-card-foreground">
+                    {record.upstream_protocol
+                      ? protocolLabel(record.upstream_protocol, locale)
+                      : titleForLocale(locale, "未记录", "Not recorded")}
                     {record.upstream_protocol &&
-                    record.upstream_protocol !== record.protocol
-                      ? ` → ${protocolLabel(record.upstream_protocol, locale)}`
-                      : ""}
+                    record.upstream_protocol !== record.protocol ? (
+                      <span className="ml-relationship inline-block rounded bg-muted px-relationship text-[10px] font-normal leading-4 text-muted-foreground">
+                        {titleForLocale(locale, "已转换", "Converted")}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <div className="min-w-0">
@@ -688,6 +696,16 @@ export function RequestLogDetailSheet({
                   </div>
                   <div className="mt-relationship truncate text-[13px] font-semibold text-card-foreground">
                     {privacyOutcomeLabel(record, locale)}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs text-muted-foreground">
+                    {titleForLocale(locale, "模式", "Mode")}
+                  </div>
+                  <div className="mt-relationship truncate text-[13px] font-semibold text-card-foreground">
+                    {record.is_stream
+                      ? titleForLocale(locale, "流式", "Stream")
+                      : titleForLocale(locale, "非流式", "Non-stream")}
                   </div>
                 </div>
               </div>
@@ -954,14 +972,21 @@ export function RequestLogDetailSheet({
                     <DetailRow
                       label={titleForLocale(
                         locale,
-                        "客户端 → 上游协议",
-                        "Client → upstream",
+                        "客户端协议",
+                        "Client protocol",
+                      )}
+                      value={protocolLabel(record.protocol, locale)}
+                    />
+                    <DetailRow
+                      label={titleForLocale(
+                        locale,
+                        "渠道协议",
+                        "Channel protocol",
                       )}
                       value={
-                        record.upstream_protocol &&
-                        record.upstream_protocol !== record.protocol
-                          ? `${protocolLabel(record.protocol, locale)} → ${protocolLabel(record.upstream_protocol, locale)}`
-                          : protocolLabel(record.protocol, locale)
+                        record.upstream_protocol
+                          ? `${protocolLabel(record.upstream_protocol, locale)}${record.upstream_protocol !== record.protocol ? ` (${titleForLocale(locale, "已转换", "Converted")})` : ""}`
+                          : titleForLocale(locale, "未记录", "Not recorded")
                       }
                     />
                     {record.rate_multiplier === null ? null : (
