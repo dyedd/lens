@@ -499,7 +499,7 @@ export function RequestsTable({
                   </div>
                   <div className="grid gap-relationship">
                     <span className="text-[11px] leading-3 text-muted-foreground">
-                      {titleForLocale(locale, "User-Agent", "User-Agent")}
+                      {titleForLocale(locale, "用户代理", "User-Agent")}
                     </span>
                     <UserAgentCell item={item} locale={locale} />
                   </div>
@@ -557,7 +557,7 @@ export function RequestsTable({
                 {titleForLocale(locale, "渠道与密钥", "Channel & key")}
               </TableHead>
               <TableHead className="min-w-[170px]">
-                {titleForLocale(locale, "User-Agent", "User-Agent")}
+                {titleForLocale(locale, "用户代理", "User-Agent")}
               </TableHead>
               <TableHead className="min-w-[150px]">
                 {titleForLocale(locale, "客户端协议", "Client protocol")}
