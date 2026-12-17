@@ -15,12 +15,14 @@ export function RequestOutcomeBadge({
   locale,
   errorMessage,
   privacyStatus,
+  isStream,
 }: {
   status: RequestLogItem["lifecycle_status"];
   statusCode: number | null | undefined;
   locale: "zh-CN" | "en-US";
   errorMessage?: string | null;
   privacyStatus: RequestLogItem["privacy_status"];
+  isStream?: boolean;
 }) {
   const labelMap: Record<RequestLogItem["lifecycle_status"], [string, string]> =
     {
@@ -70,6 +72,16 @@ export function RequestOutcomeBadge({
         />
       ) : null}
       <span>{label}</span>
+      {status === "succeeded" &&
+      privacyStatus !== "blocked" &&
+      isStream !== undefined ? (
+        <span>
+          ·{" "}
+          {isStream
+            ? titleForLocale(locale, "流式", "Stream")
+            : titleForLocale(locale, "非流式", "Non-stream")}
+        </span>
+      ) : null}
       {status === "failed" && statusCode != null ? (
         <span className="font-mono tabular-nums">· {statusCode}</span>
       ) : null}

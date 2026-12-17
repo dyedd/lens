@@ -107,14 +107,9 @@ function ClientProtocolCell({
   locale: Locale;
 }) {
   return (
-    <div className="grid gap-relationship">
+    <div className="grid min-w-0">
       <span className="truncate text-[13px] leading-4">
         {protocolLabel(item.protocol, locale)}
-      </span>
-      <span className="text-xs leading-4 text-muted-foreground">
-        {item.is_stream
-          ? titleForLocale(locale, "流式", "Stream")
-          : titleForLocale(locale, "非流式", "Non-stream")}
       </span>
     </div>
   );
@@ -372,6 +367,7 @@ function ResultCell({
           locale={locale}
           errorMessage={item.error_message}
           privacyStatus={item.privacy_status}
+          isStream={item.is_stream}
         />
         {item.can_cancel && onCancel ? (
           <CancelPillButton
@@ -469,6 +465,7 @@ export function RequestsTable({
                     locale={locale}
                     errorMessage={item.error_message}
                     privacyStatus={item.privacy_status}
+                    isStream={item.is_stream}
                   />
                 </div>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-control gap-y-relationship text-[11px] text-muted-foreground">
@@ -538,14 +535,17 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table className="min-w-[1320px]">
+        <Table className="min-w-[1420px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-[200px] min-w-[200px]">
                 {titleForLocale(locale, "请求", "Request")}
               </TableHead>
+              <TableHead className="min-w-[150px]">
+                {titleForLocale(locale, "结果", "Result")}
+              </TableHead>
               <TableHead className="min-w-[170px]">
-                {titleForLocale(locale, "请求模型", "Model")}
+                {titleForLocale(locale, "模型", "Model")}
               </TableHead>
               <TableHead className="min-w-[150px]">
                 {titleForLocale(locale, "渠道与密钥", "Channel & key")}
@@ -571,7 +571,7 @@ export function RequestsTable({
             {loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={8}
+                  colSpan={9}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {titleForLocale(locale, "加载中...", "Loading...")}
@@ -581,7 +581,7 @@ export function RequestsTable({
             {!loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={8}
+                  colSpan={9}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {emptyLabel}
@@ -632,12 +632,6 @@ export function RequestsTable({
                         >
                           #{item.id}
                         </Button>
-                        <ResultCell
-                          item={item}
-                          locale={locale}
-                          onCancel={onCancel}
-                          cancellingId={cancellingId}
-                        />
                       </div>
                       <div className="flex min-w-0 flex-wrap items-center gap-control text-[11px] text-muted-foreground">
                         <span className="whitespace-nowrap tabular-nums">
@@ -652,6 +646,14 @@ export function RequestsTable({
                         ) : null}
                       </div>
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    <ResultCell
+                      item={item}
+                      locale={locale}
+                      onCancel={onCancel}
+                      cancellingId={cancellingId}
+                    />
                   </TableCell>
                   <TableCell>
                     <ModelCell item={item} />

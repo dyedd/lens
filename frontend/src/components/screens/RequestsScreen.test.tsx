@@ -125,6 +125,52 @@ it("shows privacy blocks in the request outcome badge", async () => {
   }
 });
 
+it("shows streaming mode only on successful request badges", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TooltipProvider>
+            <RequestOutcomeBadge
+              status="succeeded"
+              statusCode={200}
+              locale="zh-CN"
+              privacyStatus="checked"
+              isStream
+            />
+          </TooltipProvider>
+        </I18nProvider>,
+      );
+    });
+    expect(container.textContent).toContain("成功");
+    expect(container.textContent).toContain("流式");
+
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TooltipProvider>
+            <RequestOutcomeBadge
+              status="failed"
+              statusCode={502}
+              locale="zh-CN"
+              privacyStatus={null}
+              isStream
+            />
+          </TooltipProvider>
+        </I18nProvider>,
+      );
+    });
+    expect(container.textContent).toContain("失败");
+    expect(container.textContent).not.toContain("流式");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("resets filtered pagination, refreshes cancellation, and invalidates cleared statistics", async () => {
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
