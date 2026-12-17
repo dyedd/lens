@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from time import perf_counter
 from typing import Any
 
@@ -10,6 +10,7 @@ from starlette.background import BackgroundTask
 
 from app.core.model_name_parser import extract_request_reasoning_effort
 from app.core.privacy_rules import PrivacyError
+from app.persistence.repositories.model_price_repository import BillingSource
 
 from ....core.errors import RequestCancelledError
 from ....core.upstream_rules import (
@@ -87,12 +88,14 @@ class LogFailure:
     is_stream: bool
     requested_group_name: str | None
     resolved_group_name: str | None
+    billing: BillingSource | None
     channel: ChannelConfig | None = None
     user_agent: str | None = None
     rate_multiplier: float | None = None
     request_content: str | None = None
 
     async def write(self, log_ctx: RequestLogger) -> None:
+        log_ctx.billing = self.billing
         log_ctx.plan_route(
             requested_group_name=self.requested_group_name,
             resolved_group_name=self.resolved_group_name,
@@ -170,6 +173,18 @@ class _PreparedAttempt:
     tool_mapping: dict[str, ToolDefinition]
 
 
+def _explicit_parameter(body: dict[str, object], path: str) -> bool:
+    value: object = body
+    for part in path.split("."):
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return False
+    return True
+
+
 async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | None:
     request = run.request
     plan = run.plan
@@ -223,6 +238,18 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
         ),
     )
     try:
+        if plan.composite:
+            override_rules = [
+                replace(
+                    layer,
+                    params=[
+                        rule
+                        for rule in layer.params
+                        if not _explicit_parameter(request.body, rule.path)
+                    ],
+                )
+                for layer in override_rules
+            ]
         upstream_body = apply_param_rules(upstream_body, override_rules)
         upstream_body = apply_deepseek_thinking_compat(channel, upstream_body)
         upstream_body = apply_glm_chat_reasoning_compat(
@@ -331,7 +358,7 @@ async def _send_attempt(
             channel=channel,
             body=prepared.upstream_body,
             client_protocol=request.protocol,
-            pricing_group_name=plan.resolved_group_name,
+            quote=plan.billing.quote if plan.billing else None,
             rate_multiplier=target.rate_multiplier,
             request_content=prepared.request_content,
             log_body_enabled=run.log_body_enabled,
@@ -674,6 +701,7 @@ async def _record_target_failure(
     run.failures.last_log_failure = LogFailure(
         requested_group_name=run.plan.requested_group_name,
         resolved_group_name=run.plan.resolved_group_name,
+        billing=run.plan.billing,
         status_code=exc.status_code,
         error_message=message,
         is_stream=bool(upstream_body.get("stream")),

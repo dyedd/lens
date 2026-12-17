@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import InvalidInputError, ResourceNotFoundError
@@ -152,13 +152,32 @@ async def _set_model_price_sync_time(session: AsyncSession, value: str) -> None:
         entity.value = value
 
 
+@dataclass(frozen=True, slots=True)
+class PriceQuote:
+    pricing_mode: str
+    input_price_per_million: float
+    image_input_price_per_million: float
+    output_price_per_million: float
+    cache_read_price_per_million: float
+    cache_write_price_per_million: float
+    image_price_per_image: float
+
+
+@dataclass(frozen=True, slots=True)
+class BillingSource:
+    group_id: str | None
+    group_name: str | None
+    key: str
+    quote: PriceQuote | None
+
+
 class ModelPriceRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
     async def estimate_model_cost(
         self,
-        model_name: str | None,
+        entity: PriceQuote | None,
         input_tokens: int,
         output_tokens: int,
         cache_read_input_tokens: int = 0,
@@ -167,15 +186,8 @@ class ModelPriceRepository:
         rate_multiplier: float | None = None,
         image_input_tokens: int = 0,
     ) -> ModelCostEstimate:
-        if not model_name:
+        if entity is None:
             return ModelCostEstimate()
-
-        async with self._session_factory() as session:
-            entity = await session.get(
-                ModelPriceEntity, canonical_model_price_key(model_name)
-            )
-            if entity is None:
-                return ModelCostEstimate()
 
         if entity.pricing_mode == "free":
             return ModelCostEstimate(billing_mode="free")
@@ -248,13 +260,22 @@ class ModelPriceRepository:
             )
             group_rows = (
                 await session.execute(
-                    select(ModelGroupEntity.name, ModelGroupItemEntity.channel_id)
+                    select(
+                        func.coalesce(
+                            ModelGroupEntity.price_key, ModelGroupEntity.name
+                        ),
+                        ModelGroupItemEntity.channel_id,
+                    )
                     .outerjoin(
                         ModelGroupItemEntity,
                         (ModelGroupItemEntity.group_id == ModelGroupEntity.id)
                         & (ModelGroupItemEntity.excluded == 0),
                     )
-                    .where(ModelGroupEntity.route_group_id == "")
+                    .where(
+                        ModelGroupEntity.route_group_id == "",
+                        ModelGroupEntity.route_entries_json.is_(None),
+                        ModelGroupEntity.pricing_group_id.is_(None),
+                    )
                     .order_by(ModelGroupEntity.name.asc())
                 )
             ).all()
@@ -353,7 +374,9 @@ class ModelPriceRepository:
             group_rows = (
                 await session.execute(
                     select(
-                        ModelGroupEntity.name,
+                        func.coalesce(
+                            ModelGroupEntity.price_key, ModelGroupEntity.name
+                        ),
                         ModelGroupItemEntity.channel_id,
                     )
                     .outerjoin(
@@ -361,7 +384,11 @@ class ModelPriceRepository:
                         (ModelGroupItemEntity.group_id == ModelGroupEntity.id)
                         & (ModelGroupItemEntity.excluded == 0),
                     )
-                    .where(ModelGroupEntity.route_group_id == "")
+                    .where(
+                        ModelGroupEntity.route_group_id == "",
+                        ModelGroupEntity.route_entries_json.is_(None),
+                        ModelGroupEntity.pricing_group_id.is_(None),
+                    )
                 )
             ).all()
             matched_groups = [

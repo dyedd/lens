@@ -74,17 +74,20 @@ def _filtered_group_names(
         target = (
             group_by_id.get(group.route_group_id) if group.route_group_id else group
         )
-        return bool(
-            target
+        if not target:
+            return False
+        members = [*target.items, *target.route_models]
+        for entry in target.route_entries or []:
+            if entry.kind == "group" and entry.enabled:
+                members.extend(group_by_id[entry.group_id].items)
+        return any(
+            item.state == ModelGroupItemState.READY
+            and item.protocol is not None
             and any(
-                item.state == ModelGroupItemState.READY
-                and item.protocol is not None
-                and any(
-                    can_reach_protocol(item.protocol, protocol)
-                    for protocol in requested_protocols
-                )
-                for item in target.items
+                can_reach_protocol(item.protocol, protocol)
+                for protocol in requested_protocols
             )
+            for item in members
         )
 
     return sorted(

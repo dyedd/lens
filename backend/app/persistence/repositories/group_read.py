@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from graphlib import TopologicalSorter
 from typing import Literal
 
 from sqlalchemy import select
@@ -21,6 +22,7 @@ from app.models.model_groups import (
     ModelGroupItemInput,
     ModelGroupItemView,
     ModelGroupView,
+    RouteEntry,
 )
 from app.models.protocols import ProtocolKind
 from app.persistence.entities import (
@@ -28,6 +30,7 @@ from app.persistence.entities import (
     ModelGroupItemEntity,
     ModelPriceEntity,
 )
+from app.persistence.group_graph import entries_of, route_item
 from app.persistence.group_rule_codec import (
     group_price_kwargs,
     parse_fallback_group_ids,
@@ -49,6 +52,7 @@ from ...models.model_groups import (
     ModelGroupItemState,
     ModelGroupMemberSource,
 )
+from .model_price_repository import PriceQuote
 
 
 @dataclass(slots=True)
@@ -284,52 +288,125 @@ async def hydrate_groups(
     channels: list[ChannelConfig] | ChannelSnapshot,
     *,
     include_route_groups: bool = False,
+    quotes: dict[str, PriceQuote] | None = None,
 ) -> list[ModelGroupView]:
     if not entities:
         return []
     requested_ids = {item.id for item in entities}
-    route_group_ids = {
-        item.route_group_id for item in entities if item.route_group_id.strip()
-    }
-    missing_route_group_ids = route_group_ids - requested_ids
-    if missing_route_group_ids:
-        route_entities = (
-            (
-                await session.execute(
-                    select(ModelGroupEntity).where(
-                        ModelGroupEntity.id.in_(missing_route_group_ids)
-                    )
-                )
+    graph = TopologicalSorter[str]()
+    loaded = set(requested_ids)
+    batch = list(entities)
+    entries: dict[str, list[RouteEntry]] = {}
+    price_keys: set[str] = set()
+    while batch:
+        missing: set[str] = set()
+        for group in batch:
+            routes = entries_of(group)
+            entries[group.id] = routes
+            price_keys.add(canonical_model_price_key(group.price_key or group.name))
+            dependencies = {
+                key for key in (group.route_group_id, group.pricing_group_id) if key
+            }
+            for entry in routes:
+                if entry.kind == "group":
+                    dependencies.add(entry.group_id)
+                else:
+                    price_keys.add(canonical_model_price_key(entry.model_name))
+                if entry.billing_model_name:
+                    price_keys.add(canonical_model_price_key(entry.billing_model_name))
+            graph.add(group.id, *dependencies)
+            missing.update(dependencies)
+            if include_route_groups:
+                missing.update(parse_fallback_group_ids(group.fallback_group_ids_json))
+        missing.difference_update(loaded)
+        if not missing:
+            break
+        batch = list(
+            await session.scalars(
+                select(ModelGroupEntity).where(ModelGroupEntity.id.in_(missing))
             )
-            .scalars()
-            .all()
         )
-        entities = [*entities, *route_entities]
+        entities = [*entities, *batch]
+        loaded.update(missing)
     item_views = await load_group_items(
         session,
         [item.id for item in entities],
         channels,
     )
     items_by_group = item_views.members
-    route_name_by_id = {item.id: item.name for item in entities}
-    prices_by_key = await _load_model_prices_by_keys(
-        session, [canonical_model_price_key(item.name) for item in entities]
+    rows = {item.id: item for item in entities}
+    prices = await _load_model_prices_by_keys(session, list(price_keys))
+    if quotes is not None:
+        for key, price in prices.items():
+            quotes[key] = PriceQuote(
+                price.pricing_mode,
+                price.input_price_per_million,
+                price.image_input_price_per_million,
+                price.output_price_per_million,
+                price.cache_read_price_per_million,
+                price.cache_write_price_per_million,
+                price.image_price_per_image,
+            )
+    lookups = (
+        channels.by_id
+        if isinstance(channels, ChannelSnapshot)
+        else build_model_group_channel_lookups(channels)
     )
-    client_protocols_by_group = {
-        item.id: infer_client_protocols(
-            member.protocol for member in items_by_group.get(item.id, [])
+    views: dict[str, ModelGroupView] = {}
+    for group_id in graph.static_order():
+        row = rows[group_id]
+        source = views.get(row.route_group_id or row.pricing_group_id or "")
+        key = (
+            source.price_key
+            if source
+            else canonical_model_price_key(row.price_key or row.name)
         )
-        for item in entities
-    }
+        members = items_by_group.get(group_id, [])
+        protocols = infer_client_protocols(item.protocol for item in members)
+        missing_keys = {key} if key and key not in prices else set()
+        routes = entries[group_id]
+        models: list[ModelGroupItemView] = []
+        if row.route_group_id and source:
+            protocols = source.client_protocols
+            missing_keys = set(source.missing_price_keys)
+        elif routes:
+            reachable: set[ProtocolKind] = set()
+            missing_keys.clear()
+            for position, entry in enumerate(routes):
+                mapped = canonical_model_price_key(entry.billing_model_name) or (
+                    key if source else None
+                )
+                if entry.kind == "group":
+                    child = views[entry.group_id]
+                    if entry.enabled:
+                        reachable.update(child.client_protocols)
+                    if not mapped:
+                        missing_keys.update(child.missing_price_keys)
+                else:
+                    model = _build_item_view(route_item(entry), position, lookups)
+                    models.append(model)
+                    if model.state == ModelGroupItemState.READY:
+                        reachable.update(infer_client_protocols([model.protocol]))
+                    mapped = mapped or canonical_model_price_key(entry.model_name)
+                if mapped and mapped not in prices:
+                    missing_keys.add(mapped)
+            protocols = sorted(reachable)
+        view = _to_group(
+            row,
+            members,
+            item_views.excluded.get(group_id, []),
+            protocols,
+            prices.get(key or ""),
+            rows[row.route_group_id].name if row.route_group_id else "",
+        )
+        view.route_entries = routes or None
+        view.route_models = models
+        view.pricing_group_id = row.pricing_group_id
+        view.price_key = key
+        view.missing_price_keys = sorted(missing_keys)
+        views[group_id] = view
     return [
-        _to_group(
-            item,
-            items_by_group.get(item.id, []),
-            item_views.excluded.get(item.id, []),
-            client_protocols_by_group.get(item.route_group_id or item.id, []),
-            prices_by_key.get(canonical_model_price_key(item.name)),
-            route_name_by_id.get(item.route_group_id, ""),
-        )
+        views[item.id]
         for item in entities
         if include_route_groups or item.id in requested_ids
     ]

@@ -175,6 +175,9 @@ class ModelGroupEntity(Base):
     strategy: Mapped[str] = mapped_column(
         String(32), nullable=False, default="failover"
     )
+    route_entries_json: Mapped[str | None] = mapped_column(Text)
+    pricing_group_id: Mapped[str | None] = mapped_column(String(80))
+    price_key: Mapped[str | None] = mapped_column(String(200))
     route_group_id: Mapped[str] = mapped_column(
         String(80), nullable=False, default="", index=True
     )
@@ -298,6 +301,9 @@ class RequestLogEntity(Base):
     protocol: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     user_agent: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     requested_group_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    pricing_group_id: Mapped[str | None] = mapped_column(String(80))
+    pricing_group_name: Mapped[str | None] = mapped_column(String(120))
+    pricing_model_key: Mapped[str | None] = mapped_column(String(200))
     resolved_group_name: Mapped[str | None] = mapped_column(
         String(120), nullable=True, index=True
     )

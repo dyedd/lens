@@ -1,15 +1,17 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import HTTPException, Response
 
+from app.persistence.repositories.model_price_repository import BillingSource
+
 from ...core.model_name_parser import ParsedModelName
 from ...models.model_groups import ModelGroup
 from ...models.protocols import RoutingStrategy
-from ..router import RouteSelection, RouteTarget
+from ..router import RouteTarget
 from ..router.cooldown import CooldownScope, ErrorCategory
 from ..router.failover import RetryAction
 
@@ -28,15 +30,10 @@ class RoutingPlan:
     strategy: RoutingStrategy
     route_targets: list[RouteTarget] | None
     use_model_matching: bool
+    billing: BillingSource | None = None
+    composite: bool = False
     cursor_key: str | None = None
     parsed_model: ParsedModelName | None = None
-    fallback_group_ids: list[str] = field(default_factory=list)
-
-
-@dataclass(slots=True)
-class RouteResolution:
-    plan: RoutingPlan
-    selection: RouteSelection
 
 
 @dataclass(slots=True)

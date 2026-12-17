@@ -155,6 +155,7 @@ export function useGroupCandidates({
   }
 
   return {
+    candidates: candidates ?? [],
     addAllVisibleCandidates,
     addCandidates,
     candidateRegex,

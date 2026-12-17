@@ -20,6 +20,12 @@ from app.persistence.entities import (
     SiteEntity,
     SiteProtocolConfigEntity,
 )
+from app.persistence.group_graph import (
+    encode_entries,
+    entries_of,
+    lock_groups,
+    validate_graph,
+)
 from app.persistence.group_rule_codec import (
     dump_fallback_group_ids,
     dump_rules,
@@ -113,7 +119,7 @@ async def load_groups(session: AsyncSession) -> list[ModelGroup]:
 
     groups: list[ModelGroup] = []
     for row in group_rows:
-        price_key = canonical_model_price_key(row.name)
+        price_key = canonical_model_price_key(row.price_key or row.name)
         price = prices_by_key.get(price_key)
         groups.append(
             ModelGroup.model_validate(
@@ -122,6 +128,9 @@ async def load_groups(session: AsyncSession) -> list[ModelGroup]:
                     "name": row.name,
                     "strategy": row.strategy,
                     "route_group_id": row.route_group_id,
+                    "route_entries": entries_of(row) or None,
+                    "pricing_group_id": row.pricing_group_id,
+                    "price_key": row.price_key,
                     "match_regex": row.match_regex,
                     "match_regex_operator": row.match_regex_operator,
                     "route_group_name": route_group_names.get(row.route_group_id, ""),
@@ -147,6 +156,7 @@ async def replace_groups(
     available_protocol_config_ids: set[str],
     model_keys: set[tuple[str, str, str]],
 ) -> None:
+    await lock_groups(session)
     await session.execute(delete(ModelGroupItemEntity))
     await session.execute(delete(ModelGroupEntity))
 
@@ -190,6 +200,15 @@ async def replace_groups(
                     "Fallback model groups must be execution groups"
                 )
 
+        for entry in group.route_entries or []:
+            if (
+                entry.kind == "model"
+                and (entry.channel_id, entry.credential_id, entry.model_name)
+                not in model_keys
+            ):
+                raise InvalidInputError(
+                    f"Route model missing in backup: {entry.model_name}"
+                )
         resolved_item_keys: set[tuple[str, str, str]] = set()
 
         for item in group.excluded_items:
@@ -229,6 +248,9 @@ async def replace_groups(
                 name=group.name,
                 strategy=group.strategy.value,
                 route_group_id=group.route_group_id,
+                route_entries_json=encode_entries(group.route_entries),
+                pricing_group_id=group.pricing_group_id,
+                price_key=group.price_key,
                 match_regex=group.match_regex,
                 match_regex_operator=group.match_regex_operator,
                 match_rule_ids_json=dump_rule_ids([]),
@@ -266,3 +288,5 @@ async def replace_groups(
                     sort_order=item.sort_order,
                 )
             )
+
+    await validate_graph(session)

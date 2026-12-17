@@ -2,18 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from math import ceil
 from time import perf_counter
 from typing import Any
 
 from fastapi import Response
-from fastapi.responses import JSONResponse
 
 from app.core.model_group_status import ChannelSnapshot
 from app.core.privacy_rules import PrivacyError
 from app.models.request_logs import RequestLogInput
+from app.persistence.repositories.model_price_repository import PriceQuote
 
 from ....core.errors import RequestCancelledError, RoutingError
 from ....core.model_name_parser import ParsedModelName, parse_model_name
@@ -32,8 +32,6 @@ from ..privacy_context import PrivacyContext
 from ..request_logger import RequestLogger
 from ..runtime_types import (
     RequestDeadline,
-    RouteResolution,
-    RoutingPlan,
 )
 from ..streaming.transport import FinalizingStreamingResponse
 from ..upstream_support import (
@@ -45,10 +43,9 @@ from .proxy_attempt import (
     AttemptLog,
     AttemptRequest,
     FailureLedger,
-    LogFailure,
     execute_target_attempt,
 )
-from .routing_plan import resolve_routing_plan
+from .routing_plan import RequestRoutes
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +60,7 @@ class _ProxyRouteContext:
     failures: FailureLedger
     required_context_tokens: int | None
     deadline: RequestDeadline
+    sent: set[TargetKey] = field(default_factory=set)
 
 
 async def _create_pending_proxy_log_context(
@@ -106,66 +104,6 @@ async def _create_pending_proxy_log_context(
     )
 
 
-async def _resolve_proxy_route(
-    context: _ProxyRouteContext,
-    *,
-    fallback_group_id: str | None = None,
-) -> RouteResolution | JSONResponse:
-    request = context.request
-    requested_model = context.parsed_model.base_model
-    is_stream_body = bool(request.body.get("stream"))
-    plan: RoutingPlan | None = None
-    try:
-        plan = await resolve_routing_plan(
-            request.protocol,
-            requested_model,
-            context.channels,
-            group_repo=app_state.group_repo,
-            parsed_model=context.parsed_model,
-            group_id=fallback_group_id,
-            requested_group_name=context.requested_group_name,
-        )
-        selection = app_state.router.select(
-            context.channels,
-            request.protocol,
-            requested_model=plan.resolved_group_name,
-            strategy=plan.strategy,
-            route_targets=plan.route_targets,
-            use_model_matching=plan.use_model_matching,
-            cursor_key=plan.cursor_key,
-            required_context_tokens=context.required_context_tokens,
-        )
-        context.log_ctx.plan_route(
-            requested_group_name=plan.requested_group_name,
-            resolved_group_name=plan.resolved_group_name,
-        )
-        await context.log_ctx.record_connecting(is_stream=is_stream_body)
-        return RouteResolution(plan=plan, selection=selection)
-    except RoutingError as exc:
-        error_msg = str(exc).strip()
-        if error_msg:
-            message = f"Gateway routing failed: {error_msg}"
-        else:
-            message = f"Gateway routing failed for model '{requested_model}'"
-        failure = LogFailure(
-            requested_group_name=plan.requested_group_name if plan else requested_model,
-            resolved_group_name=plan.resolved_group_name if plan else None,
-            status_code=503,
-            error_message=error_msg or message,
-            is_stream=is_stream_body,
-        )
-        if fallback_group_id is None:
-            await failure.write(context.log_ctx)
-        else:
-            context.failures.last_log_failure = failure
-        return protocol_error_response(
-            protocol=request.protocol,
-            status_code=503,
-            error_type="routing_error",
-            message=message,
-        )
-
-
 def _record_cooled_candidates(
     *,
     log_ctx: RequestLogger,
@@ -196,46 +134,61 @@ def _record_cooled_candidates(
         )
 
 
-async def _iter_route_plans(
-    context: _ProxyRouteContext, initial_route: RouteResolution
-) -> AsyncIterator[RouteResolution]:
-    request = context.request
-    yield initial_route
-    if not body_has_multimodal_content(request.body, request.protocol):
-        return
-
-    initial_plan = initial_route.plan
-    seen_group_ids = {
-        initial_plan.resolved_group.id if initial_plan.resolved_group else ""
-    }
-    for fallback_group_id in initial_plan.fallback_group_ids:
-        if fallback_group_id in seen_group_ids:
-            continue
-        seen_group_ids.add(fallback_group_id)
-        fallback_resolution = await _resolve_proxy_route(
-            context, fallback_group_id=fallback_group_id
-        )
-        if isinstance(fallback_resolution, JSONResponse):
-            context.failures.record(
-                fallback_resolution.body.decode(errors="replace"),
-                fallback_resolution.status_code,
-            )
-        else:
-            yield fallback_resolution
+async def _resolve_proxy_route(context: _ProxyRouteContext) -> RequestRoutes:
+    quotes: dict[str, PriceQuote] = {}
+    groups = await app_state.group_repo.resolve_groups_for_routing(
+        group_id=None,
+        name=context.parsed_model.base_model,
+        channels=context.channels,
+        quotes=quotes,
+    )
+    return RequestRoutes(
+        groups={group.id: group for group in groups},
+        quotes=quotes,
+        channels=context.channels,
+        protocol=context.request.protocol,
+        parsed_model=context.parsed_model,
+        requested_name=context.requested_group_name,
+        multimodal=body_has_multimodal_content(
+            context.request.body, context.request.protocol
+        ),
+        router=app_state.router,
+    )
 
 
 async def _run_route_attempts(
-    context: _ProxyRouteContext, initial_route: RouteResolution
+    context: _ProxyRouteContext, routes: RequestRoutes
 ) -> Response | None:
     request = context.request
     deadline = context.deadline
     log_ctx = context.log_ctx
     failures = context.failures
     is_stream_body = bool(request.body.get("stream"))
-    async for route in _iter_route_plans(context, initial_route):
-        current_plan = route.plan
-        ordered = route.selection.ordered()
-        tried: set[TargetKey] = set()
+    found = False
+    for current_plan in routes.plans():
+        found = True
+        log_ctx.plan_route(
+            requested_group_name=current_plan.requested_group_name,
+            resolved_group_name=current_plan.resolved_group_name,
+        )
+        log_ctx.billing = current_plan.billing
+        try:
+            selection = app_state.router.select(
+                context.channels,
+                request.protocol,
+                requested_model=current_plan.resolved_group_name,
+                strategy=current_plan.strategy,
+                route_targets=current_plan.route_targets,
+                use_model_matching=False,
+                cursor_key=current_plan.cursor_key,
+                required_context_tokens=context.required_context_tokens,
+            )
+        except RoutingError as error:
+            failures.record(str(error), 503)
+            continue
+        await log_ctx.record_connecting(is_stream=is_stream_body)
+        ordered = selection.ordered()
+        tried: set[TargetKey] = set(context.sent) if current_plan.composite else set()
         failed: RouteTarget | None = None
         action = RetryAction.RETRY_CHANNEL
         while True:
@@ -290,6 +243,8 @@ async def _run_route_attempts(
             finally:
                 if is_probe and not isinstance(response, FinalizingStreamingResponse):
                     app_state.router.release_probe(target)
+            if current_plan.composite and log_ctx.attempts[-1].upstream_started:
+                context.sent.add(target_key(target))
             if response is not None:
                 return response
             failed = target
@@ -297,6 +252,17 @@ async def _run_route_attempts(
             app_state.router.note_failure(
                 current_plan.cursor_key or current_plan.resolved_group_name or ""
             )
+    if not found:
+        message = f"No model group matched {routes.parsed_model.base_model}"
+        await log_ctx.record_failure(
+            status_code=503, error_message=message, is_stream=is_stream_body
+        )
+        return protocol_error_response(
+            protocol=request.protocol,
+            status_code=503,
+            error_type="routing_error",
+            message=f"Gateway routing failed: {message}",
+        )
     return None
 
 
@@ -399,8 +365,6 @@ def _summarize_attempt_failures(log_ctx: RequestLogger) -> str | None:
 async def _finalize_proxy_failure(
     *,
     protocol: ProtocolKind,
-    plan: RoutingPlan | None,
-    requested_model: str,
     log_ctx: RequestLogger,
     failures: FailureLedger,
     is_stream_body: bool,
@@ -422,10 +386,6 @@ async def _finalize_proxy_failure(
             failures.last_log_failure.error_message = failure_details
         await failures.last_log_failure.write(log_ctx)
     else:
-        log_ctx.plan_route(
-            requested_group_name=plan.requested_group_name if plan else requested_model,
-            resolved_group_name=plan.resolved_group_name if plan else None,
-        )
         await log_ctx.record_failure(
             status_code=failed_status_code,
             error_message=_summarize_attempt_failures(log_ctx) or failed_message,
@@ -447,15 +407,9 @@ async def _finalize_proxy_failure(
 async def _log_unexpected_proxy_error(
     *,
     log_ctx: RequestLogger,
-    plan: RoutingPlan | None,
-    requested_model: str,
     is_stream_body: bool,
     exc: Exception,
 ) -> None:
-    log_ctx.plan_route(
-        requested_group_name=plan.requested_group_name if plan else requested_model,
-        resolved_group_name=plan.resolved_group_name if plan else None,
-    )
     await log_ctx.record_failure(
         status_code=500,
         error_message=f"Unexpected proxy error: {type(exc).__name__}: {exc}",
@@ -581,7 +535,6 @@ async def proxy_protocol(
         is_stream=is_stream_body,
         request_content=request_content,
     )
-    plan: RoutingPlan | None = None
     is_streaming = False
     app_state.active_requests[log_ctx.request_log_id] = log_ctx.cancellation
     try:
@@ -618,11 +571,8 @@ async def proxy_protocol(
             required_context_tokens=estimate_request_context_tokens(body, protocol),
             deadline=deadline,
         )
-        route_resolution = await _resolve_proxy_route(route_context)
-        if isinstance(route_resolution, JSONResponse):
-            return route_resolution
-        plan = route_resolution.plan
-        response = await _run_route_attempts(route_context, route_resolution)
+        routes = await _resolve_proxy_route(route_context)
+        response = await _run_route_attempts(route_context, routes)
         wait_seconds = (
             None
             if response is not None
@@ -635,19 +585,13 @@ async def proxy_protocol(
                 await asyncio.sleep(wait_seconds)
             failures.cooled_waits.clear()
             failures.retry_after_seconds = None
-            retry_resolution = await _resolve_proxy_route(route_context)
-            if isinstance(retry_resolution, JSONResponse):
-                return retry_resolution
-            plan = retry_resolution.plan
-            response = await _run_route_attempts(route_context, retry_resolution)
+            response = await _run_route_attempts(route_context, routes)
         if response is not None:
             is_streaming = isinstance(response, FinalizingStreamingResponse)
             return response
 
         return await _finalize_proxy_failure(
             protocol=protocol,
-            plan=plan,
-            requested_model=requested_model,
             log_ctx=log_ctx,
             failures=failures,
             is_stream_body=is_stream_body,
@@ -677,8 +621,6 @@ async def proxy_protocol(
         try:
             await _log_unexpected_proxy_error(
                 log_ctx=log_ctx,
-                plan=plan,
-                requested_model=requested_model,
                 is_stream_body=is_stream_body,
                 exc=exc,
             )

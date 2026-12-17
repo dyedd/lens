@@ -61,7 +61,11 @@ export function ModelGroupSettings({
   routeTargetOptions,
 }: ModelGroupSettingsProps) {
   const isZh = locale === "zh-CN";
-  const groupMode = form.route_group_id ? "alias" : "direct";
+  const groupMode = form.route_group_id
+    ? "alias"
+    : form.route_entries
+      ? "composite"
+      : "direct";
   const isContextWindowInvalid =
     parseContextWindowInput(form.context_window) === undefined;
   const matchRegex = form.match_regex.trim();
@@ -76,7 +80,16 @@ export function ModelGroupSettings({
     }));
   }
 
-  function handleModeChange(mode: "direct" | "alias") {
+  function handleModeChange(mode: "direct" | "alias" | "composite") {
+    setForm((current) => ({
+      ...current,
+      route_entries:
+        mode === "composite" ? (current.route_entries ?? []) : null,
+    }));
+    if (mode === "composite") {
+      changeRouteTarget("");
+      return;
+    }
     if (mode === "direct") {
       changeRouteTarget("");
     } else {
@@ -124,6 +137,10 @@ export function ModelGroupSettings({
                 label: isZh ? "直接调度" : "Direct",
               },
               {
+                value: "composite",
+                label: isZh ? "组合" : "Composite",
+              },
+              {
                 value: "alias",
                 label: isZh ? "别名路由" : "Alias",
               },
@@ -169,7 +186,11 @@ export function ModelGroupSettings({
                 },
                 {
                   value: "round_robin",
-                  label: isZh ? "平滑轮询" : "Round robin",
+                  label: isZh
+                    ? groupMode === "composite"
+                      ? "等权轮询"
+                      : "平滑轮询"
+                    : "Round robin",
                 },
               ]}
             />
@@ -177,6 +198,51 @@ export function ModelGroupSettings({
         )}
       </div>
 
+      {groupMode !== "alias" && (
+        <SettingsRow
+          htmlFor="group-pricing"
+          label={isZh ? "价格来源" : "Price source"}
+        >
+          <Combobox
+            id="group-pricing"
+            className="w-full"
+            value={form.pricing_group_id ?? ""}
+            onValueChange={(value) =>
+              setForm((current) => ({
+                ...current,
+                pricing_group_id: value || null,
+              }))
+            }
+          >
+            <ComboboxOption value="">
+              {isZh
+                ? groupMode === "composite"
+                  ? "跟随实际路由"
+                  : "本组价格"
+                : groupMode === "composite"
+                  ? "Follow selected route"
+                  : "Own price"}
+            </ComboboxOption>
+            {routeTargetOptions
+              .filter(
+                (group) => !group.route_entries && !group.pricing_group_id,
+              )
+              .map((group) => (
+                <ComboboxOption key={group.id} value={group.id}>
+                  {group.name}
+                </ComboboxOption>
+              ))}
+          </Combobox>
+          {form.missing_price_keys.length > 0 && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              {isZh
+                ? "无价格规则，成本按 0 计算。请选择价格来源。"
+                : "No price rule. Cost is 0. Choose a price source."}{" "}
+              {form.missing_price_keys.join(", ")}
+            </p>
+          )}
+        </SettingsRow>
+      )}
       {groupMode === "direct" ? (
         <div className="flex flex-col gap-3.5">
           <SettingsRow

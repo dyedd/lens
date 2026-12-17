@@ -159,7 +159,16 @@ export function useGroupCommands({
       return;
     }
     try {
-      await saveGroup(form, editingId);
+      const savedId = await saveGroup(form, editingId);
+      const saved = queryClient
+        .getQueryData<ModelGroup[]>(["groups"])
+        ?.find((group) => group.id === savedId);
+      if (saved?.missing_price_keys?.length)
+        toast.warning(
+          locale === "zh-CN"
+            ? "无价格规则，成本按 0 计算。请选择价格来源。"
+            : "No price rule. Cost is 0. Choose a price source.",
+        );
       toast.success(
         editingId
           ? locale === "zh-CN"

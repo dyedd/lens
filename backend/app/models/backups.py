@@ -143,6 +143,9 @@ class ConfigBackupRequestLog(StrictBaseModel):
     protocol: ProtocolKind
     user_agent: str = ""
     requested_group_name: str | None = None
+    pricing_group_id: str | None = None
+    pricing_group_name: str | None = None
+    pricing_model_key: str | None = None
     resolved_group_name: str | None = None
     upstream_model_name: str | None = None
     channel_id: str | None = None

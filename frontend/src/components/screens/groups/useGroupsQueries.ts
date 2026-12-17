@@ -34,12 +34,7 @@ export function useGroupsQueries({ editingId, locale }: GroupsQueryOptions) {
   const routeTargetOptions = useMemo(
     () =>
       (groupsQuery.data ?? [])
-        .filter(
-          (group) =>
-            !group.route_group_id &&
-            group.id !== editingId &&
-            group.items.some((item) => item.enabled && item.state === "ready"),
-        )
+        .filter((group) => !group.route_group_id && group.id !== editingId)
         .sort((left, right) => left.name.localeCompare(right.name, locale)),
     [editingId, groupsQuery.data, locale],
   );
