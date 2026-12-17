@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import AsyncIterator, Callable
 from typing import Any
@@ -2289,3 +2290,203 @@ def test_prefilter_rules_preserve_kv_and_bearer_detection() -> None:
         masked = context.mask_text(sample)
         assert masked != sample
         assert context.restore_text(masked) == sample
+
+
+@pytest.mark.parametrize(
+    "adversarial_prefix",
+    [
+        "key: x\n" + "-" * 300,
+        "token: x\n" + "-" * 500,
+        "token: x\n" + "." * 800,
+        "key=1 " + "a-" * 1000 + "b",
+        "key=1 " + "a." * 1000 + "b",
+    ],
+    ids=["dashes_300", "dashes_500", "dots_800", "hyphen_2kb", "dotted_2kb"],
+)
+def test_builtin_rules_handle_adversarial_separators_without_timeout(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site_group_and_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    adversarial_prefix: str,
+) -> None:
+    """Default built-in rules mask secrets without timing out on long dash or dot runs."""
+    configure(client, admin_headers)
+    _, _, key = create_site_group_and_key()
+    sent_bodies: list[str] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        outgoing = json.loads(body_bytes)
+        content = outgoing["messages"][0]["content"]
+        sent_bodies.append(content)
+        tokens = PRIVACY_PLACEHOLDER_PATTERN.findall(content)
+        return httpx.Response(
+            200,
+            json=response_body("openai_chat", " ".join(tokens)),
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    payload_text = f"{adversarial_prefix}\npassword=hunter22\n{EMAIL}\n{SECRET}"
+    response = client.post(
+        "/v1/chat/completions",
+        headers=gateway_headers(key),
+        json={
+            "model": "gpt-4o",
+            "messages": [{"role": "user", "content": payload_text}],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert len(sent_bodies) == 1
+    assert "hunter22" not in sent_bodies[0]
+    assert EMAIL not in sent_bodies[0]
+    assert SECRET not in sent_bodies[0]
+    restored = response.json()["choices"][0]["message"]["content"]
+    assert "hunter22" in restored and EMAIL in restored and SECRET in restored
+    log = latest_log(client, admin_headers)
+    assert log["lifecycle_status"] == "succeeded"
+    assert log["privacy_status"] == "checked"
+
+
+@pytest.mark.parametrize(
+    ("protocol", "filler"),
+    [
+        (
+            "openai_chat",
+            (
+                "def handle_request(item_id, user_name):\n"
+                "    return {item_id: user_name}\n" * 800
+            )[:50_000],
+        ),
+        ("openai_responses", "a@b " + ("word12345 " * 25_000)),
+        (
+            "openai_chat",
+            ("## Section\nkey_name: value\nhttps://example.test/docs\n" * 9_500)[
+                :500_000
+            ],
+        ),
+    ],
+    ids=["50kb_code", "250kb_email_text", "500kb_markdown"],
+)
+def test_builtin_rules_handle_large_realistic_text_without_timeout(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site: Callable[..., dict[str, Any]],
+    create_model_group: Callable[..., dict[str, Any]],
+    create_gateway_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    protocol: str,
+    filler: str,
+) -> None:
+    """Default built-in rules scan 50KB-500KB inputs without false 400 timeouts."""
+    configure(client, admin_headers)
+    create_site(valid_site_payload(protocols=[protocol], model_name="native-model"))
+    create_model_group(
+        name="public-model",
+        items=[
+            {
+                "channel_id": f"pc-1_{protocol}",
+                "credential_id": "cred-1",
+                "model_name": "native-model",
+                "enabled": True,
+            }
+        ],
+    )
+    connection_secret = "dbuser:dbpass99"
+    embedded = (
+        f"\npassword=hunter22\n{EMAIL}\n"
+        f"postgres://{connection_secret}@db.example/app\n{SECRET}"
+    )
+    sent_payloads: list[str] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        serialized = body_bytes.decode()
+        sent_payloads.append(serialized)
+        tokens = PRIVACY_PLACEHOLDER_PATTERN.findall(serialized)
+        return httpx.Response(
+            200,
+            json=response_body(protocol, " ".join(tokens)),
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    path, body = request_body(protocol, filler + embedded)
+    response = client.post(
+        path, headers=gateway_headers(create_gateway_key()), json=body
+    )
+    assert response.status_code == 200, response.text
+    assert len(sent_payloads) == 1
+    for secret_value in ("hunter22", EMAIL, connection_secret, SECRET):
+        assert secret_value not in sent_payloads[0]
+        assert secret_value in response.text
+
+
+def test_custom_regex_timeout_returns_exact_privacy_error_and_sanitized_log(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site_group_and_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Untrusted custom regex timeout returns HTTP 400 privacy_error and logs only metadata."""
+    configure(client, admin_headers, categories=[], regex_rules=[{"pattern": "(a+)+$"}])
+    _, _, key = create_site_group_and_key()
+    sent: list[bool] = []
+
+    async def send(*args: Any, **kwargs: Any) -> httpx.Response:
+        sent.append(True)
+        raise AssertionError("Detection failure must not reach upstream")
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    sentinel = "SENTINEL_PRIVATE_TOKEN_9988"
+    payload_text = f"{sentinel} " + "a" * 100_000 + "!"
+    with caplog.at_level(logging.WARNING, logger="app.core.privacy_rules"):
+        response = client.post(
+            "/v1/chat/completions",
+            headers=gateway_headers(key),
+            json={
+                "model": "gpt-4o",
+                "messages": [{"role": "user", "content": payload_text}],
+            },
+        )
+    assert response.status_code == 400
+    assert response.json() == {
+        "error": {
+            "message": "Privacy detection failed",
+            "type": "privacy_error",
+            "param": None,
+            "code": None,
+        }
+    }
+    assert not sent
+    timeout_log = latest_log(client, admin_headers)
+    assert timeout_log["status_code"] == 400
+    assert timeout_log["privacy_status"] == "detection_error"
+    assert timeout_log["error_message"] == "Privacy detection failed"
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "app.core.privacy_rules"
+    ]
+    assert any(
+        "rule=custom:0" in message
+        and "failure=timeout" in message
+        and f"text_length={len(payload_text)}" in message
+        and "elapsed_ms=" in message
+        for message in messages
+    ), messages
+    joined_logs = "\n".join(messages)
+    assert sentinel not in joined_logs
+    assert "a" * 20 not in joined_logs
