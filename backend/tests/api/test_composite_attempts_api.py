@@ -393,3 +393,75 @@ def test_direct_member_without_matching_group(routes: Routes) -> None:
     ).is_success
     assert routes.chat("auto") == 200
     assert routes.logs()[0]["total_cost_usd"] == 0.002
+
+
+@pytest.mark.parametrize("kind", ["ordinary", "model", "group"])
+def test_inherited_image_price_protocol(routes: Routes, kind: str) -> None:
+    source = routes.group("rate-card")
+    image = routes.model("picture", "openai_image")
+    if kind == "ordinary":
+        routes.group("consumer", items=[image], pricing_group_id=source)
+    else:
+        entry = (
+            {"kind": "group", "group_id": routes.group("child", items=[image])}
+            if kind == "group"
+            else {"kind": "model", **image}
+        )
+        routes.group("consumer", route_entries=[entry], pricing_group_id=source)
+    assert routes.client.put(
+        f"{GROUPS}/{source}", headers=routes.admin, json={"name": "renamed"}
+    ).is_success
+    path = "/api/admin/model-prices"
+    prices = routes.client.get(path, headers=routes.admin).json()["items"]
+    by_key = {price["model_key"]: price["protocols"] for price in prices}
+    assert "renamed" not in by_key
+    assert "consumer" not in by_key
+    assert by_key["rate-card"] == ["openai_image"]
+    saved = routes.client.put(
+        f"{path}/rate-card",
+        headers=routes.admin,
+        json={"pricing_mode": "non_tokens", "image_price_per_image": 0.04},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["protocols"] == ["openai_image"]
+    prices = routes.client.get(path, headers=routes.admin).json()["items"]
+    price = next(row for row in prices if row["model_key"] == "rate-card")
+    assert price["pricing_mode"] == "non_tokens"
+    assert price["image_price_per_image"] == 0.04
+
+
+@pytest.mark.parametrize("kind", ["model", "group"])
+def test_mixed_price_protocols_respect_member_override(
+    routes: Routes, kind: str
+) -> None:
+    source = routes.group("shared")
+    image = routes.model("picture", "openai_image")
+    text = routes.model("chat")
+    entry = (
+        {"kind": "group", "group_id": routes.group("child", items=[image])}
+        if kind == "group"
+        else {"kind": "model", **image}
+    )
+    routes.group(
+        "mixed",
+        pricing_group_id=source,
+        route_entries=[
+            {"kind": "model", **text},
+            {**entry, "billing_model_name": "image-only"},
+        ],
+    )
+
+    def protocols() -> dict[str, list[str]]:
+        prices = routes.client.get(
+            "/api/admin/model-prices", headers=routes.admin
+        ).json()["items"]
+        return {price["model_key"]: price["protocols"] for price in prices}
+
+    before = protocols()
+    assert before["image-only"] == ["openai_image"]
+    assert "openai_image" not in before["shared"]
+    assert "openai_chat" in before["shared"]
+    routes.group("also-image", items=[image], pricing_group_id=source)
+    after = protocols()
+    assert set(after["shared"]) == {*before["shared"], "openai_image"}
+    assert after["image-only"] == ["openai_image"]

@@ -190,21 +190,31 @@ async def _price_targets(session: AsyncSession) -> dict[str, set[ProtocolKind]]:
             by_group.setdefault(group_id, set()).update(
                 infer_client_protocols([parsed[1]])
             )
+    own_keys = {
+        group.id: canonical_model_price_key(group.price_key or group.name)
+        for group in groups
+        if not group.route_entries_json and not group.pricing_group_id
+    }
     targets: dict[str, set[ProtocolKind]] = {}
     for group in groups:
-        if not group.route_entries_json and not group.pricing_group_id:
-            key = canonical_model_price_key(group.price_key or group.name)
+        if not group.route_entries_json:
+            key = own_keys[group.pricing_group_id or group.id]
             targets.setdefault(key, set()).update(by_group.get(group.id, ()))
+            continue
+        source_key = (
+            own_keys[group.pricing_group_id] if group.pricing_group_id else None
+        )
         for entry in entries_of(group):
-            name = entry.billing_model_name
-            if not name and entry.kind == "model" and not group.pricing_group_id:
-                name = entry.model_name
-            if not name:
-                continue
-            protocols = targets.setdefault(canonical_model_price_key(name), set())
+            name = entry.billing_model_name or source_key
             if entry.kind == "group":
-                protocols.update(by_group.get(entry.group_id, ()))
-            elif parsed := split_runtime_channel_id(entry.channel_id):
+                if name:
+                    targets.setdefault(canonical_model_price_key(name), set()).update(
+                        by_group.get(entry.group_id, ())
+                    )
+                continue
+            key = canonical_model_price_key(name or entry.model_name)
+            protocols = targets.setdefault(key, set())
+            if parsed := split_runtime_channel_id(entry.channel_id):
                 protocols.update(infer_client_protocols([parsed[1]]))
     return targets
 
