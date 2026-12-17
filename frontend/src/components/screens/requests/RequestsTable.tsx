@@ -128,7 +128,6 @@ function ChannelProtocolCell({
   locale: Locale;
 }) {
   const protocol = item.upstream_protocol;
-  const isConverted = Boolean(protocol && protocol !== item.protocol);
   return (
     <div className="grid min-w-0 gap-relationship">
       <span className="truncate text-[13px] leading-4">
@@ -136,11 +135,6 @@ function ChannelProtocolCell({
           ? protocolLabel(protocol, locale)
           : titleForLocale(locale, "未记录", "Not recorded")}
       </span>
-      {isConverted ? (
-        <span className="w-fit rounded bg-muted px-relationship text-[10px] leading-4 text-muted-foreground">
-          {titleForLocale(locale, "已转换", "Converted")}
-        </span>
-      ) : null}
     </div>
   );
 }

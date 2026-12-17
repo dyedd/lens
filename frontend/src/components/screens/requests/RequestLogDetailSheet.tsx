@@ -674,12 +674,6 @@ export function RequestLogDetailSheet({
                     {record.upstream_protocol
                       ? protocolLabel(record.upstream_protocol, locale)
                       : titleForLocale(locale, "未记录", "Not recorded")}
-                    {record.upstream_protocol &&
-                    record.upstream_protocol !== record.protocol ? (
-                      <span className="ml-relationship inline-block rounded bg-muted px-relationship text-[10px] font-normal leading-4 text-muted-foreground">
-                        {titleForLocale(locale, "已转换", "Converted")}
-                      </span>
-                    ) : null}
                   </div>
                 </div>
                 <div className="min-w-0">
@@ -985,7 +979,7 @@ export function RequestLogDetailSheet({
                       )}
                       value={
                         record.upstream_protocol
-                          ? `${protocolLabel(record.upstream_protocol, locale)}${record.upstream_protocol !== record.protocol ? ` (${titleForLocale(locale, "已转换", "Converted")})` : ""}`
+                          ? protocolLabel(record.upstream_protocol, locale)
                           : titleForLocale(locale, "未记录", "Not recorded")
                       }
                     />
