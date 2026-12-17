@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/Sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import type { ModelGroup } from "@/lib/api/groups";
+import { CompositeRoutes } from "./CompositeRoutes";
 import type { FormState, MemberStatusFilter } from "./groupTypes";
 import { ModelGroupCandidateList } from "./ModelGroupCandidateList";
 import { ModelGroupCandidateToolbar } from "./ModelGroupCandidateToolbar";
@@ -111,7 +112,20 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                     setForm={setForm}
                     routeTargetOptions={props.routeTargetOptions}
                   />
-                  {!form.route_group_id ? (
+                  {form.route_entries ? (
+                    <CompositeRoutes
+                      entries={form.route_entries}
+                      groups={props.routeTargetOptions.filter(
+                        (group) =>
+                          !group.route_entries && !group.route_group_id,
+                      )}
+                      candidates={candidates.candidates}
+                      locale={locale}
+                      onChange={(route_entries) =>
+                        setForm((current) => ({ ...current, route_entries }))
+                      }
+                    />
+                  ) : !form.route_group_id ? (
                     <ModelGroupSelectedMembers
                       onAddSources={() => candidates.setSheetOpen(true)}
                       locale={locale}
@@ -121,7 +135,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                       setMemberStatusFilter={props.setMemberStatusFilter}
                     />
                   ) : null}
-                  {!form.route_group_id ? (
+                  {!form.route_group_id && !form.route_entries ? (
                     <ModelGroupExcludedMembers
                       locale={locale}
                       excludedMembers={props.members.excludedMembers}
@@ -181,7 +195,9 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                   {!form.route_group_id ? (
                     <MultimodalFallbackGroups
                       locale={locale}
-                      options={props.routeTargetOptions}
+                      options={props.routeTargetOptions.filter(
+                        (group) => !group.route_entries,
+                      )}
                       selectedIds={form.fallback_group_ids}
                       onChange={(ids) =>
                         setForm((current) => ({
@@ -196,13 +212,17 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
             </Tabs>
             <SheetFooter className="justify-between gap-3">
               <span className="text-xs text-muted-foreground">
-                {form.route_group_id
+                {form.route_entries
                   ? locale === "zh-CN"
-                    ? "别名模型组"
-                    : "Alias group"
-                  : locale === "zh-CN"
-                    ? `已选 ${props.members.foldedMembers.length} 个模型`
-                    : `${props.members.foldedMembers.length} selected models`}
+                    ? `已选 ${form.route_entries.length} 条路由`
+                    : `${form.route_entries.length} routes`
+                  : form.route_group_id
+                    ? locale === "zh-CN"
+                      ? "别名模型组"
+                      : "Alias group"
+                    : locale === "zh-CN"
+                      ? `已选 ${props.members.foldedMembers.length} 个模型`
+                      : `${props.members.foldedMembers.length} selected models`}
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -213,7 +233,11 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                 >
                   {locale === "zh-CN" ? "取消" : "Cancel"}
                 </Button>
-                <Button type="submit" size="sm">
+                <Button
+                  type="submit"
+                  disabled={form.route_entries?.length === 0}
+                  size="sm"
+                >
                   {editingId
                     ? locale === "zh-CN"
                       ? "保存"

@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -66,10 +66,37 @@ class ModelGroupItemReason(str, Enum):
     MODEL_DISABLED = "model_disabled"
 
 
+class RouteEntryBase(StrictBaseModel):
+    enabled: bool = True
+    billing_model_name: str | None = Field(
+        default=None, min_length=1, max_length=200, pattern=r"\S"
+    )
+
+
+class GroupRouteEntry(RouteEntryBase):
+    kind: Literal["group"]
+    group_id: str = Field(min_length=1)
+
+
+class ModelRouteEntry(RouteEntryBase):
+    kind: Literal["model"]
+    channel_id: str = Field(min_length=1)
+    credential_id: str = Field(min_length=1)
+    model_name: str = Field(min_length=1)
+
+
+type RouteEntry = Annotated[
+    GroupRouteEntry | ModelRouteEntry, Field(discriminator="kind")
+]
+
+
 class ModelGroup(StrictBaseModel):
+    price_key: str | None = None
     id: str
     name: str
     strategy: RoutingStrategy
+    route_entries: list[RouteEntry] | None = Field(default=None, min_length=1)
+    pricing_group_id: str | None = None
     route_group_id: str = ""
     route_group_name: str = ""
     match_regex: str = Field(default="", max_length=MAX_MATCH_REGEX_LENGTH)
@@ -141,6 +168,8 @@ class ModelGroupItemView(ModelGroupItem):
 
 
 class ModelGroupView(ModelGroup):
+    missing_price_keys: list[str] = Field(default_factory=list)
+    route_models: list[ModelGroupItemView] = Field(default_factory=list)
     client_protocols: list[ProtocolKind] = Field(default_factory=list)
     items: list[ModelGroupItemView] = Field(default_factory=list)
     excluded_items: list[ModelGroupItemView] = Field(default_factory=list)
@@ -157,6 +186,8 @@ class ModelGroupItemInput(StrictBaseModel):
 class ModelGroupCreate(StrictBaseModel):
     name: str
     strategy: RoutingStrategy = RoutingStrategy.FAILOVER
+    route_entries: list[RouteEntry] | None = Field(default=None, min_length=1)
+    pricing_group_id: str | None = None
     route_group_id: str = ""
     match_regex: str = Field(default="", max_length=MAX_MATCH_REGEX_LENGTH)
     match_regex_operator: MatchRegexOperator = "or"
@@ -191,6 +222,8 @@ class ModelGroupCreate(StrictBaseModel):
 class ModelGroupUpdate(StrictBaseModel):
     name: str | None = None
     strategy: RoutingStrategy | None = None
+    route_entries: list[RouteEntry] | None = Field(default=None, min_length=1)
+    pricing_group_id: str | None = None
     route_group_id: str | None = None
     match_regex: str | None = Field(default=None, max_length=MAX_MATCH_REGEX_LENGTH)
     match_regex_operator: MatchRegexOperator | None = None

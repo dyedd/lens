@@ -53,7 +53,24 @@ export type ModelGroupItem = ModelGroupItemPayload & {
   context_window: number | null;
   context_window_source: ContextWindowSource | null;
 };
+export type RouteEntry = {
+  enabled: boolean;
+  billing_model_name?: string | null;
+} & (
+  | { kind: "group"; group_id: string }
+  | {
+      kind: "model";
+      channel_id: string;
+      credential_id: string;
+      model_name: string;
+    }
+);
 export type ModelGroup = {
+  route_entries?: RouteEntry[] | null;
+  route_models?: ModelGroupItem[];
+  price_key?: string | null;
+  pricing_group_id?: string | null;
+  missing_price_keys?: string[];
   id: string;
   name: string;
   client_protocols: ProtocolKind[];

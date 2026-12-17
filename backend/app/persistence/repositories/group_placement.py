@@ -42,7 +42,7 @@ def build_group_coverage(
     return GroupCoverage(
         id=group.id,
         name=group.name,
-        is_route_group=bool(group.route_group_id),
+        is_route_group=bool(group.route_group_id or group.route_entries),
         patterns=patterns,
         match_regex_operator=match_regex_operator,
         covered_model_names=frozenset(

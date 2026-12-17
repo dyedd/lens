@@ -159,7 +159,16 @@ export function useGroupCommands({
       return;
     }
     try {
-      await saveGroup(form, editingId);
+      const savedId = await saveGroup(form, editingId);
+      const saved = queryClient
+        .getQueryData<ModelGroup[]>(["groups"])
+        ?.find((group) => group.id === savedId);
+      if (saved?.missing_price_keys?.length)
+        toast.warning(
+          locale === "zh-CN"
+            ? "无价格规则，成本按 0 计算。请在「价格」页按计价模型名补价。"
+            : "Cost is 0. Set the billing model price on the Prices page.",
+        );
       toast.success(
         editingId
           ? locale === "zh-CN"

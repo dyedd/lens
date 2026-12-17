@@ -19,6 +19,7 @@ from app.persistence.entities import (
     ModelPriceEntity,
     SettingEntity,
 )
+from app.persistence.group_graph import entries_of
 from app.persistence.settings_keys import SETTING_MODEL_PRICE_LAST_SYNC_AT
 
 from ...core.protocol_reachability import infer_client_protocols
@@ -152,13 +153,79 @@ async def _set_model_price_sync_time(session: AsyncSession, value: str) -> None:
         entity.value = value
 
 
+@dataclass(frozen=True, slots=True)
+class PriceQuote:
+    pricing_mode: str
+    input_price_per_million: float
+    image_input_price_per_million: float
+    output_price_per_million: float
+    cache_read_price_per_million: float
+    cache_write_price_per_million: float
+    image_price_per_image: float
+
+
+@dataclass(frozen=True, slots=True)
+class BillingSource:
+    group_id: str | None
+    group_name: str | None
+    key: str
+    quote: PriceQuote | None
+
+
+async def _price_targets(session: AsyncSession) -> dict[str, set[ProtocolKind]]:
+    groups = list(
+        await session.scalars(
+            select(ModelGroupEntity).where(ModelGroupEntity.route_group_id == "")
+        )
+    )
+    channels = await session.execute(
+        select(ModelGroupItemEntity.group_id, ModelGroupItemEntity.channel_id).where(
+            ModelGroupItemEntity.excluded == 0
+        )
+    )
+    by_group: dict[str, set[ProtocolKind]] = {}
+    for group_id, channel_id in channels:
+        parsed = split_runtime_channel_id(channel_id)
+        if parsed:
+            by_group.setdefault(group_id, set()).update(
+                infer_client_protocols([parsed[1]])
+            )
+    own_keys = {
+        group.id: canonical_model_price_key(group.price_key or group.name)
+        for group in groups
+        if not group.route_entries_json and not group.pricing_group_id
+    }
+    targets: dict[str, set[ProtocolKind]] = {}
+    for group in groups:
+        if not group.route_entries_json:
+            key = own_keys[group.pricing_group_id or group.id]
+            targets.setdefault(key, set()).update(by_group.get(group.id, ()))
+            continue
+        source_key = (
+            own_keys[group.pricing_group_id] if group.pricing_group_id else None
+        )
+        for entry in entries_of(group):
+            name = entry.billing_model_name or source_key
+            if entry.kind == "group":
+                if name:
+                    targets.setdefault(canonical_model_price_key(name), set()).update(
+                        by_group.get(entry.group_id, ())
+                    )
+                continue
+            key = canonical_model_price_key(name or entry.model_name)
+            protocols = targets.setdefault(key, set())
+            if parsed := split_runtime_channel_id(entry.channel_id):
+                protocols.update(infer_client_protocols([parsed[1]]))
+    return targets
+
+
 class ModelPriceRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
     async def estimate_model_cost(
         self,
-        model_name: str | None,
+        entity: PriceQuote | None,
         input_tokens: int,
         output_tokens: int,
         cache_read_input_tokens: int = 0,
@@ -167,15 +234,8 @@ class ModelPriceRepository:
         rate_multiplier: float | None = None,
         image_input_tokens: int = 0,
     ) -> ModelCostEstimate:
-        if not model_name:
+        if entity is None:
             return ModelCostEstimate()
-
-        async with self._session_factory() as session:
-            entity = await session.get(
-                ModelPriceEntity, canonical_model_price_key(model_name)
-            )
-            if entity is None:
-                return ModelCostEstimate()
 
         if entity.pricing_mode == "free":
             return ModelCostEstimate(billing_mode="free")
@@ -246,49 +306,19 @@ class ModelPriceRepository:
                 .scalars()
                 .all()
             )
-            group_rows = (
-                await session.execute(
-                    select(ModelGroupEntity.name, ModelGroupItemEntity.channel_id)
-                    .outerjoin(
-                        ModelGroupItemEntity,
-                        (ModelGroupItemEntity.group_id == ModelGroupEntity.id)
-                        & (ModelGroupItemEntity.excluded == 0),
-                    )
-                    .where(ModelGroupEntity.route_group_id == "")
-                    .order_by(ModelGroupEntity.name.asc())
-                )
-            ).all()
+            protocols_by_key = await _price_targets(session)
             last_synced_at = await session.get(
                 SettingEntity, SETTING_MODEL_PRICE_LAST_SYNC_AT
             )
 
         prices_by_key = {item.model_key: item for item in price_rows}
-        protocols_by_key: dict[str, set[ProtocolKind]] = {}
-        display_names_by_key: dict[str, str] = {}
-        for name, channel_id in group_rows:
-            key = canonical_model_price_key(str(name))
-            if not key:
-                continue
-            parsed = split_runtime_channel_id(str(channel_id))
-            if parsed is not None:
-                protocols_by_key.setdefault(key, set()).update(
-                    infer_client_protocols([parsed[1]])
-                )
-            display_names_by_key.setdefault(key, str(name))
-
-        for key, price_entity in prices_by_key.items():
-            if key not in display_names_by_key:
-                display_names_by_key[key] = str(price_entity.display_name or key)
-
         items: list[ModelPriceItem] = []
-        for key in sorted(
-            display_names_by_key, key=lambda item: display_names_by_key[item].lower()
-        ):
+        for key in sorted(protocols_by_key):
             price_entity = prices_by_key.get(key)
             items.append(
                 ModelPriceItem(
                     model_key=key,
-                    display_name=display_names_by_key[key],
+                    display_name=price_entity.display_name if price_entity else key,
                     protocols=sorted(
                         protocols_by_key.get(key, set()), key=lambda value: value.value
                     ),
@@ -350,36 +380,10 @@ class ModelPriceRepository:
             raise InvalidInputError("Model key is required")
 
         async with self._session_factory() as session:
-            group_rows = (
-                await session.execute(
-                    select(
-                        ModelGroupEntity.name,
-                        ModelGroupItemEntity.channel_id,
-                    )
-                    .outerjoin(
-                        ModelGroupItemEntity,
-                        (ModelGroupItemEntity.group_id == ModelGroupEntity.id)
-                        & (ModelGroupItemEntity.excluded == 0),
-                    )
-                    .where(ModelGroupEntity.route_group_id == "")
-                )
-            ).all()
-            matched_groups = [
-                (
-                    str(name),
-                    (
-                        parsed[1]
-                        if (parsed := split_runtime_channel_id(str(channel_id)))
-                        is not None
-                        else None
-                    ),
-                )
-                for name, channel_id in group_rows
-                if canonical_model_price_key(str(name)) == model_key
-            ]
-            if not matched_groups:
+            targets = await _price_targets(session)
+            if model_key not in targets:
                 raise InvalidInputError(
-                    "Model price can only be maintained for existing model groups"
+                    "Model price requires an existing execution group or composite route"
                 )
 
             entity = await session.get(ModelPriceEntity, model_key)
@@ -415,7 +419,7 @@ class ModelPriceRepository:
                 )
             ):
                 pricing_mode = "free"
-            display_name = payload.display_name.strip() or matched_groups[0][0]
+            display_name = payload.display_name.strip() or model_key
             if entity is None:
                 entity = ModelPriceEntity(
                     model_key=model_key,
@@ -443,17 +447,7 @@ class ModelPriceRepository:
 
             await session.commit()
 
-        protocols = sorted(
-            {
-                protocol
-                for _, upstream_protocol in matched_groups
-                for protocol in infer_client_protocols(
-                    [upstream_protocol] if upstream_protocol is not None else []
-                )
-            },
-            key=lambda value: value.value,
-        )
-
+        protocols = sorted(targets[model_key], key=lambda value: value.value)
         return ModelPriceItem(
             model_key=model_key,
             display_name=display_name,

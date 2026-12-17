@@ -225,7 +225,10 @@ async def _start_reconcile_run(
         (
             await session.execute(
                 select(ModelGroupEntity)
-                .where(ModelGroupEntity.route_group_id == "")
+                .where(
+                    ModelGroupEntity.route_group_id == "",
+                    ModelGroupEntity.route_entries_json.is_(None),
+                )
                 .order_by(ModelGroupEntity.name)
             )
         )
@@ -320,7 +323,10 @@ async def _place_uncovered_models(
     route_groups = (
         (
             await run.session.execute(
-                select(ModelGroupEntity).where(ModelGroupEntity.route_group_id != "")
+                select(ModelGroupEntity).where(
+                    (ModelGroupEntity.route_group_id != "")
+                    | ModelGroupEntity.route_entries_json.is_not(None)
+                )
             )
         )
         .scalars()

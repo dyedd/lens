@@ -82,6 +82,9 @@ export function modelGroupToForm(group: ModelGroup): FormState {
     name: group.name,
     strategy: group.strategy,
     route_group_id: group.route_group_id ?? "",
+    route_entries: group.route_entries ?? null,
+    pricing_group_id: group.pricing_group_id ?? null,
+    missing_price_keys: group.missing_price_keys ?? [],
     match_regex: group.match_regex ?? "",
     match_regex_operator: group.match_regex_operator ?? "or",
     param_override: paramOverrideRulesToDraft(group.param_override),
@@ -113,21 +116,26 @@ export function formToModelGroupPayload(form: FormState) {
     name: form.name.trim(),
     strategy: form.strategy,
     route_group_id: routeGroupId,
-    match_regex: routeGroupId ? "" : form.match_regex.trim(),
+    route_entries: routeGroupId ? null : form.route_entries,
+    pricing_group_id: routeGroupId ? null : form.pricing_group_id,
+    match_regex:
+      routeGroupId || form.route_entries ? "" : form.match_regex.trim(),
     match_regex_operator: routeGroupId ? "or" : form.match_regex_operator,
     param_override: paramOverrideDraftToRules(form.param_override),
     headers: headerDraftToRules(form.headers),
     fallback_group_ids: form.fallback_group_ids,
     context_window: parseContextWindowInput(form.context_window) ?? null,
-    items: form.items.map(formItemToPayload),
-    excluded_items: form.excluded_items.map(formItemToPayload),
+    items: form.route_entries ? [] : form.items.map(formItemToPayload),
+    excluded_items: form.route_entries
+      ? []
+      : form.excluded_items.map(formItemToPayload),
   };
 }
 
 function buildSimilarGroupsById(groups: ModelGroup[]) {
   const groupsByKey = new Map<string, SimilarGroupView[]>();
   for (const group of groups) {
-    if (group.route_group_id?.trim()) continue;
+    if (group.route_group_id?.trim() || group.route_entries) continue;
     const key = buildModelMatchKey(group.name);
     if (!key) continue;
     const matches = groupsByKey.get(key) ?? [];
@@ -194,6 +202,20 @@ export function buildGroupRows(groups: ModelGroup[]): GroupRow[] {
   }
   return groups.map((group) => {
     const routeGroupId = group.route_group_id?.trim() ?? "";
+    if (group.route_entries) {
+      return {
+        ...buildExecutionRow(group, []),
+        member_count: group.route_entries.length,
+        enabled_member_count: group.route_entries.filter(
+          (entry) => entry.enabled,
+        ).length,
+        channel_names: group.route_entries.map((entry) =>
+          entry.kind === "group"
+            ? (executionRowsById.get(entry.group_id)?.name ?? entry.group_id)
+            : entry.model_name,
+        ),
+      };
+    }
     if (!routeGroupId) {
       return (
         executionRowsById.get(group.id) ??

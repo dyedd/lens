@@ -32,6 +32,7 @@ from ..gateway.service.admin.model_groups import (
     update_model_group,
 )
 from ..gateway.service.admin.model_prices import (
+    list_model_prices,
     restore_model_price,
     sync_model_prices,
     update_model_price,
@@ -424,6 +425,12 @@ def register_model_groups(app: APIRouter) -> None:
 
 
 def register_model_prices(app: APIRouter) -> None:
+    app.add_api_route(
+        "/api/admin/model-prices",
+        list_model_prices,
+        methods=["GET"],
+        response_model=ModelPriceListResponse,
+    )
     app.add_api_route(
         "/api/admin/model-prices/{model_key:path}",
         update_model_price,

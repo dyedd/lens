@@ -883,6 +883,22 @@ export function RequestLogDetailSheet({
                       value={record.resolved_group_name || modelName}
                       mono
                     />
+                    {record.pricing_model_key && (
+                      <DetailRow
+                        label={titleForLocale(
+                          locale,
+                          "计价来源",
+                          "Price source",
+                        )}
+                        value={[
+                          record.pricing_group_name,
+                          record.pricing_model_key,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        mono
+                      />
+                    )}
                     <DetailRow
                       label={titleForLocale(
                         locale,
