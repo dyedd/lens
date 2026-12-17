@@ -31,6 +31,7 @@ export type RequestLogAttempt = {
 export type RequestLogItem = {
   id: number;
   protocol: ProtocolKind;
+  upstream_protocol?: ProtocolKind | null;
   user_agent: string;
   requested_group_name?: string | null;
   resolved_group_name?: string | null;
@@ -108,6 +109,8 @@ function isRequestLogItem(value: unknown): value is RequestLogItem {
   if (!isRecord(value)) return false;
   return (
     isProtocolKind(value.protocol) &&
+    (value.upstream_protocol == null ||
+      isProtocolKind(value.upstream_protocol)) &&
     (value.lifecycle_status === "connecting" ||
       value.lifecycle_status === "streaming" ||
       value.lifecycle_status === "succeeded" ||

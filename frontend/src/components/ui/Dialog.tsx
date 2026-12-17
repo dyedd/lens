@@ -60,7 +60,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border border-border/70 bg-background/96 p-5 text-[13px] text-foreground shadow-xl outline-none backdrop-blur duration-200 sm:max-w-[520px] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-section overflow-y-auto rounded-lg border border-border/70 bg-background/96 p-panel text-[13px] text-foreground shadow-xl outline-none backdrop-blur duration-200 sm:max-w-[520px] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
         onInteractOutside={(event) => {
@@ -77,7 +77,7 @@ function DialogContent({
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-4 right-4 opacity-70 hover:opacity-100"
+              className="absolute top-section right-section opacity-70 hover:opacity-100"
               size="icon-sm"
             >
               <XIcon />
@@ -94,7 +94,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 pr-8 text-left", className)}
+      className={cn("flex flex-col gap-control pr-page text-left", className)}
       {...props}
     />
   );
@@ -112,7 +112,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex flex-row flex-wrap justify-end gap-2 [&_[data-slot=button][data-size=default]]:h-7",
+        "flex flex-row flex-wrap justify-end gap-control [&_[data-slot=button][data-size=default]]:h-7",
         className,
       )}
       {...props}
@@ -203,7 +203,7 @@ export function AppDialogContent({
         ) : null}
       </DialogHeader>
       {children ? (
-        <div className="hide-scrollbar -mx-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1">
+        <div className="hide-scrollbar -mx-relationship min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-relationship">
           {children}
         </div>
       ) : null}

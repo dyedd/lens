@@ -193,12 +193,12 @@ function PriceEditor({
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent className="flex max-h-[min(86dvh,760px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
-        <DialogHeader className="shrink-0 space-y-1.5 gap-0 px-4 py-4 pr-12">
+        <DialogHeader className="shrink-0 space-y-control gap-0 px-section py-section pr-12">
           <DialogTitle>{isChinese ? "模型价格" : "Model prices"}</DialogTitle>
         </DialogHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-2">
-            <Field className="gap-1">
+          <div className="min-h-0 flex-1 space-y-section overflow-y-auto px-section py-control">
+            <Field className="gap-relationship">
               <FieldLabel
                 htmlFor="price-model"
                 className="text-sm text-muted-foreground"
@@ -207,7 +207,7 @@ function PriceEditor({
               </FieldLabel>
               <Input id="price-model" value={group.name} readOnly />
             </Field>
-            <Field className="gap-1 sm:w-[calc(50%-10px)]">
+            <Field className="gap-relationship sm:w-[calc(50%-10px)]">
               <FieldLabel
                 htmlFor="price-mode"
                 className="text-sm text-muted-foreground"
@@ -249,12 +249,12 @@ function PriceEditor({
             <div
               className={
                 mode === "tokens"
-                  ? "grid grid-cols-1 gap-5 sm:grid-cols-2"
-                  : "grid gap-5"
+                  ? "grid grid-cols-1 gap-panel sm:grid-cols-2"
+                  : "grid gap-panel"
               }
             >
               {fields.map(({ key, zh, en }) => (
-                <Field key={key} className="gap-1">
+                <Field key={key} className="gap-relationship">
                   <FieldLabel
                     htmlFor={`price-${key}`}
                     className="text-sm text-muted-foreground"
@@ -298,7 +298,7 @@ function PriceEditor({
                 : "Manual prices survive sync; unlock to restore automatic pricing."}
             </p>
           </div>
-          <DialogFooter className="shrink-0 px-4 pt-3 pb-4">
+          <DialogFooter className="shrink-0 px-section pt-field pb-section">
             <Button
               type="button"
               variant="ghost"
@@ -374,7 +374,7 @@ export function ModelPricesScreen() {
       : ([priceTab] as const);
 
   return (
-    <section className="space-y-4 pb-10">
+    <section className="space-y-section pb-10">
       <PageHeader
         title={isChinese ? "价格" : "Pricing"}
         actions={
@@ -396,7 +396,7 @@ export function ModelPricesScreen() {
           </Button>
         }
       />
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-field">
         <FilterPillGroup
           value={priceTab}
           ariaLabel={isChinese ? "计费模式筛选" : "Billing mode filter"}
@@ -428,8 +428,8 @@ export function ModelPricesScreen() {
         if (!modeRows.length) return null;
         const fields = fieldsForMode(mode);
         return (
-          <div key={mode} className="space-y-1.5">
-            <h2 className="px-1 text-xs font-medium text-muted-foreground">
+          <div key={mode} className="space-y-control">
+            <h2 className="px-relationship text-xs font-medium text-muted-foreground">
               {mode === "free"
                 ? isChinese
                   ? "免费"
@@ -466,8 +466,8 @@ export function ModelPricesScreen() {
                   const Avatar = getModelGroupAvatar(group.name);
                   return (
                     <TableRow key={group.id}>
-                      <TableCell className="py-1.5">
-                        <div className="flex h-7 max-w-[9.5rem] min-w-0 items-center gap-2 overflow-hidden sm:max-w-[14rem] lg:max-w-[15.5rem] 2xl:max-w-[22rem]">
+                      <TableCell className="py-control">
+                        <div className="flex h-7 max-w-[9.5rem] min-w-0 items-center gap-control overflow-hidden sm:max-w-[14rem] lg:max-w-[15.5rem] 2xl:max-w-[22rem]">
                           <Avatar size={16} />
                           <TruncatedTooltip
                             content={group.name}
@@ -486,7 +486,7 @@ export function ModelPricesScreen() {
                       {fields.map((field) => (
                         <TableCell
                           key={field.key}
-                          className="py-1.5 text-right tabular-nums"
+                          className="py-control text-right tabular-nums"
                         >
                           {!isFieldApplicable(field, mode, group) ? (
                             <span className="text-muted-foreground">—</span>
@@ -495,8 +495,8 @@ export function ModelPricesScreen() {
                           )}
                         </TableCell>
                       ))}
-                      <TableCell className="py-1.5 text-right">
-                        <div className="flex items-center justify-end gap-0.5">
+                      <TableCell className="py-control text-right">
+                        <div className="flex items-center justify-end gap-relationship">
                           {group.manual_override ? (
                             <Button
                               type="button"

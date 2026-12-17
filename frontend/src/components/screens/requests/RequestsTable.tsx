@@ -62,7 +62,7 @@ function ModelCell({ item }: { item: RequestLogItem }) {
     ? `${name} ${item.reasoning_effort}`
     : name;
   return (
-    <div className="grid min-w-0 gap-px">
+    <div className="grid min-w-0 gap-relationship">
       <div className="truncate text-[13px] font-medium leading-4">
         {display}
       </div>
@@ -88,7 +88,7 @@ function ChannelKeyCell({
   locale: Locale;
 }) {
   return (
-    <div className="grid min-w-0 gap-px">
+    <div className="grid min-w-0 gap-relationship">
       <div className="truncate text-[13px] leading-4">
         {formatChannelCredentialLabel(item, locale)}
       </div>
@@ -99,7 +99,7 @@ function ChannelKeyCell({
   );
 }
 
-function RequestModeCell({
+function ProtocolCell({
   item,
   locale,
 }: {
@@ -107,9 +107,22 @@ function RequestModeCell({
   locale: Locale;
 }) {
   return (
-    <div className="grid gap-px">
-      <span className="truncate text-[13px] leading-4">
-        {protocolLabel(item.protocol, locale)}
+    <div className="grid gap-relationship">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-relationship gap-y-relationship text-[13px] leading-4">
+        <span className="truncate">{protocolLabel(item.protocol, locale)}</span>
+        {item.upstream_protocol && item.upstream_protocol !== item.protocol ? (
+          <>
+            <span aria-hidden="true" className="text-muted-foreground">
+              →
+            </span>
+            <span className="truncate">
+              {protocolLabel(item.upstream_protocol, locale)}
+            </span>
+            <span className="rounded bg-muted px-relationship text-[10px] text-muted-foreground">
+              {titleForLocale(locale, "转换", "Converted")}
+            </span>
+          </>
+        ) : null}
       </span>
       <span className="text-xs leading-4 text-muted-foreground">
         {item.is_stream
@@ -134,7 +147,7 @@ function ClientCell({
         platform: null,
       };
   return (
-    <div className="grid min-w-0 gap-px">
+    <div className="grid min-w-0 gap-relationship">
       <span className="max-w-40 truncate text-[13px] leading-4">{client}</span>
       {platform ? (
         <span className="text-xs leading-4 text-muted-foreground">
@@ -161,7 +174,7 @@ function UsageAndCostCell({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <dl className="grid w-max cursor-default grid-cols-[auto_auto] gap-x-3 gap-y-0.5 whitespace-nowrap text-xs leading-4">
+        <dl className="grid w-max cursor-default grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4">
           {item.billing_mode === "non_tokens" ? (
             <>
               <dt className="text-muted-foreground">
@@ -178,7 +191,7 @@ function UsageAndCostCell({
               </dt>
               <dd className="text-right tabular-nums">
                 {formatMaybeCount(item.input_tokens, pending)}
-                <span className="px-1 text-muted-foreground">/</span>
+                <span className="px-relationship text-muted-foreground">/</span>
                 {formatMaybeCount(item.output_tokens, pending)}
               </dd>
               <dt className="text-muted-foreground">
@@ -201,39 +214,39 @@ function UsageAndCostCell({
         </dl>
       </TooltipTrigger>
       <TooltipContent side="top" className="min-w-40">
-        <div className="grid gap-1.5 text-xs">
+        <div className="grid gap-control text-xs">
           {item.billing_mode === "non_tokens" ? (
-            <div className="flex justify-between gap-5">
+            <div className="flex justify-between gap-panel">
               <span>{titleForLocale(locale, "图片数", "Images")}</span>
               <span className="tabular-nums">{item.billing_units}</span>
             </div>
           ) : (
             <>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>
                   {titleForLocale(locale, "输入 Token", "Input tokens")}
                 </span>
                 <span className="tabular-nums">{item.input_tokens}</span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>
                   {titleForLocale(locale, "输出 Token", "Output tokens")}
                 </span>
                 <span className="tabular-nums">{item.output_tokens}</span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>{titleForLocale(locale, "缓存读", "Cache read")}</span>
                 <span className="tabular-nums">
                   {item.cache_read_input_tokens}
                 </span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>{titleForLocale(locale, "缓存写", "Cache write")}</span>
                 <span className="tabular-nums">
                   {item.cache_write_input_tokens}
                 </span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>
                   {titleForLocale(locale, "缓存命中率", "Cache hit rate")}
                 </span>
@@ -241,19 +254,19 @@ function UsageAndCostCell({
               </div>
             </>
           )}
-          <div className="flex items-center justify-between gap-5">
+          <div className="flex items-center justify-between gap-panel">
             <span>{titleForLocale(locale, "输入费用", "Input cost")}</span>
             <span className="tabular-nums">
               {formatMaybeMoney(item.input_cost_usd, pending)}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-5">
+          <div className="flex items-center justify-between gap-panel">
             <span>{titleForLocale(locale, "输出费用", "Output cost")}</span>
             <span className="tabular-nums">
               {formatMaybeMoney(item.output_cost_usd, pending)}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-5 font-medium">
+          <div className="flex items-center justify-between gap-panel font-medium">
             <span>{titleForLocale(locale, "合计", "Total")}</span>
             <span className="tabular-nums">{totalCost}</span>
           </div>
@@ -274,7 +287,7 @@ function LatencyCell({
 }) {
   // shortcut: 总耗时含重试等待，精确测速时需单独记录生成耗时。
   return (
-    <dl className="grid w-max grid-cols-[auto_auto] gap-x-3 gap-y-0.5 whitespace-nowrap text-xs leading-4">
+    <dl className="grid w-max grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4">
       <dt className="text-muted-foreground">
         {titleForLocale(locale, "首字", "First token")}
       </dt>
@@ -316,7 +329,7 @@ function CancelPillButton({
           disabled={disabled}
           aria-label={titleForLocale(locale, "取消请求", "Cancel request")}
           onClick={onClick}
-          className="h-5 gap-1 rounded-full px-2 font-normal text-muted-foreground shadow-none hover:border-destructive/35 hover:bg-destructive/10 hover:text-destructive"
+          className="h-5 gap-relationship rounded-full px-control font-normal text-muted-foreground shadow-none hover:border-destructive/35 hover:bg-destructive/10 hover:text-destructive"
         >
           <X className="size-3! stroke-[1.75]" />
           <span>
@@ -345,8 +358,8 @@ function ResultCell({
   cancellingId?: number;
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex min-w-0 flex-wrap items-center gap-relationship">
+      <div className="flex flex-wrap items-center gap-relationship">
         <RequestOutcomeBadge
           status={item.lifecycle_status}
           statusCode={item.status_code}
@@ -406,14 +419,14 @@ export function RequestsTable({
 
   return (
     <>
-      <div className="space-y-2 md:hidden">
+      <div className="space-y-control md:hidden">
         {loading && items.length === 0 ? (
-          <p className="rounded-xl bg-muted/40 px-3 py-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl bg-muted/40 px-field py-page text-center text-sm text-muted-foreground">
             {titleForLocale(locale, "加载中...", "Loading...")}
           </p>
         ) : null}
         {!loading && items.length === 0 ? (
-          <p className="rounded-xl bg-muted/40 px-3 py-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl bg-muted/40 px-field py-page text-center text-sm text-muted-foreground">
             {emptyLabel}
           </p>
         ) : null}
@@ -429,11 +442,11 @@ export function RequestsTable({
           return (
             <article
               key={item.id}
-              className="rounded-xl border border-border/70 bg-card px-3 py-2.5"
+              className="rounded-xl border border-border/70 bg-card p-field"
             >
               <button
                 type="button"
-                className="grid w-full gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="grid w-full gap-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-haspopup="dialog"
                 aria-label={titleForLocale(
                   locale,
@@ -442,7 +455,7 @@ export function RequestsTable({
                 )}
                 onClick={(event) => onOpenDetail(item.id, event.currentTarget)}
               >
-                <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start justify-between gap-field">
                   <ModelCell item={item} />
                   <RequestOutcomeBadge
                     status={item.lifecycle_status}
@@ -452,7 +465,7 @@ export function RequestsTable({
                     privacyStatus={item.privacy_status}
                   />
                 </div>
-                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-control gap-y-relationship text-[11px] text-muted-foreground">
                   <span className="whitespace-nowrap font-mono tabular-nums">
                     #{item.id}
                   </span>
@@ -465,27 +478,27 @@ export function RequestsTable({
                       : ""}
                   </span>
                 </div>
-                <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-left [&>*]:min-w-0">
-                  <div className="grid gap-1">
+                <div className="grid min-w-0 grid-cols-2 gap-x-field gap-y-control text-left [&>*]:min-w-0">
+                  <div className="grid gap-relationship">
                     <span className="text-[11px] leading-3 text-muted-foreground">
                       {titleForLocale(locale, "渠道", "Channel")}
                     </span>
                     <ChannelKeyCell item={item} locale={locale} />
                   </div>
-                  <div className="grid gap-1">
+                  <div className="grid gap-relationship">
                     <span className="text-[11px] leading-3 text-muted-foreground">
                       {titleForLocale(locale, "客户端", "Client")}
                     </span>
                     <ClientCell item={item} locale={locale} />
                   </div>
-                  <div className="grid gap-1">
+                  <div className="grid gap-relationship">
                     <span className="text-[11px] leading-3 text-muted-foreground">
                       {titleForLocale(locale, "协议", "Protocol")}
                     </span>
-                    <RequestModeCell item={item} locale={locale} />
+                    <ProtocolCell item={item} locale={locale} />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 items-start gap-3 border-t border-border/50 pt-2">
+                <div className="grid grid-cols-2 items-start gap-field border-t border-border/50 pt-control">
                   <LatencyCell
                     item={item}
                     locale={locale}
@@ -499,7 +512,7 @@ export function RequestsTable({
                 </div>
               </button>
               {item.can_cancel ? (
-                <div className="mt-2 flex justify-end border-t border-border/50 pt-2">
+                <div className="mt-control flex justify-end border-t border-border/50 pt-control">
                   <CancelPillButton
                     locale={locale}
                     disabled={cancellingId === item.id}
@@ -513,10 +526,10 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table className="min-w-[1120px]">
+        <Table className="min-w-[1200px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[320px] min-w-[320px]">
+              <TableHead className="w-[220px] min-w-[220px]">
                 {titleForLocale(locale, "请求", "Request")}
               </TableHead>
               <TableHead className="min-w-[190px]">
@@ -528,8 +541,12 @@ export function RequestsTable({
               <TableHead className="min-w-[140px]">
                 {titleForLocale(locale, "客户端", "Client")}
               </TableHead>
-              <TableHead className="min-w-[145px]">
-                {titleForLocale(locale, "协议与模式", "Protocol & mode")}
+              <TableHead className="min-w-[190px]">
+                {titleForLocale(
+                  locale,
+                  "客户端 → 上游协议",
+                  "Client → upstream",
+                )}
               </TableHead>
               <TableHead className="w-[18%] min-w-[128px]">
                 {titleForLocale(locale, "耗时", "Latency")}
@@ -582,28 +599,28 @@ export function RequestsTable({
                     )
                   }
                 >
-                  <TableCell className="py-1.5">
-                    <div className="grid min-w-[320px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        data-request-detail
-                        className="-mx-1.5 w-fit font-mono font-normal text-foreground"
-                        aria-haspopup="dialog"
-                        aria-label={titleForLocale(
-                          locale,
-                          `查看请求日志 ${item.id}`,
-                          `View request log ${item.id}`,
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onOpenDetail(item.id, event.currentTarget);
-                        }}
-                      >
-                        #{item.id}
-                      </Button>
-                      <div className="justify-self-end">
+                  <TableCell className="py-control">
+                    <div className="grid min-w-0 gap-relationship">
+                      <div className="flex min-w-0 items-center gap-control">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          data-request-detail
+                          className="-ml-control w-fit font-mono font-normal text-foreground"
+                          aria-haspopup="dialog"
+                          aria-label={titleForLocale(
+                            locale,
+                            `查看请求日志 ${item.id}`,
+                            `View request log ${item.id}`,
+                          )}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onOpenDetail(item.id, event.currentTarget);
+                          }}
+                        >
+                          #{item.id}
+                        </Button>
                         <ResultCell
                           item={item}
                           locale={locale}
@@ -611,14 +628,18 @@ export function RequestsTable({
                           cancellingId={cancellingId}
                         />
                       </div>
-                      <span className="min-h-4 truncate text-[11px] text-muted-foreground">
-                        {item.privacy_count > 0
-                          ? `${privacyActionLabel(item.privacy_action, locale)} · ${item.privacy_count} ${titleForLocale(locale, "项", "items")}`
-                          : ""}
-                      </span>
-                      <span className="whitespace-nowrap text-right text-[11px] tabular-nums text-muted-foreground">
-                        {formatLogDateTime(item.created_at, locale, timeZone)}
-                      </span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-control text-[11px] text-muted-foreground">
+                        <span className="whitespace-nowrap tabular-nums">
+                          {formatLogDateTime(item.created_at, locale, timeZone)}
+                        </span>
+                        {item.privacy_count > 0 ? (
+                          <span className="whitespace-nowrap">
+                            {privacyActionLabel(item.privacy_action, locale)} ·{" "}
+                            {item.privacy_count}{" "}
+                            {titleForLocale(locale, "项", "items")}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell>
@@ -631,7 +652,7 @@ export function RequestsTable({
                     <ClientCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
-                    <RequestModeCell item={item} locale={locale} />
+                    <ProtocolCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
                     <LatencyCell

@@ -29,7 +29,7 @@ export function ModelGroupCandidateList({
   candidateListError,
 }: ModelGroupCandidateListProps) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
+    <div className="min-h-0 flex-1 overflow-y-auto px-section py-control">
       <div className="flex flex-col">
         {groupedCandidates.map((channelGroup) => {
           const isOpen = expandedChannels.includes(channelGroup.key);
@@ -40,11 +40,11 @@ export function ModelGroupCandidateList({
             models.set(candidate.model_name, candidates);
           }
           return (
-            <div key={channelGroup.key} className="py-0.5">
+            <div key={channelGroup.key} className="py-relationship">
               <Button
                 type="button"
                 variant="ghost"
-                className="h-auto min-h-8 w-full justify-start gap-2 rounded-md bg-muted/35 px-2 py-1 text-left hover:bg-muted/50"
+                className="h-auto min-h-8 w-full justify-start gap-control rounded-md bg-muted/35 px-control py-relationship text-left hover:bg-muted/50"
                 aria-expanded={isOpen}
                 onClick={() => toggleChannel(channelGroup.key)}
               >
@@ -64,7 +64,7 @@ export function ModelGroupCandidateList({
                 />
               </Button>
               {isOpen ? (
-                <div className="flex flex-col gap-0.5 pt-0.5 pl-1">
+                <div className="flex flex-col gap-relationship pt-relationship pl-relationship">
                   {Array.from(models, ([modelName, candidates]) => (
                     <CandidateRow
                       key={modelName}
@@ -84,7 +84,7 @@ export function ModelGroupCandidateList({
           );
         })}
         {candidateIsError ? (
-          <Alert variant="destructive" className="my-2">
+          <Alert variant="destructive" className="my-control">
             <AlertCircle />
             <AlertTitle>
               {locale === "zh-CN"
@@ -100,7 +100,7 @@ export function ModelGroupCandidateList({
             </AlertDescription>
           </Alert>
         ) : !groupedCandidates.length ? (
-          <p className="px-1 py-6 text-center text-xs text-muted-foreground">
+          <p className="px-relationship py-region text-center text-xs text-muted-foreground">
             {locale === "zh-CN" ? "暂无可选模型" : "No candidates found"}
           </p>
         ) : null}

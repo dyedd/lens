@@ -154,7 +154,7 @@ export function ModelSyncRunsSheet({
         <SheetHeader>
           <SheetTitle>{isZh ? "同步记录" : "Sync history"}</SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-region py-panel">
           {runsQuery.isLoading ? (
             <div className="flex justify-center py-10">
               <Spinner />
@@ -166,7 +166,7 @@ export function ModelSyncRunsSheet({
               </AlertDescription>
             </Alert>
           ) : !runs.length ? (
-            <p className="rounded-xl bg-muted/45 px-3 py-6 text-center text-xs text-muted-foreground">
+            <p className="rounded-xl bg-muted/45 px-field py-region text-center text-xs text-muted-foreground">
               {isZh
                 ? "手动同步或定时同步后会记录。"
                 : "Recorded after manual or scheduled syncs."}
@@ -177,8 +177,8 @@ export function ModelSyncRunsSheet({
                 const sections = buildRunSections(run, locale);
                 return (
                   <AccordionItem key={run.id} value={run.id}>
-                    <AccordionTrigger className="items-center py-3 text-[13px] hover:no-underline">
-                      <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-2">
+                    <AccordionTrigger className="items-center py-field text-[13px] hover:no-underline">
+                      <span className="flex min-w-0 flex-1 items-center justify-between gap-field pr-control">
                         <span className="font-medium tabular-nums">
                           {run.started_at
                             ? formatLogDateTime(
@@ -193,14 +193,14 @@ export function ModelSyncRunsSheet({
                         </span>
                       </span>
                     </AccordionTrigger>
-                    <AccordionContent className="flex flex-col gap-3">
+                    <AccordionContent className="flex flex-col gap-field">
                       {sections.length ? (
                         sections.map((section) => (
                           <div
                             key={section.key}
-                            className="flex flex-col gap-1"
+                            className="flex flex-col gap-relationship"
                           >
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-control">
                               <span className="text-xs font-medium">
                                 {section.title}
                               </span>
@@ -208,7 +208,7 @@ export function ModelSyncRunsSheet({
                                 {section.lines.length}
                               </Badge>
                             </div>
-                            <ul className="flex flex-col gap-0.5 rounded-md bg-muted/35 px-3 py-2">
+                            <ul className="flex flex-col gap-relationship rounded-md bg-muted/35 px-field py-control">
                               {section.lines.map((line, index) => (
                                 <li
                                   key={`${section.key}-${index}`}

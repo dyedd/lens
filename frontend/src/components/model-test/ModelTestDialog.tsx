@@ -61,7 +61,7 @@ type Props = {
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid min-w-0 grid-cols-[88px_minmax(0,1fr)] gap-3 text-xs leading-5">
+    <div className="grid min-w-0 grid-cols-[88px_minmax(0,1fr)] gap-field text-xs leading-5">
       <span className="text-muted-foreground">{label}</span>
       <TruncatedTooltip content={value} contentClassName="max-w-sm break-all">
         <span className="min-w-0 truncate">{value || "-"}</span>
@@ -72,9 +72,9 @@ function Detail({ label, value }: { label: string; value: string }) {
 
 function DebugBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-control">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <pre className="max-h-52 overflow-auto rounded-md border border-border/60 bg-background p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-all text-foreground/80">
+      <pre className="max-h-52 overflow-auto rounded-md border border-border/60 bg-background p-field font-mono text-xs leading-5 whitespace-pre-wrap break-all text-foreground/80">
         {value || "-"}
       </pre>
     </div>
@@ -151,9 +151,9 @@ export function ModelTestDialog({
         onOpenChange={(open) => !open && !confirmDeleteOpen && onClose()}
       >
         <DialogContent className="flex max-h-[min(88vh,740px)] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[640px]">
-          <DialogHeader className="shrink-0 px-5 pb-4 pt-5 pr-12">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 space-y-0.5">
+          <DialogHeader className="shrink-0 px-panel pb-section pt-panel pr-12">
+            <div className="flex flex-wrap items-center justify-between gap-control">
+              <div className="min-w-0 space-y-relationship">
                 <DialogTitle>
                   {isChinese ? "测试模型" : "Test model"}
                 </DialogTitle>
@@ -169,7 +169,7 @@ export function ModelTestDialog({
                 <Badge
                   variant={result.success ? "secondary" : "destructive"}
                   className={cn(
-                    "h-5 gap-1 px-2 text-xs font-normal tabular-nums",
+                    "h-5 gap-relationship px-control text-xs font-normal tabular-nums",
                     result.success && "text-foreground/85",
                   )}
                 >
@@ -190,9 +190,9 @@ export function ModelTestDialog({
             </div>
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            <FieldGroup className="gap-3.5">
-              <div className="flex flex-wrap items-center gap-3">
+          <div className="min-h-0 flex-1 overflow-y-auto px-panel py-section">
+            <FieldGroup className="gap-section">
+              <div className="flex flex-wrap items-center gap-field">
                 <ToggleGroup
                   type="single"
                   value={mode}
@@ -228,7 +228,7 @@ export function ModelTestDialog({
                   <Field
                     orientation="horizontal"
                     data-disabled={testing}
-                    className="grid min-w-0 flex-[1_1_280px] grid-cols-[88px_minmax(0,1fr)] gap-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-2"
+                    className="grid min-w-0 flex-[1_1_280px] grid-cols-[88px_minmax(0,1fr)] gap-field sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-control"
                   >
                     <FieldLabel
                       htmlFor="model-test-credential"
@@ -264,7 +264,7 @@ export function ModelTestDialog({
               {items.length > 1 &&
               onProtocolChangeAll &&
               allProtocols.length ? (
-                <div className="flex items-center justify-end gap-2 px-3">
+                <div className="flex items-center justify-end gap-control px-field">
                   <span className="text-sm text-muted-foreground">
                     {isChinese ? "全部设为" : "Set all"}
                   </span>
@@ -300,11 +300,11 @@ export function ModelTestDialog({
                 </div>
               ) : null}
               {items.length > 1 ? (
-                <div className="max-h-48 divide-y divide-border/45 overflow-y-auto border-t border-border/50 pt-1">
+                <div className="max-h-48 divide-y divide-border/45 overflow-y-auto border-t border-border/50 pt-relationship">
                   {testItems.map((item, index) => (
                     <div
                       key={`${item.target.modelName}-${index}`}
-                      className="flex min-w-0 items-center gap-2 px-1 py-1.5 text-[13px]"
+                      className="flex min-w-0 items-center gap-control px-relationship py-control text-[13px]"
                     >
                       <TruncatedTooltip
                         content={`${item.target.modelName} · ${item.target.upstreamName}`}
@@ -393,7 +393,7 @@ export function ModelTestDialog({
                 <Field
                   orientation="horizontal"
                   data-disabled={testing}
-                  className="grid grid-cols-[88px_minmax(0,1fr)] gap-3"
+                  className="grid grid-cols-[88px_minmax(0,1fr)] gap-field"
                 >
                   <FieldLabel
                     htmlFor="model-test-protocol"
@@ -442,8 +442,8 @@ export function ModelTestDialog({
               ) : null}
             </FieldGroup>
             {result ? (
-              <div className="mt-4 flex flex-col gap-4 pb-4">
-                <div className="grid gap-x-5 gap-y-1.5 sm:grid-cols-2">
+              <div className="mt-section flex flex-col gap-section pb-section">
+                <div className="grid gap-x-panel gap-y-control sm:grid-cols-2">
                   <Detail
                     label={isChinese ? "上游" : "Upstream"}
                     value={target?.upstreamName || "-"}
@@ -466,20 +466,20 @@ export function ModelTestDialog({
                   />
                 </div>
                 {result.success && result.output_text ? (
-                  <div className="whitespace-pre-wrap break-words rounded-md bg-muted/35 px-3 py-2 text-xs leading-5">
+                  <div className="whitespace-pre-wrap break-words rounded-md bg-muted/35 px-field py-control text-xs leading-5">
                     {result.output_text}
                   </div>
                 ) : null}
 
                 <Tabs
                   defaultValue="request"
-                  className="gap-3 border-t border-border/60 pt-3"
+                  className="gap-field border-t border-border/60 pt-field"
                 >
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center justify-between gap-field">
                     <Badge
                       variant={result.success ? "secondary" : "destructive"}
                       className={cn(
-                        "h-5 px-2 text-xs font-normal",
+                        "h-5 px-control text-xs font-normal",
                         result.success && "text-foreground/85",
                       )}
                     >
@@ -501,14 +501,17 @@ export function ModelTestDialog({
                     </TabsList>
                   </div>
                   {result.error_message ? (
-                    <div className="flex items-start gap-2 rounded-xl bg-muted/45 px-3 py-2.5 text-xs leading-5 text-foreground/85">
-                      <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+                    <div className="flex items-start gap-control rounded-xl bg-muted/45 px-field py-field text-xs leading-5 text-foreground/85">
+                      <AlertCircle className="mt-relationship size-3.5 shrink-0 text-destructive" />
                       <span className="min-w-0 break-words">
                         {parseErrorDetail(result.error_message).summary}
                       </span>
                     </div>
                   ) : null}
-                  <TabsContent value="request" className="flex flex-col gap-3">
+                  <TabsContent
+                    value="request"
+                    className="flex flex-col gap-field"
+                  >
                     <DebugBlock
                       label={isChinese ? "请求头" : "Request headers"}
                       value={requestHeaders}
@@ -518,7 +521,10 @@ export function ModelTestDialog({
                       value={requestBody}
                     />
                   </TabsContent>
-                  <TabsContent value="response" className="flex flex-col gap-3">
+                  <TabsContent
+                    value="response"
+                    className="flex flex-col gap-field"
+                  >
                     <DebugBlock
                       label={isChinese ? "响应头" : "Response headers"}
                       value={responseHeaders}
@@ -531,7 +537,7 @@ export function ModelTestDialog({
                 </Tabs>
               </div>
             ) : items.length === 1 && !testing ? (
-              <p className="pt-3 text-xs text-muted-foreground">
+              <p className="pt-field text-xs text-muted-foreground">
                 {isChinese
                   ? "选择请求方式后点击开始测试，检查当前模型连通性与延迟。"
                   : "Choose a test mode and run the test to check connectivity and latency."}
@@ -539,7 +545,7 @@ export function ModelTestDialog({
             ) : null}
           </div>
 
-          <DialogFooter className="shrink-0 border-t border-border/50 px-5 py-3">
+          <DialogFooter className="shrink-0 border-t border-border/50 px-panel py-field">
             {testing ? (
               <span
                 className="mr-auto self-center text-xs tabular-nums text-muted-foreground"

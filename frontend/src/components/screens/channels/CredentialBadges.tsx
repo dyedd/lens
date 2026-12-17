@@ -30,7 +30,7 @@ export function CredentialBadges({ keys, totalCount, details, locale }: Props) {
           aria-label={
             locale === "zh-CN" ? "查看模型来源" : "View model sources"
           }
-          className="h-7 min-w-0 gap-1 px-0 text-left font-normal hover:bg-transparent"
+          className="h-7 min-w-0 gap-relationship px-0 text-left font-normal hover:bg-transparent"
         >
           {coversAllKeys ? (
             <Badge variant="secondary">
@@ -43,7 +43,7 @@ export function CredentialBadges({ keys, totalCount, details, locale }: Props) {
               <Badge
                 key={key.id}
                 variant="secondary"
-                className="max-w-[60px] shrink px-1.5"
+                className="max-w-[60px] shrink px-control"
               >
                 <span className="truncate">{key.label}</span>
               </Badge>
@@ -56,7 +56,10 @@ export function CredentialBadges({ keys, totalCount, details, locale }: Props) {
           ) : null}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="top" className="flex-col items-start gap-0.5">
+      <TooltipContent
+        side="top"
+        className="flex-col items-start gap-relationship"
+      >
         {details.map((line) => (
           <span key={line}>{line}</span>
         ))}

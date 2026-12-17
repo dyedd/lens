@@ -131,7 +131,7 @@ export function GatewayApiKeyTable({
                 key={item.id}
                 data-state={selected.has(item.id) ? "selected" : undefined}
               >
-                <TableCell className="w-[44px] py-1 text-center">
+                <TableCell className="w-[44px] py-relationship text-center">
                   <div className="flex h-7 items-center justify-center">
                     <Checkbox
                       checked={selected.has(item.id)}
@@ -147,13 +147,13 @@ export function GatewayApiKeyTable({
                     />
                   </div>
                 </TableCell>
-                <TableCell className="min-w-0 max-w-[16rem] py-1">
+                <TableCell className="min-w-0 max-w-[16rem] py-relationship">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
                       {item.remark ||
                         titleForLocale(locale, "未命名", "Unnamed")}
                     </p>
-                    <div className="flex min-w-0 items-center gap-0.5">
+                    <div className="flex min-w-0 items-center gap-relationship">
                       <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                         {isVisible
                           ? item.api_key
@@ -219,7 +219,7 @@ export function GatewayApiKeyTable({
                     </div>
                   </div>
                 </TableCell>
-                <TableCell className="min-w-0 py-1">
+                <TableCell className="min-w-0 py-relationship">
                   <p className="text-xs">{formatGatewayLimit(locale, item)}</p>
                   <p className="text-xs text-muted-foreground">
                     {hint ??
@@ -232,7 +232,7 @@ export function GatewayApiKeyTable({
                         : titleForLocale(locale, "永不过期", "No expiry"))}
                   </p>
                 </TableCell>
-                <TableCell className="min-w-0 max-w-[14rem] py-1">
+                <TableCell className="min-w-0 max-w-[14rem] py-relationship">
                   <TruncatedTooltip
                     content={permissionLabel(item, locale)}
                     side="top"
@@ -242,7 +242,7 @@ export function GatewayApiKeyTable({
                     </span>
                   </TruncatedTooltip>
                 </TableCell>
-                <TableCell className="w-[72px] py-1">
+                <TableCell className="w-[72px] py-relationship">
                   <div className="flex h-7 items-center justify-center">
                     <Switch
                       checked={item.enabled}
@@ -260,7 +260,7 @@ export function GatewayApiKeyTable({
                     />
                   </div>
                 </TableCell>
-                <TableCell className="w-[56px] py-1">
+                <TableCell className="w-[56px] py-relationship">
                   <div className="flex h-7 items-center justify-end">
                     <Tooltip>
                       <TooltipTrigger asChild>

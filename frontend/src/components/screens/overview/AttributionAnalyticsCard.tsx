@@ -164,12 +164,12 @@ export function AttributionAnalyticsCard({
   const filter = filters.find((option) => option.key === filterKey);
 
   return (
-    <section className="flex min-w-0 flex-col gap-4">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
+    <section className="flex min-w-0 flex-col gap-section">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-field">
         <h3 className="page-section-title">
           {zh ? "模型、渠道与客户端" : "Models, channels, and clients"}
         </h3>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-control">
           <SegmentedControl
             value={dimension}
             onValueChange={(value) => {
@@ -209,7 +209,7 @@ export function AttributionAnalyticsCard({
                 </span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-72 p-1">
+            <PopoverContent align="end" className="w-72 p-relationship">
               <div className="flex max-h-64 flex-col overflow-y-auto">
                 <Button
                   variant="ghost"
@@ -229,7 +229,7 @@ export function AttributionAnalyticsCard({
                     key={option.key}
                     variant="ghost"
                     size="sm"
-                    className="justify-start gap-2 text-[13px]"
+                    className="justify-start gap-control text-[13px]"
                     onClick={() => {
                       onFilterChange(option.key);
                       setSelectedKey(null);
@@ -261,7 +261,7 @@ export function AttributionAnalyticsCard({
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-section">
         {rows.length > 0 ? (
           <AttributionVisualGrid
             items={rows}
@@ -350,7 +350,7 @@ export function AttributionAnalyticsCard({
                         }
                       >
                         <TableCell className="max-w-64">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-control">
                             <Button
                               variant="ghost"
                               size="icon-sm"
@@ -445,8 +445,8 @@ export function AttributionAnalyticsCard({
                       {expandedKey === row.key ? (
                         <TableRow>
                           <TableCell colSpan={8}>
-                            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 py-2">
-                              <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-4">
+                            <div className="flex flex-wrap items-center gap-x-region gap-y-field py-control">
+                              <dl className="grid grid-cols-2 gap-x-region gap-y-relationship text-xs sm:grid-cols-4">
                                 {[
                                   {
                                     label: zh ? "输入" : "Input",
@@ -467,7 +467,7 @@ export function AttributionAnalyticsCard({
                                 ].map((detail) => (
                                   <div
                                     key={detail.label}
-                                    className="flex gap-2"
+                                    className="flex gap-control"
                                   >
                                     <dt className="text-muted-foreground">
                                       {detail.label}

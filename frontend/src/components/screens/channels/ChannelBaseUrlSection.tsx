@@ -51,7 +51,7 @@ export function ChannelBaseUrlSection({
   }
 
   return (
-    <div className="min-w-0 space-y-1">
+    <div className="min-w-0 space-y-relationship">
       <Label
         htmlFor="channel-url"
         required
@@ -59,7 +59,7 @@ export function ChannelBaseUrlSection({
       >
         {locale === "zh-CN" ? "接口地址" : "Base URL"}
       </Label>
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-control">
         <Input
           id="channel-url"
           required
@@ -79,7 +79,7 @@ export function ChannelBaseUrlSection({
           locale={locale}
         />
       </div>
-      <div className="pt-1">
+      <div className="pt-relationship">
         <Button
           type="button"
           variant="ghost"
@@ -106,13 +106,13 @@ export function ChannelBaseUrlSection({
           />
         </Button>
         {extraOpen ? (
-          <div className="space-y-3 pt-1">
+          <div className="space-y-field pt-relationship">
             {extraUrls.map((baseUrl, extraIndex) => {
               const index = extraIndex + 1;
               return (
                 <div
                   key={baseUrl.id}
-                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_1.5rem] items-center gap-2 rounded-md bg-muted/35 p-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto_1.5rem]"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_1.5rem] items-center gap-control rounded-md bg-muted/35 p-field sm:grid-cols-[8.5rem_minmax(0,1fr)_auto_1.5rem]"
                 >
                   <Select
                     value={baseUrl.kind}
@@ -122,7 +122,7 @@ export function ChannelBaseUrlSection({
                       })
                     }
                   >
-                    <SelectTrigger className="col-span-3 h-7 w-full min-w-0 gap-1 px-2 text-[13px] sm:col-span-1">
+                    <SelectTrigger className="col-span-3 h-7 w-full min-w-0 gap-relationship px-control text-[13px] sm:col-span-1">
                       <SelectValue className="min-w-0 flex-1 truncate text-left">
                         {endpointLabel(baseUrl.kind)}
                       </SelectValue>
@@ -187,7 +187,7 @@ export function ChannelBaseUrlSection({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 px-2 font-normal text-muted-foreground"
+              className="h-7 px-control font-normal text-muted-foreground"
               onClick={onAdd}
             >
               <Plus className="size-3.5 stroke-1" />

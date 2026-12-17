@@ -174,7 +174,7 @@ function FailoverMemberList({
         >
           <div
             className={cn(
-              "flex min-h-9 min-w-0 items-center gap-2 bg-muted/25 px-3 py-1.5",
+              "flex min-h-9 min-w-0 items-center gap-control bg-muted/25 px-field py-control",
               draggingChannelIndex === channelIndex && "opacity-60",
             )}
           >
@@ -187,7 +187,7 @@ function FailoverMemberList({
                 <GripVertical className="size-3.5" />
               </span>
             ) : null}
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-control">
               <span className="truncate text-[13px] font-medium text-card-foreground">
                 {channelGroup.channel_name ||
                   channelGroup.channel_id ||
@@ -304,7 +304,7 @@ export function ModelGroupSelectedMemberList(
   const canReorder = props.memberStatusFilter === "all";
   if (!props.visibleFoldedMembers.length) {
     return (
-      <p className="px-1 py-6 text-center text-sm text-muted-foreground">
+      <p className="px-relationship py-region text-center text-sm text-muted-foreground">
         {emptyMemberListMessage(props.memberStatusFilter, props.locale)}
       </p>
     );

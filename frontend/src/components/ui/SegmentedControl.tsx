@@ -14,7 +14,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       className={cn(
-        "inline-flex w-fit max-w-full flex-wrap items-center gap-1",
+        "inline-flex w-fit max-w-full flex-wrap items-center gap-relationship",
         className,
       )}
     >
@@ -24,7 +24,7 @@ export function SegmentedControl<T extends string>({
           type="button"
           aria-pressed={option.value === value}
           className={cn(
-            "inline-flex h-7 min-w-0 items-center justify-center rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+            "inline-flex h-7 min-w-0 items-center justify-center rounded-lg px-field text-[13px] font-medium whitespace-nowrap transition-colors",
             option.value === value
               ? "bg-muted text-foreground"
               : "bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",

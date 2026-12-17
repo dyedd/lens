@@ -59,7 +59,7 @@ export function ConfigImportConfirmDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-field">
           <Item variant="muted">
             <ItemContent>
               <ItemTitle>
@@ -84,7 +84,7 @@ export function ConfigImportConfirmDialog({
             </ItemContent>
           </Item>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-control">
             <Badge variant="outline">
               <Settings2 data-icon="inline-start" />
               {titleForLocale(locale, "系统设置", "System settings")}

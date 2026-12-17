@@ -38,8 +38,8 @@ function SettingsRow({
   hint?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex items-center gap-1">
+    <div className="flex min-w-0 flex-col gap-control">
+      <div className="flex items-center gap-relationship">
         <Label
           htmlFor={htmlFor}
           required={required}
@@ -49,7 +49,9 @@ function SettingsRow({
         </Label>
         {hint ? <SettingsHint description={hint} /> : null}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col gap-relationship">
+        {children}
+      </div>
     </div>
   );
 }
@@ -86,7 +88,7 @@ export function ModelGroupSettings({
   }
 
   return (
-    <div className="flex shrink-0 flex-col gap-3.5">
+    <div className="flex shrink-0 flex-col gap-section">
       <SettingsRow
         htmlFor="group-name"
         label={isZh ? "模型组名称" : "Group name"}
@@ -109,7 +111,7 @@ export function ModelGroupSettings({
         />
       </SettingsRow>
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-section sm:grid-cols-2">
         <SettingsRow
           htmlFor="group-type"
           label={isZh ? "调度模式" : "Group type"}
@@ -178,7 +180,7 @@ export function ModelGroupSettings({
       </div>
 
       {groupMode === "direct" ? (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-section">
           <SettingsRow
             htmlFor="group-context-window"
             label={isZh ? "默认上下文" : "Default context"}
@@ -230,7 +232,7 @@ export function ModelGroupSettings({
                   }
                 }}
               >
-                <SelectTrigger className="h-full w-auto shrink-0 gap-1 rounded-none border-0 border-r border-border/60 bg-muted/45 px-2.5 text-[13px] text-muted-foreground shadow-none focus-visible:ring-0">
+                <SelectTrigger className="h-full w-auto shrink-0 gap-relationship rounded-none border-0 border-r border-border/60 bg-muted/45 px-field text-[13px] text-muted-foreground shadow-none focus-visible:ring-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -246,7 +248,7 @@ export function ModelGroupSettings({
               </Select>
               <Input
                 id="group-match-regex"
-                className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 font-mono text-[13px] shadow-none placeholder:font-sans focus-visible:ring-0"
+                className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-field font-mono text-[13px] shadow-none placeholder:font-sans focus-visible:ring-0"
                 aria-invalid={isMatchRegexInvalid || undefined}
                 placeholder={
                   isZh

@@ -143,8 +143,8 @@ export function BatchImportDialog({
             </>
           }
         >
-          <div className="grid gap-4">
-            <div className="flex items-center justify-between pb-1">
+          <div className="grid gap-section">
+            <div className="flex items-center justify-between pb-relationship">
               <SegmentedControl
                 value={tab}
                 onValueChange={(val) => setTab(val as "standard" | "foreign")}
@@ -164,7 +164,7 @@ export function BatchImportDialog({
             </div>
 
             {tab === "standard" ? (
-              <div className="grid gap-4">
+              <div className="grid gap-section">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -172,7 +172,7 @@ export function BatchImportDialog({
                   className="hidden"
                   onChange={onFileChange}
                 />
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-control">
                   <Button
                     type="button"
                     variant="outline"
@@ -216,8 +216,8 @@ export function BatchImportDialog({
                 </FieldGroup>
 
                 {importResult ? (
-                  <div className="grid gap-3">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid gap-field">
+                    <div className="grid grid-cols-2 gap-control sm:grid-cols-4">
                       <ImportSummaryMetric
                         label={isZh ? "创建" : "Created"}
                         value={importResult.created_count}
@@ -283,11 +283,11 @@ export function BatchImportDialog({
                                   </TableCell>
                                   <TableCell className="max-w-[320px] whitespace-normal break-words">
                                     {row.errors.length ? (
-                                      <ul className="space-y-0.5 text-xs leading-5">
+                                      <ul className="space-y-relationship text-xs leading-5">
                                         {row.errors.map((error, index) => (
                                           <li
                                             key={`${error.field}-${index}`}
-                                            className="flex flex-wrap items-baseline gap-1"
+                                            className="flex flex-wrap items-baseline gap-relationship"
                                           >
                                             <span className="font-mono text-muted-foreground">
                                               {error.field}:
@@ -311,7 +311,7 @@ export function BatchImportDialog({
                 ) : null}
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-field">
                 <p className="text-xs leading-5 text-muted-foreground">
                   {isZh
                     ? "支持 Octopus、CLIProxyAPI、metapi、Sub2API、ccLoad、All API Hub 的 JSON/YAML/CSV。"
@@ -340,7 +340,7 @@ export function BatchImportDialog({
                     }}
                     onDragLeave={() => setIsDragging(false)}
                     onDrop={handleForeignDrop}
-                    className={`flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-border/80 bg-muted/35 px-4 py-10 text-center outline-none transition-colors hover:bg-muted/50 ${
+                    className={`flex w-full flex-col items-center gap-control rounded-lg border border-dashed border-border/80 bg-muted/35 px-section py-10 text-center outline-none transition-colors hover:bg-muted/50 ${
                       isDragging ? "bg-muted/50 ring-1 ring-primary" : ""
                     }`}
                   >
@@ -363,9 +363,9 @@ export function BatchImportDialog({
                     </span>
                   </button>
                 ) : (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/35 p-2.5">
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="space-y-field">
+                    <div className="flex flex-wrap items-center justify-between gap-control rounded-md bg-muted/35 p-field">
+                      <div className="flex min-w-0 flex-1 items-center gap-control">
                         <Badge variant="secondary" className="shrink-0">
                           {FORMAT_LABELS[foreign.preview.format]?.[
                             isZh ? 0 : 1
@@ -388,13 +388,13 @@ export function BatchImportDialog({
                     </div>
 
                     {foreign.preview.warnings.length > 0 ? (
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-col gap-relationship">
                         {foreign.preview.warnings.map((warning) => (
                           <p
                             key={warning}
-                            className="flex items-start gap-1.5 text-xs text-muted-foreground"
+                            className="flex items-start gap-control text-xs text-muted-foreground"
                           >
-                            <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+                            <CircleAlert className="mt-relationship size-3.5 shrink-0" />
                             {warning}
                           </p>
                         ))}
@@ -403,7 +403,7 @@ export function BatchImportDialog({
 
                     {foreign.preview.sites.length > 0 ? (
                       <div className="flex flex-col">
-                        <div className="flex items-center justify-between pb-1">
+                        <div className="flex items-center justify-between pb-relationship">
                           <span className="text-xs text-muted-foreground">
                             {isZh
                               ? `识别到 ${foreign.preview.sites.length} 个渠道，已选 ${foreign.selectedIndexes.size} 项`
@@ -413,7 +413,7 @@ export function BatchImportDialog({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-sm"
+                            className="h-7 px-control text-sm"
                             onClick={foreign.toggleAllSites}
                           >
                             {foreign.selectedIndexes.size ===
@@ -426,14 +426,14 @@ export function BatchImportDialog({
                                 : "Select all"}
                           </Button>
                         </div>
-                        <div className="max-h-72 divide-y divide-border/40 overflow-y-auto rounded-md border border-border/60 bg-background px-3">
+                        <div className="max-h-72 divide-y divide-border/40 overflow-y-auto rounded-md border border-border/60 bg-background px-field">
                           {foreign.preview.sites.map((site, index) => {
                             const checkboxId = `foreign-dialog-site-${index}`;
                             return (
                               <label
                                 key={checkboxId}
                                 htmlFor={checkboxId}
-                                className="flex cursor-pointer items-center gap-3 py-2"
+                                className="flex cursor-pointer items-center gap-field py-control"
                               >
                                 <Checkbox
                                   id={checkboxId}
@@ -446,7 +446,7 @@ export function BatchImportDialog({
                                   <span className="truncate text-xs font-medium text-foreground">
                                     {site.name}
                                     {!site.enabled && (
-                                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                      <span className="ml-control text-xs font-normal text-muted-foreground">
                                         {isZh ? "已停用" : "Disabled"}
                                       </span>
                                     )}
@@ -463,11 +463,11 @@ export function BatchImportDialog({
                     ) : null}
 
                     {foreign.importResult ? (
-                      <div className="grid gap-2 border-t border-border/60 pt-3">
+                      <div className="grid gap-control border-t border-border/60 pt-field">
                         <div className="text-xs font-medium">
                           {isZh ? "导入结果" : "Import result"}
                         </div>
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div className="grid grid-cols-2 gap-control sm:grid-cols-4">
                           <ImportSummaryMetric
                             label={isZh ? "创建" : "Created"}
                             value={foreign.importResult.created_count}
@@ -506,7 +506,7 @@ export function ImportSummaryMetric({
   value: number;
 }) {
   return (
-    <div className="rounded-md bg-muted/35 px-3 py-2">
+    <div className="rounded-md bg-muted/35 px-field py-control">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-base font-semibold text-foreground">{value}</div>
     </div>

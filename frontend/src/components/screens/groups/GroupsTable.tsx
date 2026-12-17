@@ -105,7 +105,7 @@ function GroupMembersPopover({
           type="button"
           variant="ghost"
           size="xs"
-          className="-ml-2 font-normal text-muted-foreground tabular-nums shadow-none"
+          className="-ml-control font-normal text-muted-foreground tabular-nums shadow-none"
         >
           {locale === "zh-CN"
             ? `${group.site_count} 个渠道 · ${group.credential_count} 个密钥`
@@ -119,12 +119,12 @@ function GroupMembersPopover({
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[420px] p-2">
-        <ol className="max-h-72 space-y-0.5 overflow-y-auto">
+      <PopoverContent align="start" className="w-[420px] p-control">
+        <ol className="max-h-72 space-y-relationship overflow-y-auto">
           {group.display_members.map((member, index) => (
             <li
               key={member.key}
-              className="flex items-start gap-2 rounded-md px-1 py-1 text-xs"
+              className="flex items-start gap-control rounded-md px-relationship py-relationship text-xs"
             >
               <span className="w-4 shrink-0 text-right tabular-nums text-muted-foreground">
                 {index + 1}
@@ -242,7 +242,7 @@ export function GroupsTable({
               key={group.id}
               data-state={selected.has(group.id) ? "selected" : undefined}
             >
-              <TableCell className="w-[44px] py-1.5 text-center">
+              <TableCell className="w-[44px] py-control text-center">
                 <div className="flex h-7 items-center justify-center">
                   <Checkbox
                     checked={selected.has(group.id)}
@@ -257,8 +257,8 @@ export function GroupsTable({
                   />
                 </div>
               </TableCell>
-              <TableCell className="py-1.5">
-                <div className="flex max-w-[10.5rem] min-w-0 items-center gap-2 overflow-hidden sm:max-w-[14rem] lg:max-w-[17rem] 2xl:max-w-[22rem]">
+              <TableCell className="py-control">
+                <div className="flex max-w-[10.5rem] min-w-0 items-center gap-control overflow-hidden sm:max-w-[14rem] lg:max-w-[17rem] 2xl:max-w-[22rem]">
                   <Avatar size={16} />
                   <TruncatedTooltip
                     content={group.name}
@@ -302,7 +302,7 @@ export function GroupsTable({
                   ) : null}
                 </div>
               </TableCell>
-              <TableCell className="py-1.5">
+              <TableCell className="py-control">
                 {group.is_route_group ? (
                   <Badge variant="secondary" className="max-w-48">
                     <span className="truncate">
@@ -318,7 +318,7 @@ export function GroupsTable({
                         variant="ghost"
                         size="xs"
                         disabled={busy}
-                        className="-ml-2 font-normal text-muted-foreground shadow-none"
+                        className="-ml-control font-normal text-muted-foreground shadow-none"
                       >
                         {strategyLabel(group.strategy, locale)}
                         <ChevronDown data-icon="inline-end" />
@@ -342,10 +342,10 @@ export function GroupsTable({
                   </DropdownMenu>
                 )}
               </TableCell>
-              <TableCell className="py-1.5">
+              <TableCell className="py-control">
                 <GroupMembersPopover group={group} locale={locale} />
               </TableCell>
-              <TableCell className="py-1.5">
+              <TableCell className="py-control">
                 <div className="flex h-7 items-center justify-center">
                   {group.is_route_group ? (
                     <span className="text-xs text-muted-foreground">—</span>
@@ -366,8 +366,8 @@ export function GroupsTable({
                   )}
                 </div>
               </TableCell>
-              <TableCell className="w-[108px] py-1.5">
-                <div className="intent-reveal flex h-7 items-center justify-end gap-0.5">
+              <TableCell className="w-[108px] py-control">
+                <div className="intent-reveal flex h-7 items-center justify-end gap-relationship">
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button

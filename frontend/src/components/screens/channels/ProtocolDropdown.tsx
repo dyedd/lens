@@ -54,7 +54,7 @@ export function ProtocolDropdown({
             (locale === "zh-CN" ? "选择上游协议" : "Select upstream protocols")
           }
           className={cn(
-            "h-auto min-h-8 min-w-0 w-full max-w-72 justify-between gap-2 border-input/40 bg-transparent px-3 py-1 text-[13px] font-normal text-muted-foreground shadow-none hover:bg-transparent focus-visible:border-ring/60 focus-visible:ring-[1px] focus-visible:ring-ring/40 has-[>svg]:px-3",
+            "h-auto min-h-8 min-w-0 w-full max-w-72 justify-between gap-control border-input/40 bg-transparent px-field py-relationship text-[13px] font-normal text-muted-foreground shadow-none hover:bg-transparent focus-visible:border-ring/60 focus-visible:ring-[1px] focus-visible:ring-ring/40 has-[>svg]:px-field",
             className,
           )}
         >
@@ -75,7 +75,10 @@ export function ProtocolDropdown({
           <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="z-[100] w-72 gap-0 p-1">
+      <PopoverContent
+        align="start"
+        className="z-[100] w-72 gap-0 p-relationship"
+      >
         {PROTOCOL_LIST.map((protocol) => (
           <Button
             key={protocol}
@@ -84,13 +87,13 @@ export function ProtocolDropdown({
             size="sm"
             aria-pressed={selected.has(protocol)}
             onClick={() => toggle(protocol)}
-            className="relative h-auto min-h-7 w-full justify-start rounded-md py-1 pr-8 pl-2 font-normal"
+            className="relative h-auto min-h-7 w-full justify-start rounded-md py-relationship pr-page pl-control font-normal"
           >
             <span className="min-w-0 flex-1 truncate text-left">
               {protocolLabel(protocol, locale)}
             </span>
             {selected.has(protocol) ? (
-              <Check className="absolute right-2" />
+              <Check className="absolute right-control" />
             ) : null}
           </Button>
         ))}

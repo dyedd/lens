@@ -203,7 +203,7 @@ function ChannelModelsBody({
           else onSave(event);
         }}
       >
-        <DialogHeader className="shrink-0 px-5 pb-3 pt-5 pr-12">
+        <DialogHeader className="shrink-0 px-panel pb-field pt-panel pr-12">
           <DialogTitle>
             {locale === "zh-CN"
               ? `渠道模型 · ${channelName}`
@@ -211,9 +211,9 @@ function ChannelModelsBody({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex shrink-0 flex-col gap-2.5 px-5 pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-col gap-field px-panel pb-field">
+          <div className="flex flex-wrap items-center justify-between gap-control">
+            <div className="flex flex-wrap items-center gap-control">
               <FilterPillGroup
                 value={statusFilter}
                 ariaLabel={
@@ -243,7 +243,7 @@ function ChannelModelsBody({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-2 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+                    className="h-8 px-control text-[13px] font-medium text-muted-foreground hover:text-foreground"
                     aria-label={locale === "zh-CN" ? "排序" : "Sort"}
                   >
                     <ArrowDownUp className="size-3.5" />
@@ -255,12 +255,12 @@ function ChannelModelsBody({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="start"
-                  className="z-[100] w-40 p-1.5"
+                  className="z-[100] w-40 p-control"
                 >
                   {sortOptions.map((option) => (
                     <DropdownMenuItem
                       key={option.value}
-                      className="h-7 gap-2 px-2 py-0 text-xs"
+                      className="h-7 gap-control px-control py-0 text-xs"
                       onSelect={() => setSortBy(option.value)}
                     >
                       <span className="flex-1 truncate">{option.label}</span>
@@ -272,7 +272,7 @@ function ChannelModelsBody({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+            <div className="flex flex-1 flex-wrap items-center justify-end gap-control">
               <ToolbarSearchInput
                 value={query}
                 onChange={setQuery}
@@ -365,12 +365,12 @@ function ChannelModelsBody({
                 {locale === "zh-CN" ? "取消" : "Cancel"}
               </Button>
             ) : null}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-relationship">
               <ProtocolDropdown
                 value={bulkProtocols}
                 locale={locale}
                 disabled={detecting}
-                className="h-7 min-h-7 w-32 px-2 py-0.5 text-xs"
+                className="h-7 min-h-7 w-32 px-control py-relationship text-xs"
                 onChange={setBulkProtocols}
               />
               <Button
@@ -395,7 +395,7 @@ function ChannelModelsBody({
           </SelectionActionBar>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-hidden px-5 py-1">
+        <div className="min-h-0 flex-1 overflow-hidden px-panel py-relationship">
           <ChannelModelsTable
             locale={locale}
             items={visibleModels}
@@ -416,13 +416,13 @@ function ChannelModelsBody({
             onTest={onTest}
           />
         </div>
-        <DialogFooter className="shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-3">
+        <DialogFooter className="shrink-0 flex-wrap items-center justify-between gap-control px-panel py-field">
           <span className="mr-auto text-xs tabular-nums text-muted-foreground">
             {locale === "zh-CN"
               ? `显示 ${visibleModels.length} / ${models.length} 个模型`
               : `Showing ${visibleModels.length} of ${models.length} models`}
           </span>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-control">
             {detecting && selectedCount === 0 ? (
               <Button
                 type="button"

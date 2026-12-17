@@ -54,14 +54,14 @@ export function RequestHeatmap({ points, isChineseLocale }: Props) {
   }
   return (
     <div>
-      <div className="overflow-x-auto pb-1">
+      <div className="overflow-x-auto pb-relationship">
         <div
-          className="grid w-full grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2"
+          className="grid w-full grid-cols-[1.25rem_minmax(0,1fr)] gap-x-control"
           style={{ minWidth: `${minGridWidth}rem` }}
         >
           <div />
           <div
-            className="mb-1 grid gap-1"
+            className="mb-relationship grid gap-relationship"
             style={{
               gridTemplateColumns: `repeat(${weekCount}, minmax(0.75rem, 1fr))`,
             }}
@@ -78,7 +78,7 @@ export function RequestHeatmap({ points, isChineseLocale }: Props) {
               </div>
             ))}
           </div>
-          <div className="grid grid-rows-7 gap-1 text-xs leading-none text-muted-foreground">
+          <div className="grid grid-rows-7 gap-relationship text-xs leading-none text-muted-foreground">
             <span className="flex items-center">
               {isChineseLocale ? "一" : "M"}
             </span>
@@ -94,7 +94,7 @@ export function RequestHeatmap({ points, isChineseLocale }: Props) {
             <span />
           </div>
           <div
-            className="grid grid-flow-col grid-rows-7 gap-1"
+            className="grid grid-flow-col grid-rows-7 gap-relationship"
             style={{ gridAutoColumns: "minmax(0.75rem, 1fr)" }}
           >
             {points.map((point) => (
@@ -110,11 +110,11 @@ export function RequestHeatmap({ points, isChineseLocale }: Props) {
                   />
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={6} className="block">
-                  <div className="grid gap-1">
+                  <div className="grid gap-relationship">
                     <div className="font-medium">
                       {formatDate(point.date, isChineseLocale)}
                     </div>
-                    <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1 tabular-nums">
+                    <div className="grid grid-cols-[auto_auto] gap-x-field gap-y-relationship tabular-nums">
                       <span className="opacity-75">
                         {isChineseLocale ? "请求" : "Requests"}
                       </span>
@@ -127,7 +127,7 @@ export function RequestHeatmap({ points, isChineseLocale }: Props) {
           </div>
         </div>
       </div>
-      <div className="mt-3 flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
+      <div className="mt-field flex items-center justify-end gap-control text-xs text-muted-foreground">
         <span>{isChineseLocale ? "请求少" : "Fewer requests"}</span>
         <span className="size-3 rounded-[3px] bg-muted-foreground/20 ring-1 ring-foreground/5" />
         <span className="size-3 rounded-[3px] bg-primary/20 ring-1 ring-foreground/5" />

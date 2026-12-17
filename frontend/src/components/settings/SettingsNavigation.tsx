@@ -73,14 +73,14 @@ export function SettingsNavigation({
   tabs: readonly SettingsTabDefinition[];
 }) {
   return (
-    <TabsList className="flex h-auto w-full flex-row justify-start gap-1 overflow-x-auto rounded-none border-b border-border/60 bg-transparent p-0 text-foreground">
+    <TabsList className="flex h-auto w-full flex-row justify-start gap-relationship overflow-x-auto rounded-none border-b border-border/60 bg-transparent p-0 text-foreground">
       {tabs.map((item) => {
         const Icon = item.icon;
         return (
           <TabsTrigger
             key={item.value}
             value={item.value}
-            className="h-9 shrink-0 justify-start gap-1.5 rounded-none border-b-2 border-transparent px-3 text-[13px] font-normal text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:ring-0 data-[state=active]:shadow-none"
+            className="h-9 shrink-0 justify-start gap-control rounded-none border-b-2 border-transparent px-field text-[13px] font-normal text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:ring-0 data-[state=active]:shadow-none"
           >
             <Icon className="size-3.5 shrink-0 opacity-75" />
             <span>{item.label}</span>

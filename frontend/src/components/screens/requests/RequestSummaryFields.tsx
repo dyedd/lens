@@ -55,7 +55,7 @@ export function RequestOutcomeBadge({
       variant={variant}
       tabIndex={reason ? 0 : undefined}
       className={cn(
-        "h-5 gap-1.5 bg-muted/50 px-2 text-xs font-normal",
+        "h-5 gap-control bg-muted/50 px-control text-xs font-normal",
         isActive &&
           "bg-primary/5 text-primary dark:bg-primary/20 dark:text-chart-1",
         isFailure && "bg-card",

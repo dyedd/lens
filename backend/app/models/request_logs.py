@@ -52,6 +52,7 @@ class RequestLogInput:
 class RequestLogItem(StrictBaseModel):
     id: int
     protocol: ProtocolKind
+    upstream_protocol: ProtocolKind | None = None
     user_agent: str = ""
     requested_group_name: str | None = None
     resolved_group_name: str | None = None

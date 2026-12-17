@@ -13,6 +13,7 @@ from app.core.errors import ResourceNotFoundError
 from app.core.model_endpoints import credential_ids_for_url
 from app.core.model_name_parser import clean_reasoning_effort
 from app.core.privacy_rules import REQUEST_BLOCKED_MESSAGE
+from app.core.runtime_channel_ids import split_runtime_channel_id
 from app.core.time_zone import load_time_zone
 from app.models.health import HealthSummary
 from app.models.privacy import PrivacyHit
@@ -149,9 +150,13 @@ def to_request_log(
         and any(hit.action == "block" for hit in privacy_summary)
         else None
     )
+    runtime_channel = (
+        split_runtime_channel_id(entity.channel_id) if entity.channel_id else None
+    )
     return RequestLogItem(
         id=entity.id,
         protocol=entity.protocol,
+        upstream_protocol=runtime_channel[1] if runtime_channel else None,
         user_agent=entity.user_agent,
         requested_group_name=entity.requested_group_name,
         resolved_group_name=entity.resolved_group_name,

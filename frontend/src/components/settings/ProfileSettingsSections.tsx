@@ -20,7 +20,7 @@ export function GeneralSettingsSection({
   account,
 }: SettingsSectionProps & { account: AccountSettingsController }) {
   return (
-    <TabsContent value="general" className="mt-0 space-y-8">
+    <TabsContent value="general" className="mt-0 space-y-page">
       <SettingsSectionCard title={titleForLocale(locale, "外观", "Appearance")}>
         <AppearanceSettings
           siteName={settings.draft.siteName}
@@ -64,7 +64,7 @@ export function AccountSettingsSection({
     />
   );
   return embedded ? (
-    <div className="mt-3">{content}</div>
+    <div className="mt-field">{content}</div>
   ) : (
     <SettingsSectionCard
       title={titleForLocale(locale, "管理员账号", "Admin account")}

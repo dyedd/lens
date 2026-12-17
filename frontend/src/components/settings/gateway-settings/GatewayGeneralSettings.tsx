@@ -51,7 +51,7 @@ export function GatewayGeneralSettings({
           )}
         </FieldLabel>
         <Textarea
-          className="mt-2 min-h-[92px]"
+          className="mt-control min-h-[92px]"
           value={corsAllowOrigins}
           onChange={(event) => onCorsAllowOriginsChange(event.target.value)}
           placeholder={"*\nhttp://localhost:3000"}

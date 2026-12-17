@@ -67,7 +67,7 @@ function GatewayApiKeyBasicFields({
 
       {showApiKey ? (
         <Field>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-relationship">
             <FieldLabel htmlFor="gateway-key-secret">
               {titleForLocale(locale, "网关密钥", "Gateway key")}
             </FieldLabel>
@@ -102,7 +102,7 @@ function GatewayApiKeyBasicFields({
       </Field>
 
       <Field>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-relationship">
           <FieldLabel htmlFor="gateway-key-limit">
             {titleForLocale(locale, "费用上限 (USD)", "Cost limit (USD)")}
           </FieldLabel>
@@ -268,9 +268,9 @@ export function GatewayApiKeyDialog({
             void submit();
           }}
         >
-          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
-            <FieldGroup className="gap-5">
-              <div className="space-y-4 rounded-xl bg-muted/50 p-4">
+          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-region py-panel">
+            <FieldGroup className="gap-panel">
+              <div className="space-y-section rounded-xl bg-muted/50 p-section">
                 <GatewayApiKeyBasicFields
                   locale={locale}
                   remark={form.remark}

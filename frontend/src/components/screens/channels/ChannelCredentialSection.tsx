@@ -102,10 +102,10 @@ function CredentialKeyCell({
         }}
         placeholder="sk-..."
         aria-label={isZh ? "API Key" : "API key"}
-        className="h-7 w-full min-w-0 pl-2 pr-12 font-mono text-xs"
+        className="h-7 w-full min-w-0 pl-control pr-12 font-mono text-xs"
         spellCheck={false}
       />
-      <div className="absolute right-1 flex items-center gap-0.5">
+      <div className="absolute right-relationship flex items-center gap-relationship">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -318,8 +318,8 @@ export function ChannelCredentialSection({
     Boolean(form.newApiKeysLines.trim());
 
   return (
-    <div className="min-w-0 max-w-full space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
+    <div className="min-w-0 max-w-full space-y-field">
+      <div className="flex items-center justify-between gap-control">
         <Label
           htmlFor={inputId}
           required={required}
@@ -338,7 +338,7 @@ export function ChannelCredentialSection({
             type="button"
             variant="ghost"
             size="xs"
-            className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+            className="h-6 gap-relationship px-control text-xs text-muted-foreground hover:text-foreground"
             onClick={() => setAddDraftOpen((open) => !open)}
           >
             <Plus className="size-3" />
@@ -369,7 +369,7 @@ export function ChannelCredentialSection({
         />
       ) : null}
       {scopedKeys.length > 0 ? (
-        <div className="space-y-1.5">
+        <div className="space-y-control">
           <div className="divide-y divide-border/40">
             {scopedKeys.map(({ credential, index }) => {
               const isSyncing = syncingId === credential.id;
@@ -379,11 +379,11 @@ export function ChannelCredentialSection({
               return (
                 <div
                   key={credential.id}
-                  className="space-y-1.5 border-b border-border/40 px-2.5 py-1.5 text-xs last:border-b-0"
+                  className="space-y-control border-b border-border/40 px-field py-control text-xs last:border-b-0"
                 >
-                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6.25rem_1.5rem] items-center gap-2 sm:grid-cols-[5rem_minmax(0,1fr)_6.25rem_1.5rem]">
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6.25rem_1.5rem] items-center gap-control sm:grid-cols-[5rem_minmax(0,1fr)_6.25rem_1.5rem]">
                     <Input
-                      className="col-span-full h-7 w-full min-w-0 px-2 text-xs sm:col-span-1"
+                      className="col-span-full h-7 w-full min-w-0 px-control text-xs sm:col-span-1"
                       value={credential.name}
                       placeholder={isZh ? "备注" : "Remark"}
                       aria-label={credentialLabel(credential, index, locale)}
@@ -418,7 +418,7 @@ export function ChannelCredentialSection({
                       }
                     >
                       <SelectTrigger
-                        className="h-7 w-full min-w-0 px-2 text-xs"
+                        className="h-7 w-full min-w-0 px-control text-xs"
                         aria-label={isZh ? "倍率来源" : "Rate source"}
                       >
                         <SelectValue className="min-w-0 flex-1 truncate" />
@@ -483,12 +483,12 @@ export function ChannelCredentialSection({
                     </PopoverTrigger>
                     <PopoverContent
                       align="start"
-                      className="w-80 max-w-[calc(100vw-2rem)] p-2"
+                      className="w-80 max-w-[calc(100vw-2rem)] p-control"
                     >
-                      <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+                      <div className="flex max-h-64 flex-col gap-relationship overflow-y-auto">
                         <label
                           htmlFor={`scope-any-${credential.id}`}
-                          className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs"
+                          className="flex cursor-pointer items-center gap-control rounded-md p-control text-xs"
                         >
                           <Checkbox
                             id={`scope-any-${credential.id}`}
@@ -505,7 +505,7 @@ export function ChannelCredentialSection({
                           <label
                             key={url.id}
                             htmlFor={`scope-${credential.id}-${url.id}`}
-                            className="flex cursor-pointer items-start gap-2 rounded-md p-1.5 text-xs"
+                            className="flex cursor-pointer items-start gap-control rounded-md p-control text-xs"
                           >
                             <Checkbox
                               id={`scope-${credential.id}-${url.id}`}
@@ -536,8 +536,8 @@ export function ChannelCredentialSection({
                     </PopoverContent>
                   </Popover>
                   {credential.rate_source !== "none" ? (
-                    <div className="space-y-1.5">
-                      <div className="flex min-w-0 items-center gap-2">
+                    <div className="space-y-control">
+                      <div className="flex min-w-0 items-center gap-control">
                         <Select
                           value={
                             configs.some(
@@ -557,7 +557,7 @@ export function ChannelCredentialSection({
                           }
                         >
                           <SelectTrigger
-                            className="h-7 min-w-0 flex-1 px-2 text-xs"
+                            className="h-7 min-w-0 flex-1 px-control text-xs"
                             aria-label={isZh ? "倍率查询地址" : "Rate endpoint"}
                           >
                             <SelectValue
@@ -588,7 +588,7 @@ export function ChannelCredentialSection({
                         </Select>
                         {credential.rate_source === "newapi" ? (
                           <Input
-                            className="h-7 w-20 shrink-0 px-2 text-xs"
+                            className="h-7 w-20 shrink-0 px-control text-xs"
                             value={credential.rate_group}
                             placeholder={isZh ? "分组" : "Group"}
                             aria-label={isZh ? "NewAPI 分组" : "NewAPI group"}
@@ -614,7 +614,7 @@ export function ChannelCredentialSection({
                           {isZh ? "查询倍率" : "Sync rate"}
                         </Button>
                       </div>
-                      <div className="flex min-w-0 items-center gap-1.5">
+                      <div className="flex min-w-0 items-center gap-control">
                         {credential.rate_multiplier !== null ? (
                           <Tooltip>
                             <TooltipTrigger asChild>

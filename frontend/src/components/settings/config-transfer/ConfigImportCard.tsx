@@ -207,7 +207,7 @@ export function ConfigImportCard({ locale }: { locale: Locale }) {
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 px-2 text-sm text-muted-foreground shadow-none"
+            className="h-8 gap-control px-control text-sm text-muted-foreground shadow-none"
             disabled={!preview || isPreviewPending || isImporting}
             onClick={() => setConfirmImportOpen(true)}
           >
@@ -222,7 +222,7 @@ export function ConfigImportCard({ locale }: { locale: Locale }) {
           </Button>
         }
       >
-        <div className="space-y-3">
+        <div className="space-y-field">
           <Input
             ref={fileInputRef}
             type="file"
@@ -237,7 +237,7 @@ export function ConfigImportCard({ locale }: { locale: Locale }) {
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 gap-1.5 px-2 text-sm shadow-none"
+            className="h-8 gap-control px-control text-sm shadow-none"
             disabled={isImporting}
             onClick={() => fileInputRef.current?.click()}
           >

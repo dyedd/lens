@@ -87,8 +87,8 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
               defaultValue="routing"
               className="flex min-h-0 flex-1 flex-col gap-0"
             >
-              <div className="shrink-0 border-b border-border/50 px-6">
-                <TabsList className="h-auto w-full justify-start gap-4 rounded-none bg-transparent p-0">
+              <div className="shrink-0 border-b border-border/50 px-region">
+                <TabsList className="h-auto w-full justify-start gap-section rounded-none bg-transparent p-0">
                   <TabsTrigger
                     value="routing"
                     className="h-9 rounded-none border-b-2 border-transparent px-0 text-[13px] font-medium text-muted-foreground shadow-none data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
@@ -103,8 +103,8 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                   </TabsTrigger>
                 </TabsList>
               </div>
-              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
-                <TabsContent value="routing" className="mt-0 space-y-5">
+              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-region py-panel">
+                <TabsContent value="routing" className="mt-0 space-y-panel">
                   <ModelGroupSettings
                     locale={locale}
                     form={form}
@@ -131,7 +131,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                     />
                   ) : null}
                 </TabsContent>
-                <TabsContent value="advanced" className="mt-0 space-y-5">
+                <TabsContent value="advanced" className="mt-0 space-y-panel">
                   <HeaderRows
                     title={locale === "zh-CN" ? "请求头" : "Request headers"}
                     headers={form.headers}
@@ -194,7 +194,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                 </TabsContent>
               </div>
             </Tabs>
-            <SheetFooter className="justify-between gap-3">
+            <SheetFooter className="justify-between gap-field">
               <span className="text-xs text-muted-foreground">
                 {form.route_group_id
                   ? locale === "zh-CN"
@@ -204,7 +204,7 @@ export function GroupEditorDialog(props: GroupEditorDialogProps) {
                     ? `已选 ${props.members.foldedMembers.length} 个模型`
                     : `${props.members.foldedMembers.length} selected models`}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-control">
                 <Button
                   variant="ghost"
                   size="sm"

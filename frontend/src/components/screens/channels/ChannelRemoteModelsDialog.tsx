@@ -203,8 +203,8 @@ export function ChannelRemoteModelsDialog({
           </>
         }
       >
-        <div className="grid gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="grid gap-field">
+          <div className="flex flex-wrap items-center justify-between gap-control">
             <SegmentedControl
               value={filter}
               onValueChange={setFilter}
@@ -221,7 +221,7 @@ export function ChannelRemoteModelsDialog({
                 { value: "all", label: filterLabel("全部", "All", counts.all) },
               ]}
             />
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
+            <div className="flex min-w-0 flex-1 items-center gap-control sm:flex-initial">
               <ToolbarSearchInput
                 value={query}
                 onChange={setQuery}
@@ -322,7 +322,7 @@ export function ChannelRemoteModelsDialog({
                             aria-label={row.name}
                           />
                         </TableCell>
-                        <TableCell className="py-1.5 font-mono text-[13px] font-medium text-foreground">
+                        <TableCell className="py-control font-mono text-[13px] font-medium text-foreground">
                           <TruncatedTooltip
                             content={row.name}
                             contentClassName="z-[110] max-w-sm break-all"
@@ -330,7 +330,7 @@ export function ChannelRemoteModelsDialog({
                             <span className="block truncate">{row.name}</span>
                           </TruncatedTooltip>
                         </TableCell>
-                        <TableCell className="w-[144px] py-1.5">
+                        <TableCell className="w-[144px] py-control">
                           <CredentialBadges
                             keys={[
                               ...new Map(

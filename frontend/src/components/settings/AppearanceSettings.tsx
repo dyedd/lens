@@ -70,7 +70,7 @@ export function AppearanceSettings({
           placeholder="https://example.com/logo.svg"
         />
       </SettingsFieldRow>
-      <div className="flex items-center gap-3 pt-1">
+      <div className="flex items-center gap-field pt-relationship">
         <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-background">
           {siteLogoUrl.trim() ? (
             <img

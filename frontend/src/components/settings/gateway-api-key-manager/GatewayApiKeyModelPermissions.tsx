@@ -61,7 +61,7 @@ export function GatewayApiKeyModelPermissions({
       </FieldLegend>
 
       <Field orientation="horizontal" className="items-center justify-between">
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-relationship">
           <FieldLabel
             htmlFor="gateway-key-model-restriction"
             className="w-auto"
@@ -145,11 +145,11 @@ export function GatewayApiKeyModelPermissions({
                         key={option.name}
                         value={`${option.name} ${option.channelNames.join(" ")}`}
                         onSelect={() => onToggleAllowedModel(option.name)}
-                        className="items-start gap-3"
+                        className="items-start gap-field"
                       >
                         <Checkbox
                           checked={isChecked}
-                          className="mt-0.5 pointer-events-none"
+                          className="mt-relationship pointer-events-none"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium text-foreground">
