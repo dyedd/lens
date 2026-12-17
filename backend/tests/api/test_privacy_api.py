@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterator, Callable
+from time import monotonic
 from typing import Any
 
 import httpx
@@ -11,6 +12,7 @@ import pytest
 from conftest import gateway_headers, run_async, valid_site_payload
 from fastapi.testclient import TestClient
 
+from app.core.privacy_rules import PrivacyDetector, PrivacyError
 from app.gateway.service.app_state import AppState
 from app.gateway.service.privacy_context import PrivacyContext
 from app.gateway.service.proxy import proxy_upstream
@@ -2490,3 +2492,166 @@ def test_custom_regex_timeout_returns_exact_privacy_error_and_sanitized_log(
     joined_logs = "\n".join(messages)
     assert sentinel not in joined_logs
     assert "a" * 20 not in joined_logs
+
+
+@pytest.mark.parametrize(
+    ("sample", "expected_masked"),
+    [
+        ("İstanbul\npassword=hunter22\ntoken=abcd1234", ("hunter22", "abcd1234")),
+        ("İ 密码: hunter22", ("hunter22",)),
+        ("İ Bearer SecretToken12345", ("SecretToken12345",)),
+        ("İ Basic dXNlcjpwYXNz", ("dXNlcjpwYXNz",)),
+        ("İ 密码==secret123", ("=secret123",)),
+        ("İ" * 20 + " Basic dXNlcjpwYXNz", ("dXNlcjpwYXNz",)),
+    ],
+    ids=[
+        "istanbul_en_kv",
+        "dotted_i_cjk_kv",
+        "dotted_i_bearer",
+        "dotted_i_basic",
+        "dotted_i_double_eq_offset",
+        "repeated_dotted_i_no_index_error",
+    ],
+)
+def test_unicode_expanding_lowercase_preserves_offsets_and_masking(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site_group_and_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    sample: str,
+    expected_masked: tuple[str, ...],
+) -> None:
+    """Characters whose str.lower() expands (U+0130) must not shift offsets or crash."""
+    configure(client, admin_headers)
+    _, _, key = create_site_group_and_key()
+    sent_contents: list[str] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        content = json.loads(body_bytes)["messages"][0]["content"]
+        sent_contents.append(content)
+        return httpx.Response(
+            200,
+            json=response_body("openai_chat", content),
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    response = client.post(
+        "/v1/chat/completions",
+        headers=gateway_headers(key),
+        json={"model": "gpt-4o", "messages": [{"role": "user", "content": sample}]},
+    )
+    assert response.status_code == 200, response.text
+    assert len(sent_contents) == 1
+    for secret_value in expected_masked:
+        assert secret_value not in sent_contents[0]
+    assert response.json()["choices"][0]["message"]["content"] == sample
+    log = latest_log(client, admin_headers)
+    assert {
+        item["original"] for hit in log["privacy_summary"] for item in hit["items"]
+    } == set(expected_masked)
+
+
+@pytest.mark.parametrize(
+    ("payload", "expect_span"),
+    [
+        (
+            "token=" * 63
+            + "secret=" * 63
+            + "pwd=" * 63
+            + "passwd=" * 63
+            + "password=" * 63
+            + "a" * 500_000,
+            True,
+        ),
+        ("token=" * 64 + "a" * 1_999_000, True),
+        ("密码:" * 666_666, True),
+        ("密码:" * 200_000, True),
+        ("密码: " * 200_000, False),
+        ("中" * 1_999_990 + "@a.co", True),
+    ],
+    ids=[
+        "multi_anchor_502kb",
+        "token64_2mb",
+        "zh_colon_666k",
+        "zh_colon_200k",
+        "zh_space_200k_budget",
+        "cjk_2mb_email",
+    ],
+)
+def test_builtin_scanners_respect_detection_budget_on_adversarial_tails(
+    payload: str,
+    expect_span: bool,
+) -> None:
+    """Adversarial multi-anchor KV tails and 2MB CJK emails stay bounded by budget."""
+    detector = PrivacyDetector(PrivacyConfig(enabled=True))
+    started_at = monotonic()
+    try:
+        spans = detector.spans(payload)
+    except PrivacyError:
+        elapsed_seconds = monotonic() - started_at
+        assert elapsed_seconds < 1.2
+        assert not expect_span
+    else:
+        elapsed_seconds = monotonic() - started_at
+        assert elapsed_seconds < 1.2
+        assert bool(spans) is expect_span
+
+
+def test_adjacent_phone_card_and_jwt_boundaries_preserve_detection() -> None:
+    """Phone, card, and JWT boundary handling must match adjacent-token semantics."""
+    phone_cases = [
+        ("138 13800138000", "13800138000", "138 "),
+        ("139-13800138000", "13800138000", "139-"),
+        ("138-1234-13912345678", "13912345678", "138-1234-"),
+        ("order 135 13912345678", "13912345678", "order 135 "),
+        ("+1 234 567 890 12345", "+1 234 567 890", " 12345"),
+        ("+1-234-567-8901-23456", "+1-234-567-8901", "-23456"),
+        ("+4412349868000 86138a", "+4412349868000", " 86138a"),
+    ]
+    for sample, expected_secret, preserved in phone_cases:
+        context = PrivacyContext(PrivacyConfig(enabled=True))
+        masked = context.mask_text(sample)
+        assert expected_secret not in masked, sample
+        assert preserved in masked, sample
+        assert context.restore_text(masked) == sample
+        assert {item.original for hit in context.summary() for item in hit.items} == {
+            expected_secret
+        }
+
+    card_cases = [
+        ("Order 12345 4532 0151 1283 0366", "4532 0151 1283 0366", "Order 12345 "),
+        ("ID 10001-4532-0151-1283-0366", "4532-0151-1283-0366", "ID 10001-"),
+        ("4532 0151 1283 0366 99999", "4532 0151 1283 0366", " 99999"),
+        ("4532-0151-1283-0366-99999", "4532-0151-1283-0366", "-99999"),
+    ]
+    for sample, expected_secret, preserved in card_cases:
+        context = PrivacyContext(PrivacyConfig(enabled=True))
+        masked = context.mask_text(sample)
+        assert expected_secret not in masked, sample
+        assert preserved in masked, sample
+        assert context.restore_text(masked) == sample
+        assert {item.original for hit in context.summary() for item in hit.items} == {
+            expected_secret
+        }
+
+    jwt_context = PrivacyContext(PrivacyConfig(enabled=True))
+    assert (
+        jwt_context.mask_text("eyJaaaaaaaa.bbbbbbbb.cccccccc中文")
+        == "eyJaaaaaaaa.bbbbbbbb.cccccccc中文"
+    )
+    assert (
+        jwt_context.mask_text("中文eyJaaaaaaaa.bbbbbbbb.cccccccc")
+        == "中文eyJaaaaaaaa.bbbbbbbb.cccccccc"
+    )
+    trailing_hyphen = "eyJaaaaaaaa.bbbbbbbb.cccccccc-"
+    masked_jwt = jwt_context.mask_text(trailing_hyphen)
+    assert masked_jwt.endswith("-")
+    assert "eyJaaaaaaaa.bbbbbbbb.cccccccc" not in masked_jwt
+    assert jwt_context.restore_text(masked_jwt) == trailing_hyphen

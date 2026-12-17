@@ -1,6 +1,7 @@
 """Linear-time built-in scanners for credentials and personal identifiers."""
 
 import re
+import string
 from collections.abc import Callable
 from datetime import date
 from time import monotonic
@@ -27,13 +28,13 @@ _KV_CAMEL_PREFIX_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
 _URL_SCHEME_CHARS = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+.-"
 )
-_ASCII_EMAIL_LOCAL_CHARS = frozenset(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+-"
-)
 _ASCII_LETTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+_ASCII_LOWER_TABLE = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 _CN_MOBILE_SECOND_DIGITS = "3456789"
 _MAX_KV_ENGLISH_KEY_LENGTH = 14
-_MAX_CARD_SPAN_LENGTH = 23
+_MAX_PLAIN_CARD_DIGITS = 19
+_KV_LARGE_MATCH_BUDGET_STEP = 4096
+_KV_ITERATION_BUDGET_STEP = 128
 
 _PRIVATE_KEY_BEGIN_PATTERN = regex.compile(
     r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----",
@@ -78,9 +79,9 @@ _API_KEY_UPPER_A_PATTERNS: tuple[tuple[str, regex.Pattern[str]], ...] = tuple(
 )
 _BEARER_ANCHORS = ("bearer", "basic")
 _BEARER_SECRET_PATTERN = re.compile(r"[A-Za-z0-9._~+/=-]{8,}", re.ASCII)
-_JWT_AT_POSITION_PATTERN = re.compile(
+_JWT_AT_POSITION_PATTERN = regex.compile(
     r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
-    re.ASCII,
+    regex.VERSION1,
 )
 _CONNECTION_URL_BODY_PATTERN = regex.compile(
     r"://(?P<secret>[^\s/:@\"'<>]*:[^\s/@\"'<>]+)@[^\s\"'<>]+",
@@ -96,16 +97,20 @@ _KV_VALUE_PATTERN = regex.compile(
     regex.VERSION1,
 )
 _EMAIL_DOMAIN_PATTERN = regex.compile(r"@[\w-]+(?:\.[\w-]+)+\b", regex.VERSION1)
+_EMAIL_LOCAL_REVERSE_PATTERN = regex.compile(r"(?r)[\w.+-]+", regex.VERSION1)
 _NON_ASCII_WORD_CHAR_PATTERN = regex.compile(r"\w", regex.VERSION1)
-_CN_PHONE_CORE_PATTERN = regex.compile(
-    r"1[3-9][0-9](?:[ -]?[0-9]{4}){2}", regex.VERSION1
+_CN_PHONE_PATTERN = regex.compile(
+    r"(?<![0-9])(?:\+?86[ -]?)?1[3-9][0-9](?:[ -]?[0-9]{4}){2}(?![0-9])",
+    regex.VERSION1,
 )
 _INTL_PHONE_PATTERN = regex.compile(
-    r"\+[1-9][0-9]{0,2}[ -]?(?:[0-9][ -]?){7,12}[0-9]", regex.VERSION1
+    r"(?<!\w)\+[1-9][0-9]{0,2}[ -]?(?:[0-9][ -]?){7,12}[0-9](?![0-9])",
+    regex.VERSION1,
 )
 _IDENTITY_DIGITS_PATTERN = regex.compile(r"[0-9]{17,}", regex.VERSION1)
-_CARD_PATTERN = regex.compile(
-    r"[0-9]{4}(?:[0-9]{9,}|(?: [0-9]{4}){2,3}(?: [0-9]{1,4})?|(?:-[0-9]{4}){2,3}(?:-[0-9]{1,4})?)",
+_CARD_CONTIGUOUS_PATTERN = regex.compile(r"[0-9]{13,}", regex.VERSION1)
+_CARD_GROUPED_PATTERN = regex.compile(
+    r"(?<![0-9])[0-9]{4}(?:(?: [0-9]{4}){2,3}(?: [0-9]{1,4})?|(?:-[0-9]{4}){2,3}(?:-[0-9]{1,4})?)(?![0-9])",
     regex.VERSION1,
 )
 _INVALID_CN_MOBILE_PREFIXES = {
@@ -126,19 +131,27 @@ _INVALID_CN_MOBILE_PREFIXES = {
 }
 
 
-def _remaining_timeout(started_at: float, budget_seconds: float) -> float:
-    return max(budget_seconds - (monotonic() - started_at), 0.001)
+def _ascii_lower(text: str) -> str:
+    if text.isascii():
+        return text.lower()
+    return text.translate(_ASCII_LOWER_TABLE)
+
+
+def _remaining_timeout(
+    started_at: float,
+    budget_seconds: float,
+    check_budget: CheckBudget,
+    rule_source: str,
+) -> float:
+    remaining = budget_seconds - (monotonic() - started_at)
+    if remaining <= 0:
+        check_budget(rule_source)
+    return remaining
 
 
 def _is_word_char(character: str) -> bool:
     if ord(character) < 128:
         return character in _KV_IDENTIFIER_CHARS
-    return _NON_ASCII_WORD_CHAR_PATTERN.fullmatch(character) is not None
-
-
-def _is_email_local_char(character: str) -> bool:
-    if ord(character) < 128:
-        return character in _ASCII_EMAIL_LOCAL_CHARS
     return _NON_ASCII_WORD_CHAR_PATTERN.fullmatch(character) is not None
 
 
@@ -169,20 +182,6 @@ def _has_valid_kv_prefix(text: str, key_start: int) -> bool:
             prefix_start -= 1
         return prefix_start == 0 or text[prefix_start - 1] not in _KV_IDENTIFIER_CHARS
     return False
-
-
-def _cn_phone_start(text: str, core_start: int) -> int | None:
-    for prefix in ("+86 ", "+86-", "+86", "86 ", "86-", "86"):
-        prefix_start = core_start - len(prefix)
-        if (
-            prefix_start >= 0
-            and text[prefix_start:core_start] == prefix
-            and (prefix_start == 0 or not text[prefix_start - 1].isdigit())
-        ):
-            return prefix_start
-    if core_start == 0 or not text[core_start - 1].isdigit():
-        return core_start
-    return None
 
 
 def _valid_personal(kind: str, value: str) -> bool:
@@ -219,6 +218,7 @@ def _valid_personal(kind: str, value: str) -> bool:
 def _scan_private_keys(
     text: str,
     emit: EmitSpan,
+    check_budget: CheckBudget,
     started_at: float,
     budget_seconds: float,
 ) -> None:
@@ -232,14 +232,20 @@ def _scan_private_keys(
     text_length = len(text)
     while position < text_length:
         begin_match = _PRIVATE_KEY_BEGIN_PATTERN.search(
-            text, position, timeout=_remaining_timeout(started_at, budget_seconds)
+            text,
+            position,
+            timeout=_remaining_timeout(
+                started_at, budget_seconds, check_budget, "builtin:private_keys"
+            ),
         )
         if begin_match is None:
             return
         end_match = _PRIVATE_KEY_END_PATTERN.search(
             text,
             begin_match.end() + 1,
-            timeout=_remaining_timeout(started_at, budget_seconds),
+            timeout=_remaining_timeout(
+                started_at, budget_seconds, check_budget, "builtin:private_keys"
+            ),
         )
         if end_match is None:
             return
@@ -252,13 +258,17 @@ def _scan_prefixed_keys(
     prefix: str,
     pattern: regex.Pattern[str],
     emit: EmitSpan,
+    check_budget: CheckBudget,
     started_at: float,
     budget_seconds: float,
 ) -> None:
     if prefix not in text:
         return
     for match in pattern.finditer(
-        text, timeout=_remaining_timeout(started_at, budget_seconds)
+        text,
+        timeout=_remaining_timeout(
+            started_at, budget_seconds, check_budget, "builtin:api_keys"
+        ),
     ):
         emit(match.start(), match.end(), "secrets", "key")
 
@@ -273,31 +283,50 @@ def _scan_api_keys(
 ) -> str | None:
     if "-" in text:
         for prefix, pattern in _API_KEY_HYPHEN_PATTERNS:
-            _scan_prefixed_keys(text, prefix, pattern, emit, started_at, budget_seconds)
+            _scan_prefixed_keys(
+                text, prefix, pattern, emit, check_budget, started_at, budget_seconds
+            )
         _scan_prefixed_keys(
-            text, "xox", _API_KEY_XOX_PATTERN, emit, started_at, budget_seconds
+            text,
+            "xox",
+            _API_KEY_XOX_PATTERN,
+            emit,
+            check_budget,
+            started_at,
+            budget_seconds,
         )
     if "_" in text:
         for prefix, pattern in _API_KEY_UNDERSCORE_PATTERNS:
-            _scan_prefixed_keys(text, prefix, pattern, emit, started_at, budget_seconds)
+            _scan_prefixed_keys(
+                text, prefix, pattern, emit, check_budget, started_at, budget_seconds
+            )
         if any(prefix in text for prefix in _API_KEY_GH_PREFIXES):
             for match in _API_KEY_GH_PATTERN.finditer(
-                text, timeout=_remaining_timeout(started_at, budget_seconds)
+                text,
+                timeout=_remaining_timeout(
+                    started_at, budget_seconds, check_budget, "builtin:api_keys"
+                ),
             ):
                 emit(match.start(), match.end(), "secrets", "key")
     if "A" in text:
         for prefix, pattern in _API_KEY_UPPER_A_PATTERNS:
-            _scan_prefixed_keys(text, prefix, pattern, emit, started_at, budget_seconds)
+            _scan_prefixed_keys(
+                text, prefix, pattern, emit, check_budget, started_at, budget_seconds
+            )
     if "b" in text or "B" in text:
         if lower_text is None:
-            lower_text = text.lower()
+            lower_text = _ascii_lower(text)
         text_length = len(text)
+        iterations = 0
         for anchor in _BEARER_ANCHORS:
             if anchor not in lower_text:
                 continue
             anchor_length = len(anchor)
             position = 0
             while (position := lower_text.find(anchor, position)) >= 0:
+                iterations += 1
+                if iterations % _KV_ITERATION_BUDGET_STEP == 0:
+                    check_budget("builtin:api_keys")
                 anchor_end = position + anchor_length
                 if position > 0 and _is_word_char(text[position - 1]):
                     position = anchor_end
@@ -324,15 +353,31 @@ def _scan_api_keys(
     return lower_text
 
 
-def _scan_jwt(text: str, emit: EmitSpan, check_budget: CheckBudget) -> None:
+def _scan_jwt(
+    text: str,
+    emit: EmitSpan,
+    check_budget: CheckBudget,
+    started_at: float,
+    budget_seconds: float,
+) -> None:
     if "eyJ" not in text or "." not in text:
         return
     position = 0
+    iterations = 0
     while (position := text.find("eyJ", position)) >= 0:
+        iterations += 1
+        if iterations % _KV_ITERATION_BUDGET_STEP == 0:
+            check_budget("builtin:jwt")
         if position > 0 and _is_word_char(text[position - 1]):
             position += 3
             continue
-        match = _JWT_AT_POSITION_PATTERN.match(text, position)
+        match = _JWT_AT_POSITION_PATTERN.match(
+            text,
+            position,
+            timeout=_remaining_timeout(
+                started_at, budget_seconds, check_budget, "builtin:jwt"
+            ),
+        )
         if match is None:
             position += 3
             continue
@@ -344,13 +389,17 @@ def _scan_jwt(text: str, emit: EmitSpan, check_budget: CheckBudget) -> None:
 def _scan_connection_urls(
     text: str,
     emit: EmitSpan,
+    check_budget: CheckBudget,
     started_at: float,
     budget_seconds: float,
 ) -> None:
     if "://" not in text or "@" not in text:
         return
     for match in _CONNECTION_URL_BODY_PATTERN.finditer(
-        text, timeout=_remaining_timeout(started_at, budget_seconds)
+        text,
+        timeout=_remaining_timeout(
+            started_at, budget_seconds, check_budget, "builtin:connection_urls"
+        ),
     ):
         if not _has_valid_url_scheme(text, match.start()):
             continue
@@ -369,11 +418,12 @@ def _scan_kv_secrets(
     if ":" not in text and "=" not in text and "：" not in text:
         return lower_text
     if lower_text is None:
-        lower_text = text.lower()
+        lower_text = _ascii_lower(text)
     anchors = (
         _KV_ASCII_ANCHORS if text.isascii() else (*_KV_ASCII_ANCHORS, *_KV_CJK_ANCHORS)
     )
     text_length = len(text)
+    iterations = 0
     for anchor in anchors:
         if anchor not in lower_text:
             continue
@@ -381,8 +431,10 @@ def _scan_kv_secrets(
         is_key_suffix = anchor == "key"
         anchor_length = len(anchor)
         position = 0
-        iterations = 0
         while (position := lower_text.find(anchor, position)) >= 0:
+            iterations += 1
+            if iterations % _KV_ITERATION_BUDGET_STEP == 0:
+                check_budget("builtin:kv_secrets")
             anchor_end = position + anchor_length
             if is_key_suffix and (
                 position < 3 or lower_text[position - 1] not in _KV_KEY_PRECEDING_CHARS
@@ -420,7 +472,11 @@ def _scan_kv_secrets(
                 if not valid_prefix:
                     continue
             value_match = _KV_VALUE_PATTERN.match(
-                text, cursor + 1, timeout=_remaining_timeout(started_at, budget_seconds)
+                text,
+                cursor + 1,
+                timeout=_remaining_timeout(
+                    started_at, budget_seconds, check_budget, "builtin:kv_secrets"
+                ),
             )
             if value_match is None:
                 continue
@@ -429,8 +485,8 @@ def _scan_kv_secrets(
                     value_start, value_end = value_match.span(group)
                     emit(value_start, value_end, "secrets", "secret")
                     break
-            iterations += 1
-            if iterations % 64 == 0:
+            position = value_match.end()
+            if value_match.end() - cursor >= _KV_LARGE_MATCH_BUDGET_STEP:
                 check_budget("builtin:kv_secrets")
     return lower_text
 
@@ -438,59 +494,58 @@ def _scan_kv_secrets(
 def _scan_emails(
     text: str,
     emit: EmitSpan,
+    check_budget: CheckBudget,
     started_at: float,
     budget_seconds: float,
 ) -> None:
     if "@" not in text or "." not in text:
         return
     for match in _EMAIL_DOMAIN_PATTERN.finditer(
-        text, timeout=_remaining_timeout(started_at, budget_seconds)
+        text,
+        timeout=_remaining_timeout(
+            started_at, budget_seconds, check_budget, "builtin:email"
+        ),
     ):
         at_position = match.start()
-        local_start = at_position
-        while local_start > 0 and _is_email_local_char(text[local_start - 1]):
-            local_start -= 1
-        if local_start < at_position:
-            emit(local_start, match.end(), "personal", "email")
+        if at_position == 0:
+            continue
+        local_match = _EMAIL_LOCAL_REVERSE_PATTERN.match(
+            text,
+            0,
+            at_position,
+            timeout=_remaining_timeout(
+                started_at, budget_seconds, check_budget, "builtin:email"
+            ),
+        )
+        if local_match is not None:
+            emit(local_match.start(), match.end(), "personal", "email")
 
 
 def _scan_phones(
     text: str,
     emit: EmitSpan,
+    check_budget: CheckBudget,
     started_at: float,
     budget_seconds: float,
 ) -> None:
-    text_length = len(text)
     if "1" in text and any(digit in text for digit in _CN_MOBILE_SECOND_DIGITS):
-        position = 0
-        while position < text_length:
-            match = _CN_PHONE_CORE_PATTERN.search(
-                text, position, timeout=_remaining_timeout(started_at, budget_seconds)
-            )
-            if match is None:
-                break
-            match_end = match.end()
-            if match_end < text_length and text[match_end].isdigit():
-                skip_end = match_end + 1
-                while skip_end < text_length and text[skip_end].isdigit():
-                    skip_end += 1
-                position = skip_end
-                continue
-            phone_start = _cn_phone_start(text, match.start())
-            if phone_start is not None and _valid_personal(
-                "phone", text[phone_start:match_end]
-            ):
-                emit(phone_start, match_end, "personal", "phone")
-            position = match_end
-    if "+" in text:
-        for match in _INTL_PHONE_PATTERN.finditer(
-            text, timeout=_remaining_timeout(started_at, budget_seconds)
+        for match in _CN_PHONE_PATTERN.finditer(
+            text,
+            timeout=_remaining_timeout(
+                started_at, budget_seconds, check_budget, "builtin:phone"
+            ),
         ):
             match_start, match_end = match.span()
-            if match_start > 0 and _is_word_char(text[match_start - 1]):
-                continue
-            if match_end < text_length and text[match_end].isdigit():
-                continue
+            if _valid_personal("phone", text[match_start:match_end]):
+                emit(match_start, match_end, "personal", "phone")
+    if "+" in text:
+        for match in _INTL_PHONE_PATTERN.finditer(
+            text,
+            timeout=_remaining_timeout(
+                started_at, budget_seconds, check_budget, "builtin:phone"
+            ),
+        ):
+            match_start, match_end = match.span()
             if _valid_personal("phone", text[match_start:match_end]):
                 emit(match_start, match_end, "personal", "phone")
 
@@ -498,12 +553,16 @@ def _scan_phones(
 def _scan_identities(
     text: str,
     emit: EmitSpan,
+    check_budget: CheckBudget,
     started_at: float,
     budget_seconds: float,
 ) -> None:
     text_length = len(text)
     for match in _IDENTITY_DIGITS_PATTERN.finditer(
-        text, timeout=_remaining_timeout(started_at, budget_seconds)
+        text,
+        timeout=_remaining_timeout(
+            started_at, budget_seconds, check_budget, "builtin:identity"
+        ),
     ):
         match_start, match_end = match.span()
         if text[match_start] == "0":
@@ -527,22 +586,31 @@ def _scan_identities(
 def _scan_cards(
     text: str,
     emit: EmitSpan,
+    check_budget: CheckBudget,
     started_at: float,
     budget_seconds: float,
 ) -> None:
-    text_length = len(text)
-    for match in _CARD_PATTERN.finditer(
-        text, timeout=_remaining_timeout(started_at, budget_seconds)
+    for match in _CARD_CONTIGUOUS_PATTERN.finditer(
+        text,
+        timeout=_remaining_timeout(
+            started_at, budget_seconds, check_budget, "builtin:card"
+        ),
     ):
         match_start, match_end = match.span()
-        if match_end - match_start > _MAX_CARD_SPAN_LENGTH:
-            continue
-        if match_start > 0 and text[match_start - 1].isdigit():
-            continue
-        if match_end < text_length and text[match_end].isdigit():
-            continue
-        if _valid_personal("card", text[match_start:match_end]):
+        if match_end - match_start <= _MAX_PLAIN_CARD_DIGITS and _valid_personal(
+            "card", text[match_start:match_end]
+        ):
             emit(match_start, match_end, "personal", "card")
+    if " " in text or "-" in text:
+        for match in _CARD_GROUPED_PATTERN.finditer(
+            text,
+            timeout=_remaining_timeout(
+                started_at, budget_seconds, check_budget, "builtin:card"
+            ),
+        ):
+            match_start, match_end = match.span()
+            if _valid_personal("card", text[match_start:match_end]):
+                emit(match_start, match_end, "personal", "card")
 
 
 def scan_builtin_rule(
@@ -557,25 +625,25 @@ def scan_builtin_rule(
 ) -> str | None:
     """Run one built-in rule scanner and return cached lowercased text if computed."""
     if rule_id == "private_keys":
-        _scan_private_keys(text, emit, started_at, budget_seconds)
+        _scan_private_keys(text, emit, check_budget, started_at, budget_seconds)
     elif rule_id == "api_keys":
         return _scan_api_keys(
             text, lower_text, emit, check_budget, started_at, budget_seconds
         )
     elif rule_id == "jwt":
-        _scan_jwt(text, emit, check_budget)
+        _scan_jwt(text, emit, check_budget, started_at, budget_seconds)
     elif rule_id == "connection_urls":
-        _scan_connection_urls(text, emit, started_at, budget_seconds)
+        _scan_connection_urls(text, emit, check_budget, started_at, budget_seconds)
     elif rule_id == "kv_secrets":
         return _scan_kv_secrets(
             text, lower_text, emit, check_budget, started_at, budget_seconds
         )
     elif rule_id == "email":
-        _scan_emails(text, emit, started_at, budget_seconds)
+        _scan_emails(text, emit, check_budget, started_at, budget_seconds)
     elif rule_id == "phone":
-        _scan_phones(text, emit, started_at, budget_seconds)
+        _scan_phones(text, emit, check_budget, started_at, budget_seconds)
     elif rule_id == "identity":
-        _scan_identities(text, emit, started_at, budget_seconds)
+        _scan_identities(text, emit, check_budget, started_at, budget_seconds)
     elif rule_id == "card":
-        _scan_cards(text, emit, started_at, budget_seconds)
+        _scan_cards(text, emit, check_budget, started_at, budget_seconds)
     return lower_text

@@ -144,7 +144,7 @@ class PrivacyDetector:
                 raise PrivacyError("Privacy match limit exceeded")
 
         def check_budget(rule_source: str) -> None:
-            if monotonic() - started_at > DETECTION_BUDGET_SECONDS:
+            if monotonic() - started_at >= DETECTION_BUDGET_SECONDS:
                 _log_detection_failure(
                     rule_source, "budget_exceeded", text_length, started_at
                 )
