@@ -69,6 +69,7 @@ export function useGroupsQueries({ editingId, locale }: GroupsQueryOptions) {
   async function invalidateGroupData() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["groups"] }),
+      queryClient.invalidateQueries({ queryKey: ["model-prices"] }),
       queryClient.invalidateQueries({ queryKey: ["group-candidates"] }),
     ]);
   }

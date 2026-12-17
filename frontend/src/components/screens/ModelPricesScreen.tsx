@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LockKeyhole, Pencil, RefreshCw, Unlock } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
@@ -35,14 +35,27 @@ import {
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import { TruncatedTooltip } from "@/components/ui/Tooltip";
 import { useClientPagination } from "@/hooks/useClientPagination";
-import { useModelGroupsQuery } from "@/hooks/useModelGroupsQuery";
 import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
 import type { ModelGroup } from "@/lib/api/groups";
 import { type Locale, useI18n } from "@/lib/I18nContext";
 import { getModelGroupAvatar } from "@/lib/ModelIcons";
 import { formatMoney } from "./groups/modelGroupFormatting";
 
-type BillingMode = ModelGroup["pricing_mode"];
+type ModelPrice = Pick<
+  ModelGroup,
+  | "pricing_mode"
+  | "manual_override"
+  | "input_price_per_million"
+  | "image_input_price_per_million"
+  | "output_price_per_million"
+  | "cache_read_price_per_million"
+  | "cache_write_price_per_million"
+  | "image_price_per_image"
+> & {
+  model_key: string;
+  protocols: ModelGroup["client_protocols"];
+};
+type BillingMode = ModelPrice["pricing_mode"];
 type PriceField = {
   key: keyof Pick<
     ModelGroup,
@@ -99,8 +112,8 @@ const PRICE_FIELDS: PriceField[] = [
   },
 ] as const;
 
-function isImageMember(group: ModelGroup) {
-  return group.items.some((item) => item.protocol === "openai_image");
+function isImageMember(group: ModelPrice) {
+  return group.protocols.includes("openai_image");
 }
 
 function fieldsForMode(mode: BillingMode) {
@@ -110,7 +123,7 @@ function fieldsForMode(mode: BillingMode) {
 function isFieldApplicable(
   field: PriceField,
   mode: BillingMode,
-  group: ModelGroup,
+  group: ModelPrice,
 ) {
   return (
     field.modes.includes(mode) &&
@@ -124,7 +137,7 @@ function PriceEditor({
   onClose,
   onSaved,
 }: {
-  group: ModelGroup;
+  group: ModelPrice;
   locale: Locale;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -166,11 +179,11 @@ function PriceEditor({
     setSaving(true);
     try {
       await apiRequest(
-        `/admin/model-prices/${encodeURIComponent(group.name)}`,
+        `/admin/model-prices/${encodeURIComponent(group.model_key)}`,
         {
           method: "PUT",
           body: JSON.stringify({
-            display_name: group.name,
+            display_name: group.model_key,
             ...parsed,
             pricing_mode: mode,
           }),
@@ -205,7 +218,7 @@ function PriceEditor({
               >
                 {isChinese ? "模型" : "Model"}
               </FieldLabel>
-              <Input id="price-model" value={group.name} readOnly />
+              <Input id="price-model" value={group.model_key} readOnly />
             </Field>
             <Field className="gap-1 sm:w-[calc(50%-10px)]">
               <FieldLabel
@@ -322,28 +335,32 @@ export function ModelPricesScreen() {
   const { locale } = useI18n();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<ModelGroup | null>(null);
+  const [editing, setEditing] = useState<ModelPrice | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const groups = useModelGroupsQuery();
+  const prices = useQuery({
+    queryKey: ["model-prices"],
+    queryFn: () => apiRequest<{ items: ModelPrice[] }>("/admin/model-prices"),
+  });
   const isChinese = locale === "zh-CN";
   const searchPlaceholder = isChinese
     ? "搜索模型名称..."
     : "Search model name...";
-  const rows = (groups.data ?? []).filter(
-    (group) =>
-      !group.route_group_id &&
-      group.name.toLowerCase().includes(search.trim().toLowerCase()),
+  const rows = (prices.data?.items ?? []).filter((group) =>
+    group.model_key.toLowerCase().includes(search.trim().toLowerCase()),
   );
   const {
     pageRows: pagedRows,
     resetPage,
     paginationProps,
   } = useClientPagination(rows);
-  const rowsByMode = (mode: ModelGroup["pricing_mode"]) =>
+  const rowsByMode = (mode: BillingMode) =>
     pagedRows.filter((group) => group.pricing_mode === mode);
 
   async function refresh() {
-    await queryClient.invalidateQueries({ queryKey: ["groups"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["groups"] }),
+      queryClient.invalidateQueries({ queryKey: ["model-prices"] }),
+    ]);
   }
 
   async function syncPrices() {
@@ -383,13 +400,13 @@ export function ModelPricesScreen() {
             size="sm"
             variant="ghost"
             className="text-muted-foreground hover:text-foreground"
-            disabled={groups.isFetching || syncing}
+            disabled={prices.isFetching || syncing}
             onClick={() => void syncPrices()}
             aria-label={isChinese ? "同步价格" : "Sync prices"}
           >
             <RefreshCw
               className={
-                groups.isFetching || syncing ? "animate-spin" : undefined
+                prices.isFetching || syncing ? "animate-spin" : undefined
               }
             />
             {isChinese ? "同步价格" : "Sync prices"}
@@ -463,19 +480,19 @@ export function ModelPricesScreen() {
               </TableHeader>
               <TableBody>
                 {modeRows.map((group) => {
-                  const Avatar = getModelGroupAvatar(group.name);
+                  const Avatar = getModelGroupAvatar(group.model_key);
                   return (
-                    <TableRow key={group.id}>
+                    <TableRow key={group.model_key}>
                       <TableCell className="py-1.5">
                         <div className="flex h-7 max-w-[9.5rem] min-w-0 items-center gap-2 overflow-hidden sm:max-w-[14rem] lg:max-w-[15.5rem] 2xl:max-w-[22rem]">
                           <Avatar size={16} />
                           <TruncatedTooltip
-                            content={group.name}
+                            content={group.model_key}
                             side="top"
                             contentClassName="max-w-sm break-all font-mono"
                           >
                             <span className="min-w-0 truncate text-sm font-medium">
-                              {group.name}
+                              {group.model_key}
                             </span>
                           </TruncatedTooltip>
                           {group.manual_override ? (
@@ -503,11 +520,11 @@ export function ModelPricesScreen() {
                               size="icon-sm"
                               variant="ghost"
                               className="h-7 w-7 text-muted-foreground shadow-none"
-                              aria-label={`${isChinese ? "恢复自动同步" : "Restore automatic sync"} ${group.name}`}
+                              aria-label={`${isChinese ? "恢复自动同步" : "Restore automatic sync"} ${group.model_key}`}
                               onClick={async () => {
                                 try {
                                   await apiRequest(
-                                    `/admin/model-prices/${encodeURIComponent(group.name)}/restore-automatic`,
+                                    `/admin/model-prices/${encodeURIComponent(group.model_key)}/restore-automatic`,
                                     { method: "POST" },
                                   );
                                   await refresh();
@@ -536,7 +553,7 @@ export function ModelPricesScreen() {
                             size="icon-sm"
                             variant="ghost"
                             className="h-7 w-7 text-muted-foreground shadow-none"
-                            aria-label={`${isChinese ? "编辑" : "Edit"} ${group.name}`}
+                            aria-label={`${isChinese ? "编辑" : "Edit"} ${group.model_key}`}
                             onClick={() => setEditing(group)}
                           >
                             <Pencil className="size-3.5 stroke-1" />
@@ -551,17 +568,17 @@ export function ModelPricesScreen() {
           </div>
         );
       })}
-      {groups.isError && (
+      {prices.isError && (
         <Alert variant="destructive">
           <AlertDescription>
             {getApiErrorMessage(
-              groups.error,
+              prices.error,
               isChinese ? "价格加载失败" : "Failed to load prices",
             )}
           </AlertDescription>
         </Alert>
       )}
-      {!groups.isLoading && !groups.isError && rows.length === 0 ? (
+      {!prices.isLoading && !prices.isError && rows.length === 0 ? (
         <Table>
           <TableBody>
             <TableRow>

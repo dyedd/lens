@@ -193,6 +193,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
 
     protocol_converted = needs_protocol_conversion(request.protocol, channel.protocol)
     tool_mapping: dict[str, ToolDefinition] = {}
+    generated_defaults: frozenset[str] = frozenset()
     if protocol_converted:
         try:
             converted = convert_request(
@@ -205,6 +206,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
                 ),
             )
             upstream_body = converted.body
+            generated_defaults = converted.generated_defaults
             tool_mapping = converted.tool_mapping
         except ValueError as exc:
             return await _record_target_failure(
@@ -245,7 +247,11 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
                     params=[
                         rule
                         for rule in layer.params
-                        if not _explicit_parameter(request.body, rule.path)
+                        if rule.path.split(".", 1)[0] in generated_defaults
+                        or not _explicit_parameter(
+                            upstream_body if protocol_converted else request.body,
+                            rule.path,
+                        )
                     ],
                 )
                 for layer in override_rules
@@ -353,6 +359,12 @@ async def _send_attempt(
     target = run.target
     channel = prepared.channel
     run.attempt.reasoning_effort = prepared.reasoning_effort
+    connecting = replace(
+        run.log_ctx,
+        resolved_group_name=plan.resolved_group_name,
+        billing=plan.billing,
+        rate_multiplier=target.rate_multiplier,
+    )
     try:
         response_context = UpstreamResponseContext(
             channel=channel,
@@ -368,7 +380,7 @@ async def _send_attempt(
         )
 
         async def record_connecting() -> None:
-            await run.log_ctx.record_connecting(
+            await connecting.record_connecting(
                 is_stream=bool(prepared.upstream_body.get("stream")),
                 upstream_model_name=target.model_name,
                 channel=channel,
@@ -377,17 +389,26 @@ async def _send_attempt(
                 request_content=prepared.request_content,
             )
 
-        with run.log_ctx.cancellation.watch():
-            return await execute_upstream_request(
-                UpstreamExecutionRequest(
-                    upstream=prepared.upstream,
-                    body_bytes=prepared.body_bytes,
-                    response_context=response_context,
-                    global_proxy_url=str(request.runtime["proxy_url"]),
-                    attempt=run.attempt,
-                    record_connecting=record_connecting,
-                ),
-            )
+        try:
+            with run.log_ctx.cancellation.watch():
+                return await execute_upstream_request(
+                    UpstreamExecutionRequest(
+                        upstream=prepared.upstream,
+                        body_bytes=prepared.body_bytes,
+                        response_context=response_context,
+                        global_proxy_url=str(request.runtime["proxy_url"]),
+                        attempt=run.attempt,
+                        record_connecting=record_connecting,
+                    ),
+                )
+        finally:
+            if run.attempt.upstream_started:
+                run.log_ctx.resolved_group_name = connecting.resolved_group_name
+                run.log_ctx.billing = connecting.billing
+                run.log_ctx.last_channel = connecting.last_channel
+                run.log_ctx.rate_multiplier = connecting.rate_multiplier
+                run.log_ctx.request_content = connecting.request_content
+                run.log_ctx.user_agent = connecting.user_agent
     except RequestCancelledError as exc:
         run.attempt.status_code = exc.status_code
         run.attempt.error_message = str(exc)

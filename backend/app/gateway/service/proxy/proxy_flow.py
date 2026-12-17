@@ -167,11 +167,6 @@ async def _run_route_attempts(
     found = False
     for current_plan in routes.plans():
         found = True
-        log_ctx.plan_route(
-            requested_group_name=current_plan.requested_group_name,
-            resolved_group_name=current_plan.resolved_group_name,
-        )
-        log_ctx.billing = current_plan.billing
         try:
             selection = app_state.router.select(
                 context.channels,
@@ -186,7 +181,6 @@ async def _run_route_attempts(
         except RoutingError as error:
             failures.record(str(error), 503)
             continue
-        await log_ctx.record_connecting(is_stream=is_stream_body)
         ordered = selection.ordered()
         tried: set[TargetKey] = set(context.sent) if current_plan.composite else set()
         failed: RouteTarget | None = None
@@ -194,10 +188,6 @@ async def _run_route_attempts(
         while True:
             if deadline.is_first_token_expired():
                 timeout_message = deadline.timeout_message(kind="first_token")
-                log_ctx.plan_route(
-                    requested_group_name=current_plan.requested_group_name,
-                    resolved_group_name=current_plan.resolved_group_name,
-                )
                 await log_ctx.record_failure(
                     status_code=504,
                     error_message=timeout_message,
@@ -572,6 +562,7 @@ async def proxy_protocol(
             deadline=deadline,
         )
         routes = await _resolve_proxy_route(route_context)
+        await log_ctx.record_connecting(is_stream=is_stream_body)
         response = await _run_route_attempts(route_context, routes)
         wait_seconds = (
             None

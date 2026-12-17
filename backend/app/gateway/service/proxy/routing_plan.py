@@ -49,7 +49,11 @@ class RequestRoutes:
             for position, entry in enumerate(group.route_entries)
             if entry.enabled
             and (
-                any(self._ready(item) for item in self.groups[entry.group_id].items)
+                any(
+                    self._ready(item)
+                    for candidate in self._execution_groups(self.groups[entry.group_id])
+                    for item in candidate.items
+                )
                 if entry.kind == "group"
                 else self._ready(models[position])
             )
@@ -78,6 +82,12 @@ class RequestRoutes:
                     (*path, self.groups[group_id]), None, source
                 )
 
+    def _execution_groups(self, group: ModelGroupView) -> Iterator[ModelGroupView]:
+        yield group
+        if self.multimodal:
+            for group_id in group.fallback_group_ids:
+                yield self.groups[group_id]
+
     def _execution_plans(
         self,
         path: tuple[ModelGroupView, ...],
@@ -85,31 +95,23 @@ class RequestRoutes:
         source: ModelGroupView | None,
     ) -> Iterator[RoutingPlan]:
         group = path[-1]
-        ready = [item for item in group.items if self._ready(item)]
-        if ready:
+        for candidate in self._execution_groups(group):
+            ready = [item for item in candidate.items if self._ready(item)]
+            if not ready:
+                continue
+            candidate_path = path
+            if candidate is not group:
+                candidate_path = (
+                    (*path, candidate)
+                    if any(node.route_entries for node in path)
+                    else (candidate,)
+                )
             yield self._plan(
-                path,
+                candidate_path,
                 ready,
                 mapped,
-                source or self.groups.get(group.pricing_group_id or "", group),
+                source or self.groups.get(candidate.pricing_group_id or "", candidate),
             )
-        if self.multimodal:
-            for group_id in group.fallback_group_ids:
-                fallback = self.groups[group_id]
-                ready = [item for item in fallback.items if self._ready(item)]
-                if ready:
-                    fallback_path = (
-                        (*path, fallback)
-                        if any(node.route_entries for node in path)
-                        else (fallback,)
-                    )
-                    yield self._plan(
-                        fallback_path,
-                        ready,
-                        mapped,
-                        source
-                        or self.groups.get(fallback.pricing_group_id or "", fallback),
-                    )
 
     def _ready(self, item: ModelGroupItemView) -> bool:
         return (
