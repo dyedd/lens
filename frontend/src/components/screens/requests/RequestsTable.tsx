@@ -145,7 +145,7 @@ function ChannelProtocolCell({
   );
 }
 
-function ClientCell({
+function UserAgentCell({
   item,
   locale,
 }: {
@@ -155,7 +155,7 @@ function ClientCell({
   const { client, platform } = item.user_agent
     ? formatUserAgentDisplay(item.user_agent, locale)
     : {
-        client: titleForLocale(locale, "未知客户端", "Unknown client"),
+        client: titleForLocale(locale, "未知", "Unknown"),
         platform: null,
       };
   return (
@@ -499,9 +499,9 @@ export function RequestsTable({
                   </div>
                   <div className="grid gap-relationship">
                     <span className="text-[11px] leading-3 text-muted-foreground">
-                      {titleForLocale(locale, "客户端", "Client")}
+                      {titleForLocale(locale, "User-Agent", "User-Agent")}
                     </span>
-                    <ClientCell item={item} locale={locale} />
+                    <UserAgentCell item={item} locale={locale} />
                   </div>
                   <div className="grid gap-relationship">
                     <span className="text-[11px] leading-3 text-muted-foreground">
@@ -557,7 +557,7 @@ export function RequestsTable({
                 {titleForLocale(locale, "渠道与密钥", "Channel & key")}
               </TableHead>
               <TableHead className="min-w-[170px]">
-                {titleForLocale(locale, "客户端", "Client")}
+                {titleForLocale(locale, "User-Agent", "User-Agent")}
               </TableHead>
               <TableHead className="min-w-[150px]">
                 {titleForLocale(locale, "客户端协议", "Client protocol")}
@@ -666,7 +666,7 @@ export function RequestsTable({
                     <ChannelKeyCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
-                    <ClientCell item={item} locale={locale} />
+                    <UserAgentCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
                     <ClientProtocolCell item={item} locale={locale} />

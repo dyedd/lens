@@ -889,7 +889,7 @@ export function RequestLogDetailSheet({
                       mono
                     />
                     <DetailRow
-                      label={titleForLocale(locale, "客户端", "Client")}
+                      label={titleForLocale(locale, "User-Agent", "User-Agent")}
                       value={
                         userAgent ? (
                           <div className="grid gap-px">
