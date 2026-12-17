@@ -2655,3 +2655,94 @@ def test_adjacent_phone_card_and_jwt_boundaries_preserve_detection() -> None:
     assert masked_jwt.endswith("-")
     assert "eyJaaaaaaaa.bbbbbbbb.cccccccc" not in masked_jwt
     assert jwt_context.restore_text(masked_jwt) == trailing_hyphen
+
+
+@pytest.mark.parametrize(
+    ("sample", "expected_secrets"),
+    [
+        ('password="foo token=" token="secret1234"', ("foo token=", "secret1234")),
+        ("password='foo token=' token='secret1234'", ("foo token=", "secret1234")),
+        (
+            'secret="use token:" token="real_secret_99"',
+            ("use token:", "real_secret_99"),
+        ),
+        (
+            'api_key="prefix secret=" secret="real_secret_99"',
+            ("prefix secret=", "real_secret_99"),
+        ),
+        (
+            'secret="val with password=" password="hunter22"',
+            ("val with password=", "hunter22"),
+        ),
+        ('密码="foo token=" token="secret1234"', ("foo token=", "secret1234")),
+    ],
+    ids=[
+        "double_quoted_password_token",
+        "single_quoted_password_token",
+        "secret_colon_token",
+        "api_key_secret",
+        "secret_password",
+        "cjk_password_token",
+    ],
+)
+def test_cross_anchor_quoted_kv_preserves_subsequent_secrets(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site_group_and_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    sample: str,
+    expected_secrets: tuple[str, str],
+) -> None:
+    """Nested anchor tokens inside a quoted KV value must not corrupt or skip the next KV pair."""
+    configure(client, admin_headers)
+    _, _, key = create_site_group_and_key()
+    sent_contents: list[str] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        content = json.loads(body_bytes)["messages"][0]["content"]
+        sent_contents.append(content)
+        return httpx.Response(
+            200,
+            json=response_body("openai_chat", content),
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    response = client.post(
+        "/v1/chat/completions",
+        headers=gateway_headers(key),
+        json={"model": "gpt-4o", "messages": [{"role": "user", "content": sample}]},
+    )
+    assert response.status_code == 200, response.text
+    assert len(sent_contents) == 1
+    for secret_value in expected_secrets:
+        assert secret_value not in sent_contents[0]
+    assert response.json()["choices"][0]["message"]["content"] == sample
+    log = latest_log(client, admin_headers)
+    assert {
+        item["original"] for hit in log["privacy_summary"] for item in hit["items"]
+    } == set(expected_secrets)
+
+
+def test_cross_anchor_json_kv_preserves_json_delimiters() -> None:
+    """Quoted JSON values ending with another KV keyword keep JSON delimiters intact."""
+    raw = '{"password": "old token:", "token": "real_secret_99"}'
+    context = PrivacyContext(PrivacyConfig(enabled=True))
+    masked = context.mask_text(raw)
+    parsed = json.loads(masked)
+    assert set(parsed) == {"password", "token"}
+    assert parsed["password"] != "old token:"
+    assert parsed["token"] != "real_secret_99"
+    assert PRIVACY_PLACEHOLDER_PATTERN.fullmatch(parsed["password"])
+    assert PRIVACY_PLACEHOLDER_PATTERN.fullmatch(parsed["token"])
+    assert context.restore_text(masked) == raw
+    assert {item.original for hit in context.summary() for item in hit.items} == {
+        "old token:",
+        "real_secret_99",
+    }

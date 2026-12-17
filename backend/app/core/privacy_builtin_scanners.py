@@ -3,6 +3,7 @@
 import re
 import string
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 from time import monotonic
 
@@ -12,6 +13,16 @@ from app.models.privacy import PrivacyBuiltinRule, PrivacyCategory
 
 EmitSpan = Callable[[int, int, PrivacyCategory, str], None]
 CheckBudget = Callable[[str], None]
+
+
+@dataclass(slots=True)
+class _KvAnchorCursor:
+    position: int
+    anchor: str
+    length: int
+    is_cjk: bool
+    is_key_suffix: bool
+
 
 _KV_ASCII_ANCHORS = ("key", "token", "secret", "password", "passwd", "pwd")
 _KV_CJK_ANCHORS = ("密码", "口令", "密钥", "令牌")
@@ -422,72 +433,100 @@ def _scan_kv_secrets(
     anchors = (
         _KV_ASCII_ANCHORS if text.isascii() else (*_KV_ASCII_ANCHORS, *_KV_CJK_ANCHORS)
     )
-    text_length = len(text)
-    iterations = 0
+    cursors: list[_KvAnchorCursor] = []
     for anchor in anchors:
-        if anchor not in lower_text:
+        first_position = lower_text.find(anchor)
+        if first_position >= 0:
+            cursors.append(
+                _KvAnchorCursor(
+                    position=first_position,
+                    anchor=anchor,
+                    length=len(anchor),
+                    is_cjk=ord(anchor[0]) > 127,
+                    is_key_suffix=anchor == "key",
+                )
+            )
+    text_length = len(text)
+    scan_floor = 0
+    iterations = 0
+    while cursors:
+        earliest_index = 0
+        earliest = cursors[0]
+        for index in range(1, len(cursors)):
+            if cursors[index].position < earliest.position:
+                earliest = cursors[index]
+                earliest_index = index
+        iterations += 1
+        if iterations % _KV_ITERATION_BUDGET_STEP == 0:
+            check_budget("builtin:kv_secrets")
+        position = earliest.position
+        if position < scan_floor:
+            next_position = lower_text.find(earliest.anchor, scan_floor)
+            if next_position < 0:
+                cursors.pop(earliest_index)
+            else:
+                earliest.position = next_position
             continue
-        is_cjk = ord(anchor[0]) > 127
-        is_key_suffix = anchor == "key"
-        anchor_length = len(anchor)
-        position = 0
-        while (position := lower_text.find(anchor, position)) >= 0:
-            iterations += 1
-            if iterations % _KV_ITERATION_BUDGET_STEP == 0:
-                check_budget("builtin:kv_secrets")
-            anchor_end = position + anchor_length
-            if is_key_suffix and (
+        anchor_end = position + earliest.length
+        next_search_from = anchor_end
+        if not (
+            earliest.is_key_suffix
+            and (
                 position < 3 or lower_text[position - 1] not in _KV_KEY_PRECEDING_CHARS
-            ):
-                position = anchor_end
-                continue
+            )
+        ):
             cursor = anchor_end
             if cursor < text_length and text[cursor] in _KV_QUOTES:
                 cursor += 1
             while cursor < text_length and text[cursor].isspace():
                 cursor += 1
-            if cursor >= text_length or text[cursor] not in _KV_SEPARATORS:
-                position = anchor_end
-                continue
-            position = anchor_end
-            if not is_cjk:
-                window_start = max(0, anchor_end - _MAX_KV_ENGLISH_KEY_LENGTH)
-                key_match = _KV_ENGLISH_KEY_SUFFIX_PATTERN.search(
-                    text, window_start, anchor_end
-                )
-                if key_match is None:
-                    continue
-                key_start = key_match.start()
-                valid_prefix = False
-                while True:
-                    if _has_valid_kv_prefix(text, key_start):
-                        valid_prefix = True
-                        break
-                    shorter_match = _KV_ENGLISH_KEY_SUFFIX_PATTERN.search(
-                        text, key_start + 1, anchor_end
+            if cursor < text_length and text[cursor] in _KV_SEPARATORS:
+                key_valid = earliest.is_cjk
+                if not key_valid:
+                    window_start = max(
+                        scan_floor, anchor_end - _MAX_KV_ENGLISH_KEY_LENGTH
                     )
-                    if shorter_match is None:
-                        break
-                    key_start = shorter_match.start()
-                if not valid_prefix:
-                    continue
-            value_match = _KV_VALUE_PATTERN.match(
-                text,
-                cursor + 1,
-                timeout=_remaining_timeout(
-                    started_at, budget_seconds, check_budget, "builtin:kv_secrets"
-                ),
-            )
-            if value_match is None:
-                continue
-            for group in ("quoted", "single", "plain"):
-                if value_match.group(group) is not None:
-                    value_start, value_end = value_match.span(group)
-                    emit(value_start, value_end, "secrets", "secret")
-                    break
-            position = value_match.end()
-            if value_match.end() - cursor >= _KV_LARGE_MATCH_BUDGET_STEP:
-                check_budget("builtin:kv_secrets")
+                    key_match = _KV_ENGLISH_KEY_SUFFIX_PATTERN.search(
+                        text, window_start, anchor_end
+                    )
+                    if key_match is not None:
+                        key_start = key_match.start()
+                        while True:
+                            if _has_valid_kv_prefix(text, key_start):
+                                key_valid = True
+                                break
+                            shorter_match = _KV_ENGLISH_KEY_SUFFIX_PATTERN.search(
+                                text, key_start + 1, anchor_end
+                            )
+                            if shorter_match is None:
+                                break
+                            key_start = shorter_match.start()
+                if key_valid:
+                    value_match = _KV_VALUE_PATTERN.match(
+                        text,
+                        cursor + 1,
+                        timeout=_remaining_timeout(
+                            started_at,
+                            budget_seconds,
+                            check_budget,
+                            "builtin:kv_secrets",
+                        ),
+                    )
+                    if value_match is not None:
+                        for group in ("quoted", "single", "plain"):
+                            if value_match.group(group) is not None:
+                                value_start, value_end = value_match.span(group)
+                                emit(value_start, value_end, "secrets", "secret")
+                                break
+                        scan_floor = value_match.end()
+                        next_search_from = scan_floor
+                        if scan_floor - cursor >= _KV_LARGE_MATCH_BUDGET_STEP:
+                            check_budget("builtin:kv_secrets")
+        next_position = lower_text.find(earliest.anchor, next_search_from)
+        if next_position < 0:
+            cursors.pop(earliest_index)
+        else:
+            earliest.position = next_position
     return lower_text
 
 
