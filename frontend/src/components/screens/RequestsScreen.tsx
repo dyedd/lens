@@ -90,6 +90,9 @@ export function RequestsScreen() {
             ? screen.cancelRequest.variables
             : undefined
         }
+        onCancelSelected={(ids) => {
+          for (const id of ids) screen.cancelRequest.mutate(id);
+        }}
       />
       <RequestLogDetailSheet
         item={selectedItem}
