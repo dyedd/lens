@@ -5,6 +5,7 @@ import {
   CircleDot,
   LoaderCircle,
   ShieldCheck,
+  Square,
   X,
   XCircle,
 } from "lucide-react";
@@ -107,22 +108,32 @@ function RequestMarker({
         </TooltipTrigger>
         <TooltipContent side="top">{details.join(" · ")}</TooltipContent>
       </Tooltip>
-      {item.is_stream ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span
-              className="inline-flex size-5 items-center justify-center text-muted-foreground"
-              role="img"
-              aria-label={titleForLocale(locale, "流式", "Streaming")}
-            >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            className="inline-flex size-5 items-center justify-center text-muted-foreground"
+            role="img"
+            aria-label={titleForLocale(
+              locale,
+              item.is_stream ? "流式" : "非流式",
+              item.is_stream ? "Streaming" : "Non-streaming",
+            )}
+          >
+            {item.is_stream ? (
               <Activity className="size-4" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="top">
-            {titleForLocale(locale, "流式", "Streaming")}
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
+            ) : (
+              <Square className="size-3.5" />
+            )}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          {titleForLocale(
+            locale,
+            item.is_stream ? "流式" : "非流式",
+            item.is_stream ? "Streaming" : "Non-streaming",
+          )}
+        </TooltipContent>
+      </Tooltip>
       {item.privacy_count > 0 ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -143,7 +154,7 @@ function RequestMarker({
   );
 }
 
-function ModelCell({ item }: { item: RequestLogItem }) {
+function ModelCell({ item, locale }: { item: RequestLogItem; locale: Locale }) {
   const name = item.requested_group_name || getRequestModelDisplayName(item);
   const resolved = item.resolved_group_name?.trim();
   const upstream = getDistinctUpstreamModelName(item);
@@ -155,6 +166,7 @@ function ModelCell({ item }: { item: RequestLogItem }) {
       <div className="truncate text-[13px] font-medium leading-4">
         {display}
       </div>
+      <RequestMarker item={item} locale={locale} />
       {resolved && resolved !== name ? (
         <div className="truncate text-xs leading-4 text-muted-foreground">
           {resolved}
@@ -513,29 +525,32 @@ export function RequestsTable({
               key={item.id}
               className="relative rounded-xl border border-border/70 bg-card p-field"
             >
-              {item.can_cancel ? (
-                <Checkbox
-                  checked={selectedCancellableIds.includes(item.id)}
-                  onCheckedChange={(checked) =>
-                    setSelectedIds((ids) =>
-                      checked
-                        ? [...new Set([...ids, item.id])]
-                        : ids.filter((id) => id !== item.id),
-                    )
-                  }
-                  aria-label={titleForLocale(
-                    locale,
-                    `选择请求 ${item.id}`,
-                    `Select request ${item.id}`,
-                  )}
-                  className="absolute left-field top-field"
-                />
-              ) : null}
+              <Checkbox
+                checked={selectedCancellableIds.includes(item.id)}
+                disabled={!item.can_cancel}
+                onCheckedChange={(checked) =>
+                  setSelectedIds((ids) =>
+                    checked
+                      ? [...new Set([...ids, item.id])]
+                      : ids.filter((id) => id !== item.id),
+                  )
+                }
+                aria-label={titleForLocale(
+                  locale,
+                  item.can_cancel
+                    ? `选择请求 ${item.id}`
+                    : `请求 ${item.id} 已结束，无法取消`,
+                  item.can_cancel
+                    ? `Select request ${item.id}`
+                    : `Request ${item.id} has finished and cannot be cancelled`,
+                )}
+                className="absolute left-field top-field"
+              />
               <button
                 type="button"
                 className={cn(
                   "grid w-full gap-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  item.can_cancel && "pl-region",
+                  "pl-region",
                 )}
                 aria-haspopup="dialog"
                 aria-label={titleForLocale(
@@ -546,12 +561,11 @@ export function RequestsTable({
                 onClick={(event) => onOpenDetail(item.id, event.currentTarget)}
               >
                 <div className="min-w-0">
-                  <ModelCell item={item} />
+                  <ModelCell item={item} locale={locale} />
                   <div className="mt-relationship flex items-center gap-control">
                     <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                       #{item.id}
                     </span>
-                    <RequestMarker item={item} locale={locale} />
                   </div>
                 </div>
                 <div className="flex min-w-0 items-center justify-between gap-control text-[11px] text-muted-foreground">
@@ -701,24 +715,27 @@ export function RequestsTable({
                   <TableCell className="py-control">
                     <div className="grid min-w-0 gap-relationship">
                       <div className="flex min-w-0 items-center gap-control">
-                        {item.can_cancel ? (
-                          <Checkbox
-                            checked={selectedCancellableIds.includes(item.id)}
-                            onCheckedChange={(checked) =>
-                              setSelectedIds((ids) =>
-                                checked
-                                  ? [...new Set([...ids, item.id])]
-                                  : ids.filter((id) => id !== item.id),
-                              )
-                            }
-                            onClick={(event) => event.stopPropagation()}
-                            aria-label={titleForLocale(
-                              locale,
-                              `选择请求 ${item.id}`,
-                              `Select request ${item.id}`,
-                            )}
-                          />
-                        ) : null}
+                        <Checkbox
+                          checked={selectedCancellableIds.includes(item.id)}
+                          disabled={!item.can_cancel}
+                          onCheckedChange={(checked) =>
+                            setSelectedIds((ids) =>
+                              checked
+                                ? [...new Set([...ids, item.id])]
+                                : ids.filter((id) => id !== item.id),
+                            )
+                          }
+                          onClick={(event) => event.stopPropagation()}
+                          aria-label={titleForLocale(
+                            locale,
+                            item.can_cancel
+                              ? `选择请求 ${item.id}`
+                              : `请求 ${item.id} 已结束，无法取消`,
+                            item.can_cancel
+                              ? `Select request ${item.id}`
+                              : `Request ${item.id} has finished and cannot be cancelled`,
+                          )}
+                        />
                         <Button
                           type="button"
                           variant="ghost"
@@ -738,7 +755,6 @@ export function RequestsTable({
                         >
                           #{item.id}
                         </Button>
-                        <RequestMarker item={item} locale={locale} />
                       </div>
                       <div className="flex min-w-0 flex-wrap items-center gap-control text-[11px] text-muted-foreground">
                         <span className="whitespace-nowrap tabular-nums">
@@ -748,7 +764,7 @@ export function RequestsTable({
                     </div>
                   </TableCell>
                   <TableCell>
-                    <ModelCell item={item} />
+                    <ModelCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
                     <ChannelKeyCell item={item} locale={locale} />
