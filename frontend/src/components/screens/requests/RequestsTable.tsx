@@ -1,4 +1,5 @@
 import {
+  Activity,
   CheckCircle2,
   CircleAlert,
   CircleDot,
@@ -71,15 +72,15 @@ function RequestMarker({
 }) {
   const statusIcon =
     item.lifecycle_status === "succeeded" ? (
-      <CheckCircle2 className="size-3.5 text-foreground/70" />
+      <CheckCircle2 className="size-4 text-muted-foreground" />
     ) : item.lifecycle_status === "failed" ? (
-      <CircleAlert className="size-3.5 text-destructive" />
+      <CircleAlert className="size-4 text-destructive" />
     ) : item.lifecycle_status === "cancelled" ? (
-      <XCircle className="size-3.5 text-muted-foreground" />
+      <XCircle className="size-4 text-muted-foreground" />
     ) : item.lifecycle_status === "streaming" ? (
-      <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
+      <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
     ) : (
-      <CircleDot className="size-3.5 text-muted-foreground" />
+      <CircleDot className="size-4 text-muted-foreground" />
     );
   const statusText = {
     connecting: titleForLocale(locale, "连接中", "Connecting"),
@@ -91,21 +92,14 @@ function RequestMarker({
   const details = [
     statusText,
     item.status_code == null ? null : String(item.status_code),
-    item.lifecycle_status === "succeeded"
-      ? item.is_stream
-        ? titleForLocale(locale, "流式", "Streaming")
-        : titleForLocale(locale, "非流式", "Non-streaming")
-      : null,
-    item.privacy_count > 0
-      ? titleForLocale(locale, "已脱敏", "Redacted")
-      : null,
   ].filter(Boolean);
   return (
-    <div className="flex items-center gap-relationship">
+    <div className="flex shrink-0 items-center gap-control">
       <Tooltip>
         <TooltipTrigger asChild>
           <span
-            className="inline-flex size-5 items-center justify-center rounded-full bg-muted/55"
+            className="inline-flex size-5 items-center justify-center"
+            role="img"
             aria-label={details.join(" · ")}
           >
             {statusIcon}
@@ -113,13 +107,15 @@ function RequestMarker({
         </TooltipTrigger>
         <TooltipContent side="top">{details.join(" · ")}</TooltipContent>
       </Tooltip>
-      {item.lifecycle_status === "succeeded" && item.is_stream ? (
+      {item.is_stream ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted/55">
-              <span className="text-[10px] font-medium text-muted-foreground">
-                S
-              </span>
+            <span
+              className="inline-flex size-5 items-center justify-center text-muted-foreground"
+              role="img"
+              aria-label={titleForLocale(locale, "流式", "Streaming")}
+            >
+              <Activity className="size-4" />
             </span>
           </TooltipTrigger>
           <TooltipContent side="top">
@@ -130,8 +126,12 @@ function RequestMarker({
       {item.privacy_count > 0 ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted/55">
-              <ShieldCheck className="size-3.5 text-muted-foreground" />
+            <span
+              className="inline-flex size-5 items-center justify-center text-muted-foreground"
+              role="img"
+              aria-label={titleForLocale(locale, "已脱敏", "Redacted")}
+            >
+              <ShieldCheck className="size-4" />
             </span>
           </TooltipTrigger>
           <TooltipContent side="top">
@@ -472,16 +472,19 @@ export function RequestsTable({
         locale={locale}
         count={selectedCancellableIds.length}
         onClear={() => setSelectedIds([])}
+        className="mb-control"
       >
         <Button
           type="button"
           size="xs"
           variant="outline"
+          className="h-7 gap-control border-destructive/30 bg-destructive/10 px-control text-xs text-destructive hover:bg-destructive/15"
           onClick={() => {
             onCancelSelected(selectedCancellableIds);
             setSelectedIds([]);
           }}
         >
+          <X className="size-3" />
           {titleForLocale(locale, "取消选中", "Cancel selected")}
         </Button>
       </SelectionActionBar>
@@ -542,14 +545,16 @@ export function RequestsTable({
                 )}
                 onClick={(event) => onOpenDetail(item.id, event.currentTarget)}
               >
-                <div className="flex min-w-0 items-start justify-between gap-field">
+                <div className="min-w-0">
                   <ModelCell item={item} />
-                  <RequestMarker item={item} locale={locale} />
+                  <div className="mt-relationship flex items-center gap-control">
+                    <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                      #{item.id}
+                    </span>
+                    <RequestMarker item={item} locale={locale} />
+                  </div>
                 </div>
-                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-control text-[11px] text-muted-foreground">
-                  <span className="whitespace-nowrap font-mono tabular-nums">
-                    #{item.id}
-                  </span>
+                <div className="flex min-w-0 items-center justify-between gap-control text-[11px] text-muted-foreground">
                   <span className="whitespace-nowrap text-right tabular-nums">
                     {formatLogDateTime(item.created_at, locale, timeZone)}
                   </span>
@@ -608,26 +613,26 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table className="min-w-[1420px]">
+        <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-10 min-w-10 px-control">
-                <Checkbox
-                  checked={allSelected}
-                  onCheckedChange={(checked) =>
-                    setSelectedIds(
-                      checked ? cancellableItems.map((item) => item.id) : [],
-                    )
-                  }
-                  aria-label={titleForLocale(
-                    locale,
-                    "选择可取消请求",
-                    "Select cancellable requests",
-                  )}
-                />
-              </TableHead>
-              <TableHead className="w-[200px] min-w-[200px]">
-                {titleForLocale(locale, "请求", "Request")}
+              <TableHead className="min-w-[130px]">
+                <div className="flex items-center gap-control">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={(checked) =>
+                      setSelectedIds(
+                        checked ? cancellableItems.map((item) => item.id) : [],
+                      )
+                    }
+                    aria-label={titleForLocale(
+                      locale,
+                      "选择可取消请求",
+                      "Select cancellable requests",
+                    )}
+                  />
+                  {titleForLocale(locale, "请求", "Request")}
+                </div>
               </TableHead>
               <TableHead className="min-w-[170px]">
                 {titleForLocale(locale, "模型", "Model")}
@@ -644,10 +649,8 @@ export function RequestsTable({
               <TableHead className="min-w-[170px]">
                 {titleForLocale(locale, "渠道协议", "Channel protocol")}
               </TableHead>
-              <TableHead className="w-[18%] min-w-[128px]">
-                {titleForLocale(locale, "耗时", "Latency")}
-              </TableHead>
-              <TableHead className="w-[22%] min-w-[176px]">
+              <TableHead>{titleForLocale(locale, "耗时", "Latency")}</TableHead>
+              <TableHead>
                 {titleForLocale(locale, "用量与费用", "Usage & cost")}
               </TableHead>
             </TableRow>
@@ -695,29 +698,27 @@ export function RequestsTable({
                     )
                   }
                 >
-                  <TableCell className="px-control py-control">
-                    {item.can_cancel ? (
-                      <Checkbox
-                        checked={selectedCancellableIds.includes(item.id)}
-                        onCheckedChange={(checked) =>
-                          setSelectedIds((ids) =>
-                            checked
-                              ? [...new Set([...ids, item.id])]
-                              : ids.filter((id) => id !== item.id),
-                          )
-                        }
-                        onClick={(event) => event.stopPropagation()}
-                        aria-label={titleForLocale(
-                          locale,
-                          `选择请求 ${item.id}`,
-                          `Select request ${item.id}`,
-                        )}
-                      />
-                    ) : null}
-                  </TableCell>
                   <TableCell className="py-control">
                     <div className="grid min-w-0 gap-relationship">
                       <div className="flex min-w-0 items-center gap-control">
+                        {item.can_cancel ? (
+                          <Checkbox
+                            checked={selectedCancellableIds.includes(item.id)}
+                            onCheckedChange={(checked) =>
+                              setSelectedIds((ids) =>
+                                checked
+                                  ? [...new Set([...ids, item.id])]
+                                  : ids.filter((id) => id !== item.id),
+                              )
+                            }
+                            onClick={(event) => event.stopPropagation()}
+                            aria-label={titleForLocale(
+                              locale,
+                              `选择请求 ${item.id}`,
+                              `Select request ${item.id}`,
+                            )}
+                          />
+                        ) : null}
                         <Button
                           type="button"
                           variant="ghost"
