@@ -356,23 +356,25 @@ function ResultCell({
 }: {
   item: RequestLogItem;
   locale: Locale;
-  align: "left" | "right";
+  align: "left" | "center" | "right";
   onCancel?: (id: number) => void;
   cancellingId?: number;
 }) {
   return (
     <div
       className={cn(
-        "grid min-w-0 gap-relationship",
-        align === "left"
-          ? "justify-items-start text-left"
-          : "justify-items-end text-right",
+        "grid min-w-0 gap-control",
+        align === "left" && "justify-items-start text-left",
+        align === "center" && "justify-items-center text-center",
+        align === "right" && "justify-items-end text-right",
       )}
     >
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-relationship",
-          align === "left" ? "justify-start" : "justify-end",
+          align === "left" && "justify-start",
+          align === "center" && "justify-center",
+          align === "right" && "justify-end",
         )}
       >
         <RequestOutcomeBadge
@@ -549,7 +551,7 @@ export function RequestsTable({
               <TableHead className="w-[200px] min-w-[200px]">
                 {titleForLocale(locale, "请求", "Request")}
               </TableHead>
-              <TableHead className="min-w-[150px]">
+              <TableHead className="min-w-[150px] text-center">
                 {titleForLocale(locale, "结果", "Result")}
               </TableHead>
               <TableHead className="min-w-[170px]">
@@ -648,11 +650,11 @@ export function RequestsTable({
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="align-top">
+                  <TableCell>
                     <ResultCell
                       item={item}
                       locale={locale}
-                      align="left"
+                      align="center"
                       onCancel={onCancel}
                       cancellingId={cancellingId}
                     />
