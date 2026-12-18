@@ -648,7 +648,7 @@ export function RequestsTable({
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="align-top">
                     <ResultCell
                       item={item}
                       locale={locale}
