@@ -57,8 +57,7 @@ export function RequestOutcomeBadge({
       tabIndex={reason ? 0 : undefined}
       className={cn(
         "h-5 gap-control bg-muted/50 px-control text-xs font-normal",
-        isActive &&
-          "bg-primary/5 text-primary dark:bg-primary/20 dark:text-chart-1",
+        isActive && "bg-muted text-muted-foreground",
         isFailure && "bg-muted text-destructive dark:bg-muted",
         status === "succeeded" && !isFailure && "text-foreground/85",
         status === "cancelled" && !isFailure && "text-muted-foreground",
@@ -66,7 +65,7 @@ export function RequestOutcomeBadge({
     >
       {isActive ? (
         <span
-          className="size-1.5 shrink-0 animate-pulse rounded-full bg-current"
+          className="size-1.5 shrink-0 animate-pulse rounded-full bg-muted-foreground"
           aria-hidden="true"
         />
       ) : null}

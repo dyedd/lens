@@ -350,17 +350,31 @@ function CancelPillButton({
 function ResultCell({
   item,
   locale,
+  align,
   onCancel,
   cancellingId,
 }: {
   item: RequestLogItem;
   locale: Locale;
+  align: "left" | "right";
   onCancel?: (id: number) => void;
   cancellingId?: number;
 }) {
   return (
-    <div className="grid min-w-0 justify-items-end gap-relationship text-right">
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-relationship">
+    <div
+      className={cn(
+        "grid min-w-0 gap-relationship",
+        align === "left"
+          ? "justify-items-start text-left"
+          : "justify-items-end text-right",
+      )}
+    >
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-relationship",
+          align === "left" ? "justify-start" : "justify-end",
+        )}
+      >
         <RequestOutcomeBadge
           status={item.lifecycle_status}
           statusCode={item.status_code}
@@ -465,7 +479,7 @@ export function RequestsTable({
               >
                 <div className="flex min-w-0 items-start justify-between gap-field">
                   <ModelCell item={item} />
-                  <ResultCell item={item} locale={locale} />
+                  <ResultCell item={item} locale={locale} align="right" />
                 </div>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-control text-[11px] text-muted-foreground">
                   <span className="whitespace-nowrap font-mono tabular-nums">
@@ -638,6 +652,7 @@ export function RequestsTable({
                     <ResultCell
                       item={item}
                       locale={locale}
+                      align="left"
                       onCancel={onCancel}
                       cancellingId={cancellingId}
                     />
