@@ -118,12 +118,12 @@ def test_fetch_site_models_uses_selected_credentials(
         ),
     }
     assert {item["model_name"]: item["protocol"] for item in response.json()} == {
-        "shared-model": "openai_chat",
-        "only-test-a": "openai_chat",
-        "only-test-b": "openai_chat",
+        "shared-model": "openai_responses",
+        "only-test-a": "openai_responses",
+        "only-test-b": "openai_responses",
         "gpt-5-codex": "openai_chat",
-        "claude-sonnet-4-5": "openai_chat",
-        "gemini-2.5-pro": "openai_chat",
+        "claude-sonnet-4-5": "openai_responses",
+        "gemini-2.5-pro": "openai_responses",
     }
 
 
@@ -485,12 +485,12 @@ def test_fetch_site_models_protocol_baseline(
             "gpt-5-codex": ["openai_chat"],
             "deepseek-v4.1-flash": ["openai_chat"],
             "dual-model": ["openai_chat", "anthropic"],
-            "claude-sonnet-4-5": ["openai_chat"],
-            "deepseek-chat": ["openai_chat"],
-            "glm-5.3-flash": ["openai_chat"],
-            "qwen3": ["openai_chat"],
-            "kimi-k2": ["openai_chat"],
-            "gemini-2.5-pro": ["openai_chat"],
+            "claude-sonnet-4-5": ["openai_responses"],
+            "deepseek-chat": ["openai_responses"],
+            "glm-5.3-flash": ["openai_responses"],
+            "qwen3": ["openai_responses"],
+            "kimi-k2": ["openai_responses"],
+            "gemini-2.5-pro": ["openai_responses"],
             "text-embedding-3-small": ["openai_embedding"],
             "bge-reranker-v2-m3": ["rerank"],
             "gpt-image-1": ["openai_image"],

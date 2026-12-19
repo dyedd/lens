@@ -124,7 +124,7 @@ function ChannelModelsBody({
   const [sortBy, setSortBy] = useState<ModelSort>("name-asc");
   const [newOpen, setNewOpen] = useState(false);
   const [bulkProtocols, setBulkProtocols] = useState<ProtocolKind[]>([
-    "openai_chat",
+    "openai_responses",
   ]);
   const [removeRequest, setRemoveRequest] = useState<string[] | null>(null);
 

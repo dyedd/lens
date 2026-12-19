@@ -26,8 +26,8 @@ NON_CHAT_PROTOCOL_ORDER: tuple[ProtocolKind, ...] = (
 )
 
 _DEFAULT_CHAT_ORDER: tuple[ProtocolKind, ...] = (
-    ProtocolKind.OPENAI_CHAT,
     ProtocolKind.OPENAI_RESPONSES,
+    ProtocolKind.OPENAI_CHAT,
     ProtocolKind.ANTHROPIC,
     ProtocolKind.GEMINI,
 )

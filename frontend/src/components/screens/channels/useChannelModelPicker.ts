@@ -24,6 +24,7 @@ import {
 } from "./channelFormConversion";
 import { modelSourceKey } from "./channelModels";
 import {
+  aggregateModelGroupKey,
   applyDetectedProtocols,
   buildProtocolDetectionTargets,
   captureOriginalModelProtocols,
@@ -65,6 +66,11 @@ export function useChannelModelPicker({
   const [detectionProgress, setDetectionProgress] =
     useState<ProtocolDetectionProgress | null>(null);
   const protocolController = useRef<AbortController | null>(null);
+  const detectModelProtocolsRef = useRef<(keys: string[]) => Promise<void>>(
+    async () => {},
+  );
+  const [pendingAutoDetection, setPendingAutoDetection] =
+    useState<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
     if (sessionKey === null) return;
@@ -268,11 +274,16 @@ export function useChannelModelPicker({
     }
   }
 
-  function importRemoteModels(items: PickerModelItem[]) {
+  function importRemoteModels(items: PickerModelItem[], autoDetect = false) {
     if (protocolController.current || !items.length) return;
     items = [
       ...new Map(items.map((item) => [modelSourceKey(item), item])).values(),
     ];
+    if (autoDetect) {
+      setPendingAutoDetection(
+        new Set(items.map((item) => aggregateModelGroupKey(item.model_name))),
+      );
+    }
     setForm((current) => {
       const configs = rebuildProtocolConfigs(current);
       const enabledByCredential = new Map<string, Map<string, boolean>>();
@@ -471,6 +482,14 @@ export function useChannelModelPicker({
       );
     }
   }
+
+  detectModelProtocolsRef.current = detectModelProtocols;
+  useEffect(() => {
+    if (!pendingAutoDetection?.size) return;
+    const keys = [...pendingAutoDetection];
+    setPendingAutoDetection(null);
+    void detectModelProtocolsRef.current(keys);
+  }, [pendingAutoDetection]);
 
   return {
     fetching,

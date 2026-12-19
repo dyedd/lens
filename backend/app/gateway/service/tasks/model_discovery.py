@@ -72,7 +72,7 @@ def model_list_protocols(
         model.name,
         pinned=ENDPOINT_KIND_PROTOCOLS.get(endpoint_kind),
         declared=declared,
-    ) or (ProtocolKind.OPENAI_CHAT,)
+    ) or (ProtocolKind.OPENAI_RESPONSES,)
 
 
 async def fetch_upstream_model_list(

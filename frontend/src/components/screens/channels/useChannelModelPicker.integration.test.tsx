@@ -119,9 +119,11 @@ function createModelResult() {
 function PickerWorkflow({
   onImport,
   initialForm,
+  autoDetectOnImport = false,
 }: {
   onImport: (items: PickerModelItem[]) => void;
   initialForm: FormState;
+  autoDetectOnImport?: boolean;
 }) {
   const [form, setForm] = useState(initialForm);
   const [remoteOpen, setRemoteOpen] = useState(false);
@@ -190,7 +192,7 @@ function PickerWorkflow({
           onOpenChange={setRemoteOpen}
           onLoad={picker.discoverRemoteCatalog}
           onImport={(items) => {
-            picker.importRemoteModels(items);
+            picker.importRemoteModels(items, autoDetectOnImport);
             onImport(items);
           }}
         />
@@ -230,6 +232,7 @@ async function waitFor(condition: () => boolean) {
 async function renderWorkflow(
   onImport = vi.fn(),
   initialForm = createChannelForm(),
+  autoDetectOnImport = false,
 ) {
   container = document.createElement("div");
   document.body.append(container);
@@ -241,7 +244,11 @@ async function renderWorkflow(
     root?.render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <PickerWorkflow initialForm={initialForm} onImport={onImport} />
+          <PickerWorkflow
+            initialForm={initialForm}
+            onImport={onImport}
+            autoDetectOnImport={autoDetectOnImport}
+          />
         </TooltipProvider>
       </QueryClientProvider>,
     );
@@ -323,10 +330,49 @@ describe("channel model discovery workflow", () => {
     await clickButton("Add selected 1");
 
     expect(fetchModels).not.toHaveBeenCalled();
-    expect(findButton("OpenAI Chat")?.disabled).toBe(false);
+    expect(findButton("OpenAI Responses")?.getAttribute("disabled")).toBe(null);
     expect(findButton("Save")?.disabled).toBe(false);
     expect(screenText("model-protocols")).toBe(
       "protocol-1/credential-primary/model-from-primary:openai_chat|protocol-2/credential-primary/model-from-primary:openai_chat",
+    );
+  });
+
+  it("automatically detects protocols after importing the model list", async () => {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requests.push(url);
+        if (url.endsWith("site-model-protocol-detections")) {
+          const payload =
+            parseRequestBody<SiteModelProtocolDetectionPayload>(init);
+          return Response.json(
+            payload.model_names.map((modelName) =>
+              detectionResult(modelName, ["anthropic"]),
+            ),
+          );
+        }
+        return Response.json(createModelResult());
+      }),
+    );
+
+    await renderWorkflow(vi.fn(), createChannelForm(), true);
+    await clickButton("Fetch model list");
+    await waitFor(() => Boolean(findButton("model-from-primary")));
+    await clickButton("model-from-primary");
+    await clickButton("Add selected 1");
+    await waitFor(
+      () =>
+        screenText("model-protocols") ===
+        "protocol-1/credential-primary/model-from-primary:anthropic|protocol-2/credential-primary/model-from-primary:anthropic",
+    );
+
+    expect(
+      requests.filter((url) => url.endsWith("site-model-protocol-detections")),
+    ).toHaveLength(2);
+    expect(screenText("model-protocols")).toBe(
+      "protocol-1/credential-primary/model-from-primary:anthropic|protocol-2/credential-primary/model-from-primary:anthropic",
     );
   });
 
