@@ -667,3 +667,19 @@ def test_clear_request_logs_removes_saved_logs(
     assert response.status_code == 204
     page = client.get("/api/admin/request-logs/page", headers=admin_headers)
     assert page.json()["total"] == 0
+
+
+def test_delete_selected_request_logs_removes_terminal_logs(
+    client, admin_headers, app_state
+) -> None:
+    log = seed_request_log(app_state)
+
+    response = client.post(
+        "/api/admin/request-logs-batch-delete",
+        headers=admin_headers,
+        json={"ids": [log.id]},
+    )
+
+    assert response.status_code == 204
+    page = client.get("/api/admin/request-logs/page", headers=admin_headers)
+    assert page.json()["total"] == 0

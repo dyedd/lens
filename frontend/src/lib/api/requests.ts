@@ -275,3 +275,10 @@ export async function requestLogDetail(
   }
   return value;
 }
+
+export async function deleteRequestLogs(ids: number[]): Promise<void> {
+  await apiRequest<unknown>("/admin/request-logs-batch-delete", {
+    method: "POST",
+    body: JSON.stringify({ ids }),
+  });
+}

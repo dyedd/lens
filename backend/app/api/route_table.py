@@ -45,6 +45,7 @@ from ..gateway.service.admin.overview import (
 from ..gateway.service.admin.request_logs import (
     cancel_request,
     clear_request_logs,
+    delete_request_logs,
     get_request_log_detail,
     list_request_log_filter_options,
     list_request_logs,
@@ -321,6 +322,12 @@ def register_overview(app: APIRouter) -> None:
 
 
 def register_request_logs(app: APIRouter) -> None:
+    app.add_api_route(
+        "/api/admin/request-logs-batch-delete",
+        delete_request_logs,
+        methods=["POST"],
+        status_code=204,
+    )
     app.add_api_route(
         "/api/admin/request-logs/filter-options",
         list_request_log_filter_options,

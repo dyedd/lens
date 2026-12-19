@@ -99,6 +99,7 @@ type Props = {
   onCancel: (id: number) => void;
   cancellingId?: number;
   onCancelSelected: (ids: number[]) => void;
+  onDeleteSelected: (ids: number[]) => void;
 };
 
 export function RequestsOverview({
@@ -149,6 +150,7 @@ export function RequestsOverview({
   onCancel,
   cancellingId,
   onCancelSelected,
+  onDeleteSelected,
 }: Props) {
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const displayPage = page + 1;
@@ -621,6 +623,7 @@ export function RequestsOverview({
         onCancel={onCancel}
         cancellingId={cancellingId}
         onCancelSelected={onCancelSelected}
+        onDeleteSelected={onDeleteSelected}
       />
 
       <ConfirmDeleteDialog

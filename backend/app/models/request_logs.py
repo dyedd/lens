@@ -135,6 +135,10 @@ class RequestLogFilters(StrictBaseModel):
     privacy: RequestLogPrivacyFilter | None = None
 
 
+class RequestLogDeleteRequest(StrictBaseModel):
+    ids: list[int] = Field(min_length=1, max_length=100)
+
+
 class RequestLogFilterOptions(StrictBaseModel):
     channels: list[RequestLogFilterOption] = Field(default_factory=list)
     gateway_keys: list[RequestLogFilterOption] = Field(default_factory=list)

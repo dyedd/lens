@@ -6,12 +6,14 @@ import {
   CircleDot,
   LoaderCircle,
   ShieldCheck,
+  Trash2,
   X,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { SelectionActionBar } from "@/components/ui/SelectionActionBar";
 import {
   Table,
@@ -55,6 +57,7 @@ type Props = {
   onCancel: (id: number) => void;
   cancellingId?: number;
   onCancelSelected: (ids: number[]) => void;
+  onDeleteSelected: (ids: number[]) => void;
 };
 
 function isRunning(item: RequestLogItem) {
@@ -462,17 +465,20 @@ export function RequestsTable({
   onCancel,
   cancellingId,
   onCancelSelected,
+  onDeleteSelected,
 }: Props) {
   const hasRunning = items.some(isRunning);
   const [now, setNow] = useState(() => Date.now());
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const cancellableItems = useMemo(() => items.filter(isCancellable), [items]);
-  const selectedCancellableIds = selectedIds.filter((id) =>
-    cancellableItems.some((item) => item.id === id),
-  );
-  const allSelected =
-    cancellableItems.length > 0 &&
-    selectedCancellableIds.length === cancellableItems.length;
+  const [deleteIds, setDeleteIds] = useState<number[]>([]);
+  const selectedItems = items.filter((item) => selectedIds.includes(item.id));
+  const selectedCancellableIds = selectedItems
+    .filter(isCancellable)
+    .map((item) => item.id);
+  const selectedTerminalIds = selectedItems
+    .filter((item) => !isRunning(item))
+    .map((item) => item.id);
+  const allSelected = items.length > 0 && selectedItems.length === items.length;
   useEffect(() => {
     if (!hasRunning) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -483,24 +489,59 @@ export function RequestsTable({
     <>
       <SelectionActionBar
         locale={locale}
-        count={selectedCancellableIds.length}
+        count={selectedItems.length}
         onClear={() => setSelectedIds([])}
         className="mb-control"
       >
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="h-7 gap-control border-destructive/30 bg-destructive/10 px-control text-xs text-destructive hover:bg-destructive/15"
-          onClick={() => {
-            onCancelSelected(selectedCancellableIds);
-            setSelectedIds([]);
-          }}
-        >
-          <X className="size-3" />
-          {titleForLocale(locale, "取消选中", "Cancel selected")}
-        </Button>
+        {selectedCancellableIds.length > 0 ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="h-7 gap-control border-destructive/30 bg-destructive/10 px-control text-xs text-destructive hover:bg-destructive/15"
+            onClick={() => {
+              onCancelSelected(selectedCancellableIds);
+              setSelectedIds([]);
+            }}
+          >
+            <X className="size-3" />
+            {titleForLocale(locale, "取消运行中", "Cancel running")}
+          </Button>
+        ) : null}
+        {selectedTerminalIds.length > 0 ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="h-7 gap-control border-destructive/30 bg-destructive/10 px-control text-xs text-destructive hover:bg-destructive/15"
+            onClick={() => {
+              setDeleteIds(selectedTerminalIds);
+              setSelectedIds([]);
+            }}
+          >
+            <Trash2 className="size-3" />
+            {titleForLocale(locale, "删除已结束", "Delete finished")}
+          </Button>
+        ) : null}
       </SelectionActionBar>
+      <ConfirmDeleteDialog
+        open={deleteIds.length > 0}
+        locale={locale}
+        title={titleForLocale(locale, "删除请求日志", "Delete request logs")}
+        description={titleForLocale(
+          locale,
+          `将永久删除 ${deleteIds.length} 条已结束请求日志。`,
+          `Permanently delete ${deleteIds.length} finished request logs.`,
+        )}
+        isBusy={false}
+        onOpenChange={(open) => {
+          if (!open) setDeleteIds([]);
+        }}
+        onConfirm={() => {
+          onDeleteSelected(deleteIds);
+          setDeleteIds([]);
+        }}
+      />
       <div className="space-y-control md:hidden">
         {loading && items.length === 0 ? (
           <p className="rounded-xl bg-muted/40 px-field py-page text-center text-sm text-muted-foreground">
@@ -527,27 +568,22 @@ export function RequestsTable({
               className="relative rounded-xl border border-border/70 bg-card p-field"
             >
               <div className="flex items-start gap-control">
-                <span
-                  className="mt-0.5 flex size-4 shrink-0 items-center justify-center"
-                  aria-hidden={!isCancellable(item)}
-                >
-                  {isCancellable(item) ? (
-                    <Checkbox
-                      checked={selectedCancellableIds.includes(item.id)}
-                      onCheckedChange={(checked) =>
-                        setSelectedIds((ids) =>
-                          checked
-                            ? [...new Set([...ids, item.id])]
-                            : ids.filter((id) => id !== item.id),
-                        )
-                      }
-                      aria-label={titleForLocale(
-                        locale,
-                        `选择请求 ${item.id}`,
-                        `Select request ${item.id}`,
-                      )}
-                    />
-                  ) : null}
+                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+                  <Checkbox
+                    checked={selectedIds.includes(item.id)}
+                    onCheckedChange={(checked) =>
+                      setSelectedIds((ids) =>
+                        checked
+                          ? [...new Set([...ids, item.id])]
+                          : ids.filter((id) => id !== item.id),
+                      )
+                    }
+                    aria-label={titleForLocale(
+                      locale,
+                      `选择请求 ${item.id}`,
+                      `Select request ${item.id}`,
+                    )}
+                  />
                 </span>
                 <button
                   type="button"
@@ -641,7 +677,7 @@ export function RequestsTable({
                     checked={allSelected}
                     onCheckedChange={(checked) =>
                       setSelectedIds(
-                        checked ? cancellableItems.map((item) => item.id) : [],
+                        checked ? items.map((item) => item.id) : [],
                       )
                     }
                     aria-label={titleForLocale(
@@ -721,24 +757,22 @@ export function RequestsTable({
                     <div className="grid min-w-0 gap-relationship">
                       <div className="flex min-w-0 items-center gap-control">
                         <span className="flex size-4 shrink-0 items-center justify-center">
-                          {isCancellable(item) ? (
-                            <Checkbox
-                              checked={selectedCancellableIds.includes(item.id)}
-                              onCheckedChange={(checked) =>
-                                setSelectedIds((ids) =>
-                                  checked
-                                    ? [...new Set([...ids, item.id])]
-                                    : ids.filter((id) => id !== item.id),
-                                )
-                              }
-                              onClick={(event) => event.stopPropagation()}
-                              aria-label={titleForLocale(
-                                locale,
-                                `选择请求 ${item.id}`,
-                                `Select request ${item.id}`,
-                              )}
-                            />
-                          ) : null}
+                          <Checkbox
+                            checked={selectedIds.includes(item.id)}
+                            onCheckedChange={(checked) =>
+                              setSelectedIds((ids) =>
+                                checked
+                                  ? [...new Set([...ids, item.id])]
+                                  : ids.filter((id) => id !== item.id),
+                              )
+                            }
+                            onClick={(event) => event.stopPropagation()}
+                            aria-label={titleForLocale(
+                              locale,
+                              `选择请求 ${item.id}`,
+                              `Select request ${item.id}`,
+                            )}
+                          />
                         </span>
                         <Button
                           type="button"

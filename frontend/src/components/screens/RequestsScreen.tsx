@@ -93,6 +93,7 @@ export function RequestsScreen() {
         onCancelSelected={(ids) => {
           for (const id of ids) screen.cancelRequest.mutate(id);
         }}
+        onDeleteSelected={(ids) => screen.deleteSelectedRequestLogs.mutate(ids)}
       />
       <RequestLogDetailSheet
         item={selectedItem}
