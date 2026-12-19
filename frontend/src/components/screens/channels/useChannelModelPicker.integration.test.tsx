@@ -649,7 +649,27 @@ describe("channel model protocol detection workflow", () => {
       },
     ]);
     expect(successSpy).toHaveBeenCalledWith(
-      "Verified and filled protocols for 1 models; save to apply",
+      "Protocols detected (1/1). Save to apply.",
+    );
+  });
+
+  it("counts the same model on two addresses as two detection targets", async () => {
+    const form = createChannelForm();
+    for (const config of form.protocolConfigs) {
+      config.models = [createFormModel("credential-primary", "shared-model")];
+    }
+    const successSpy = vi.spyOn(toast, "success");
+    const detect = vi.fn(async () =>
+      Response.json([detectionResult("shared-model", ["anthropic"])]),
+    );
+    vi.stubGlobal("fetch", detect);
+
+    await renderWorkflow(vi.fn(), form);
+    await clickButton("Probe shared-model upstream protocol");
+    await waitFor(() => successSpy.mock.calls.length > 0);
+    expect(detect).toHaveBeenCalledTimes(2);
+    expect(successSpy).toHaveBeenCalledWith(
+      "Protocols detected (2/2). Save to apply.",
     );
   });
 
@@ -763,7 +783,7 @@ describe("channel model protocol detection workflow", () => {
       "protocol-main/cred-1/model-11:openai_chat",
     );
     expect(warningSpy).toHaveBeenCalledWith(
-      "Verified 1 models; 11 unverified kept as-is",
+      "Protocols detected (1/12). Other settings kept.",
       { description: "Upstream timeout" },
     );
   });

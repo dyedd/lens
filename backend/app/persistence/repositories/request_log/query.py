@@ -119,12 +119,19 @@ def credential_values(
 def to_request_log(
     entity: RequestLogEntity,
     *,
+    attempts: list[dict[str, Any]] | None = None,
+    privacy_summary: list[PrivacyHit] | None = None,
     gateway_key_remark: str | None = None,
     gateway_has_multiple_keys: bool = False,
     channel_has_multiple_credentials: bool = False,
     credential_metadata: dict[tuple[str, str], tuple[str, int]] | None = None,
 ) -> RequestLogItem:
-    attempts = parse_attempts_json(entity.attempts_json)
+    if attempts is None:
+        attempts = parse_attempts_json(entity.attempts_json)
+    if privacy_summary is None:
+        privacy_summary = load_json_column(
+            entity.privacy_summary_json, _PRIVACY_HITS, "privacy_summary_json"
+        )
     primary = primary_attempt(attempts, entity.channel_id)
     credential_id, credential_name, credential_number = credential_values(
         entity.channel_id,
@@ -134,9 +141,6 @@ def to_request_log(
     )
     reasoning_effort = entity.reasoning_effort or clean_reasoning_effort(
         primary.get("reasoning_effort")
-    )
-    privacy_summary = load_json_column(
-        entity.privacy_summary_json, _PRIVACY_HITS, "privacy_summary_json"
     )
     privacy_action = (
         privacy_summary[0].action
@@ -229,37 +233,6 @@ def to_request_log_attempt(
         channel_credential_counts.get(str(item.get("channel_id") or ""), 0) > 1
     )
     return RequestLogAttempt(**payload)
-
-
-def to_request_log_detail(
-    entity: RequestLogEntity,
-    *,
-    gateway_key_remark: str | None = None,
-    gateway_has_multiple_keys: bool = False,
-    channel_has_multiple_credentials: bool = False,
-    credential_metadata: dict[tuple[str, str], tuple[str, int]] | None = None,
-    channel_credential_counts: dict[str, int] | None = None,
-) -> RequestLogDetail:
-    resolved_metadata = credential_metadata or {}
-    resolved_counts = channel_credential_counts or {}
-    return RequestLogDetail(
-        **to_request_log(
-            entity,
-            gateway_key_remark=gateway_key_remark,
-            gateway_has_multiple_keys=gateway_has_multiple_keys,
-            channel_has_multiple_credentials=channel_has_multiple_credentials,
-            credential_metadata=resolved_metadata,
-        ).model_dump(),
-        request_content=entity.request_content,
-        response_content=entity.response_content,
-        privacy_summary=load_json_column(
-            entity.privacy_summary_json, _PRIVACY_HITS, "privacy_summary_json"
-        ),
-        attempts=[
-            to_request_log_attempt(item, resolved_metadata, resolved_counts)
-            for item in parse_attempts_json(entity.attempts_json)
-        ],
-    )
 
 
 def parse_attempts_json(raw_value: str | None) -> list[dict[str, Any]]:
@@ -813,8 +786,9 @@ class RequestLogQueries:
             gateway_has_multiple_keys = await self.hydrator.gateway_has_multiple_keys(
                 session
             )
+            attempts = parse_attempts_json(entity.attempts_json)
             channel_ids = [entity.channel_id]
-            for attempt in parse_attempts_json(entity.attempts_json):
+            for attempt in attempts:
                 attempt_channel_id = attempt.get("channel_id")
                 if isinstance(attempt_channel_id, str):
                     channel_ids.append(attempt_channel_id)
@@ -824,14 +798,29 @@ class RequestLogQueries:
             ) = await self.hydrator.request_log_channel_credentials(
                 session, channel_ids
             )
-            return to_request_log_detail(
-                entity,
-                gateway_key_remark=remarks.get(entity.gateway_key_id or ""),
-                gateway_has_multiple_keys=gateway_has_multiple_keys,
-                channel_has_multiple_credentials=credential_counts.get(
-                    entity.channel_id or "", 0
-                )
-                > 1,
-                credential_metadata=credential_metadata,
-                channel_credential_counts=credential_counts,
+            privacy_summary = load_json_column(
+                entity.privacy_summary_json,
+                _PRIVACY_HITS,
+                "privacy_summary_json",
+            )
+            return RequestLogDetail(
+                **to_request_log(
+                    entity,
+                    attempts=attempts,
+                    privacy_summary=privacy_summary,
+                    gateway_key_remark=remarks.get(entity.gateway_key_id or ""),
+                    gateway_has_multiple_keys=gateway_has_multiple_keys,
+                    channel_has_multiple_credentials=credential_counts.get(
+                        entity.channel_id or "", 0
+                    )
+                    > 1,
+                    credential_metadata=credential_metadata,
+                ).model_dump(),
+                request_content=entity.request_content,
+                response_content=entity.response_content,
+                privacy_summary=privacy_summary,
+                attempts=[
+                    to_request_log_attempt(item, credential_metadata, credential_counts)
+                    for item in attempts
+                ],
             )

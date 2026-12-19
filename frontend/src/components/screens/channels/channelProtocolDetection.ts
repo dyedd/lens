@@ -39,7 +39,6 @@ export type ProtocolDetectionTarget = {
 export type ChunkDetectionOutcome = {
   detectedByModel: Map<string, ProtocolKind[]>;
   aborted: boolean;
-  unverifiedCount: number;
   firstReason: string;
 };
 
@@ -164,23 +163,23 @@ export function captureOriginalModelProtocols(
 
 export function parseProtocolDetectionChunk(
   values: SiteModelProtocolDetectionResult[],
-  chunkSize: number,
+  modelNames: string[],
   endpointKind: SiteBaseUrlKind,
 ): ChunkDetectionOutcome {
   const detectedByModel = new Map<string, ProtocolKind[]>();
   let aborted = false;
-  let unverifiedCount = 0;
   let firstReason = "";
 
   for (const item of values) {
+    const modelName = item.model_name.trim();
+    if (!modelNames.includes(modelName)) continue;
     const validProtocols = Array.from(new Set(item.protocols)).filter(
       (protocol) => endpointSupportsProtocol(endpointKind, [protocol]),
     );
     if (item.status === "detected" && validProtocols.length > 0) {
-      detectedByModel.set(item.model_name.trim(), validProtocols);
+      detectedByModel.set(modelName, validProtocols);
       continue;
     }
-    unverifiedCount += 1;
     if (item.status === "aborted") {
       aborted = true;
     }
@@ -189,9 +188,7 @@ export function parseProtocolDetectionChunk(
       firstReason = reason;
     }
   }
-  unverifiedCount += Math.max(0, chunkSize - values.length);
-
-  return { detectedByModel, aborted, unverifiedCount, firstReason };
+  return { detectedByModel, aborted, firstReason };
 }
 
 export function applyDetectedProtocols(
@@ -233,18 +230,19 @@ export function applyDetectedProtocols(
 
 export function formatProtocolDetectionToast(
   detectedCount: number,
-  unverifiedCount: number,
+  total: number,
   firstReason: string,
   locale: Locale,
 ): ProtocolDetectionToast {
   const description = firstReason || undefined;
-  if (detectedCount > 0 && unverifiedCount === 0) {
+  const progress = `${detectedCount}/${total}`;
+  if (detectedCount === total) {
     return {
       kind: "success",
       message:
         locale === "zh-CN"
-          ? `已实测并填充 ${detectedCount} 个模型的协议，保存后生效`
-          : `Verified and filled protocols for ${detectedCount} models; save to apply`,
+          ? `已识别协议 ${progress}，保存后生效`
+          : `Protocols detected (${progress}). Save to apply.`,
     };
   }
   if (detectedCount > 0) {
@@ -252,8 +250,8 @@ export function formatProtocolDetectionToast(
       kind: "warning",
       message:
         locale === "zh-CN"
-          ? `已实测填充 ${detectedCount} 个模型，${unverifiedCount} 个未确认并保留原配置`
-          : `Verified ${detectedCount} models; ${unverifiedCount} unverified kept as-is`,
+          ? `已识别协议 ${progress}，其余保留原配置`
+          : `Protocols detected (${progress}). Other settings kept.`,
       description,
     };
   }
@@ -261,8 +259,8 @@ export function formatProtocolDetectionToast(
     kind: "warning",
     message:
       locale === "zh-CN"
-        ? "未能实测确认所选模型的协议，已保留当前配置"
-        : "Could not verify protocols for the selected models; current settings were kept",
+        ? "未识别出协议，已保留原配置"
+        : "Could not detect protocols. Current settings kept.",
     description,
   };
 }
