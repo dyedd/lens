@@ -26,12 +26,12 @@ export function SelectionActionBar({
       role="region"
       aria-label={titleForLocale(locale, "已选操作", "Selected actions")}
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/70 px-3 py-1.5 text-[13px]",
+        "flex flex-wrap items-center justify-between gap-control rounded-xl border border-border/80 bg-muted/70 px-field py-control text-[13px]",
         className,
       )}
     >
-      <div className="flex items-center gap-2">
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground">
+      <div className="flex items-center gap-control">
+        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-primary px-control text-xs font-medium tabular-nums text-primary-foreground">
           {count}
         </span>
         <span className="font-medium text-foreground">
@@ -42,7 +42,7 @@ export function SelectionActionBar({
             type="button"
             variant="ghost"
             size="xs"
-            className="h-6 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+            className="h-6 gap-relationship px-control text-xs text-muted-foreground hover:text-foreground"
             onClick={onClear}
           >
             <X className="size-3" />
@@ -51,7 +51,9 @@ export function SelectionActionBar({
         ) : null}
       </div>
       {children ? (
-        <div className="flex flex-wrap items-center gap-1">{children}</div>
+        <div className="flex flex-wrap items-center gap-relationship">
+          {children}
+        </div>
       ) : null}
     </div>
   );

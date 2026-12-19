@@ -40,7 +40,7 @@ function SettingsHeaderActions({
 
   return (
     <DashboardHeaderActions>
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex items-center justify-end gap-control">
         {settings.hasSaveError && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -99,13 +99,13 @@ export function SettingsScreen() {
           showRefresh={activeTab !== "cronjobs"}
         />
       )}
-      <section className="mx-auto min-w-0 max-w-[1320px] space-y-5">
+      <section className="mx-auto min-w-0 max-w-[1320px] space-y-panel">
         <PageHeader title={titleForLocale(locale, "设置", "Settings")} />
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
           orientation="horizontal"
-          className="flex min-w-0 flex-col gap-6"
+          className="flex min-w-0 flex-col gap-region"
         >
           <SettingsNavigation tabs={settingsTabs} />
           <div className="min-w-0">

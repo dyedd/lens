@@ -122,7 +122,7 @@ export function ChannelModelsTable({
               key={model.key}
               data-state={selected.has(model.key) ? "selected" : undefined}
             >
-              <TableCell className="w-[44px] py-1.5 text-center">
+              <TableCell className="w-[44px] py-control text-center">
                 <div className="flex h-7 items-center justify-center">
                   <Checkbox
                     checked={selected.has(model.key)}
@@ -137,7 +137,7 @@ export function ChannelModelsTable({
                   />
                 </div>
               </TableCell>
-              <TableCell className="py-1.5">
+              <TableCell className="py-control">
                 <div className="flex h-7 items-center">
                   <Switch
                     size="sm"
@@ -148,8 +148,8 @@ export function ChannelModelsTable({
                   />
                 </div>
               </TableCell>
-              <TableCell className="max-w-[220px] py-1.5 font-mono text-[13px] font-medium text-foreground">
-                <div className="flex min-h-7 min-w-0 items-center gap-1.5">
+              <TableCell className="max-w-[220px] py-control font-mono text-[13px] font-medium text-foreground">
+                <div className="flex min-h-7 min-w-0 items-center gap-control">
                   <TruncatedTooltip
                     content={model.modelName}
                     contentClassName="max-w-sm break-all"
@@ -168,20 +168,20 @@ export function ChannelModelsTable({
                   </TruncatedTooltip>
                 ) : null}
               </TableCell>
-              <TableCell className="w-[150px] py-1.5">
+              <TableCell className="w-[150px] py-control">
                 <ModelKeyBadges
                   model={model}
                   showBaseUrl={hasMultipleBaseUrls}
                   locale={locale}
                 />
               </TableCell>
-              <TableCell className="w-[160px] py-1.5">
-                <div className="flex items-center gap-0.5">
+              <TableCell className="w-[160px] py-control">
+                <div className="flex items-center gap-relationship">
                   <ProtocolDropdown
                     value={model.protocols}
                     locale={locale}
                     disabled={detecting}
-                    className="h-7 min-h-7 min-w-0 max-w-[116px] flex-1 gap-1 px-2 py-0 text-[13px] leading-4 has-[>svg]:px-2"
+                    className="h-7 min-h-7 min-w-0 max-w-[116px] flex-1 gap-relationship px-control py-0 text-[13px] leading-4 has-[>svg]:px-control"
                     onChange={(protocols) =>
                       onUpdateProtocols(model.key, protocols)
                     }
@@ -212,7 +212,7 @@ export function ChannelModelsTable({
                   </Tooltip>
                 </div>
               </TableCell>
-              <TableCell className="w-[128px] min-w-[128px] py-1.5">
+              <TableCell className="w-[128px] min-w-[128px] py-control">
                 <ContextWindowInput
                   key={model.contextWindow ?? "auto"}
                   model={model}
@@ -222,8 +222,8 @@ export function ChannelModelsTable({
                   }
                 />
               </TableCell>
-              <TableCell className="w-[72px] py-1.5">
-                <div className="flex h-7 items-center justify-end gap-0.5">
+              <TableCell className="w-[72px] py-control">
+                <div className="flex h-7 items-center justify-end gap-relationship">
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <span className="inline-flex">
@@ -340,7 +340,7 @@ function ContextWindowInput({
     : "Leave empty for the upstream to decide";
 
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="flex items-center gap-relationship">
       <Tooltip>
         <TooltipTrigger asChild>
           <Input
@@ -353,7 +353,7 @@ function ContextWindowInput({
                 ? `${model.modelName} 上下文窗口`
                 : `${model.modelName} context window`
             }
-            className="h-7 px-2 font-mono text-[13px] placeholder:font-sans"
+            className="h-7 px-control font-mono text-[13px] placeholder:font-sans"
             onChange={(event) => setDraft(event.target.value)}
             onBlur={commit}
             onKeyDown={(event) => {

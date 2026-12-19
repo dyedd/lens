@@ -23,10 +23,10 @@ const buttonVariants = cva(
       },
       size: {
         default:
-          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        xs: "h-6 gap-1 px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        sm: "h-7 gap-1 px-2.5 text-[13px] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+          "h-8 gap-control px-field has-data-[icon=inline-end]:pr-control has-data-[icon=inline-start]:pl-control",
+        xs: "h-6 gap-relationship px-control text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-control has-data-[icon=inline-start]:pl-control [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "h-7 gap-relationship px-field text-[13px] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-control has-data-[icon=inline-start]:pl-control [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "h-9 gap-control px-field has-data-[icon=inline-end]:pr-control has-data-[icon=inline-start]:pl-control",
         icon: "size-8",
         "icon-xs":
           "size-6 in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5",

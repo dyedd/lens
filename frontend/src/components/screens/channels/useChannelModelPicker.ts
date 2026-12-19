@@ -354,7 +354,6 @@ export function useChannelModelPicker({
     return true;
   }
 
-  /** Probes selected models sequentially by URL and applies only verified protocols. */
   async function detectModelProtocols(keys: string[]) {
     if (protocolController.current || !keys.length) return;
     const selected = new Set(keys);
@@ -384,9 +383,8 @@ export function useChannelModelPicker({
     setDetectionProgress({ completed: 0, total: totalProbes });
     const { signal } = controller;
 
-    const detectedModels = new Set<string>();
+    let detectedCount = 0;
     let completed = 0;
-    let unverifiedCount = 0;
     let firstReason = "";
 
     try {
@@ -414,9 +412,7 @@ export function useChannelModelPicker({
             );
           } catch (error) {
             if (signal.aborted) return;
-            const remaining = target.modelNames.length - offset;
-            unverifiedCount += remaining;
-            completed += remaining;
+            completed += target.modelNames.length - offset;
             firstReason ||= getApiErrorMessage(error, "");
             setDetectionProgress({ completed, total: totalProbes });
             break;
@@ -425,15 +421,12 @@ export function useChannelModelPicker({
 
           const outcome = parseProtocolDetectionChunk(
             values,
-            chunk.length,
+            chunk,
             target.endpointKind,
           );
-          unverifiedCount += outcome.unverifiedCount;
           firstReason ||= outcome.firstReason;
           if (outcome.detectedByModel.size > 0) {
-            for (const name of outcome.detectedByModel.keys()) {
-              detectedModels.add(name);
-            }
+            detectedCount += outcome.detectedByModel.size;
             setForm((current) =>
               signal.aborted
                 ? current
@@ -447,15 +440,11 @@ export function useChannelModelPicker({
             );
           }
 
-          if (outcome.aborted) {
-            const skipped = target.modelNames.length - (offset + chunk.length);
-            unverifiedCount += skipped;
-            completed += chunk.length + skipped;
-            setDetectionProgress({ completed, total: totalProbes });
-            break;
-          }
-          completed += chunk.length;
+          completed += outcome.aborted
+            ? target.modelNames.length - offset
+            : chunk.length;
           setDetectionProgress({ completed, total: totalProbes });
+          if (outcome.aborted) break;
         }
       }
     } finally {
@@ -468,8 +457,8 @@ export function useChannelModelPicker({
     if (signal.aborted) return;
 
     const summary = formatProtocolDetectionToast(
-      detectedModels.size,
-      unverifiedCount,
+      detectedCount,
+      totalProbes,
       firstReason,
       locale,
     );

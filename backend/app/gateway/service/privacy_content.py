@@ -105,10 +105,12 @@ def transform_latest_content(
     ):
         current_start = 0
     elif protocol == ProtocolKind.OPENAI_CHAT:
-        while current_start > 0 and entries[current_start - 1].get("role") in {
-            "tool",
-            "function",
-        }:
+        while current_start > 0:
+            previous_entry = entries[current_start - 1]
+            if not isinstance(previous_entry, dict) or previous_entry.get(
+                "role"
+            ) not in {"tool", "function"}:
+                break
             current_start -= 1
 
     remaining = {key: value for key, value in body.items() if key != field}

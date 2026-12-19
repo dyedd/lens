@@ -38,15 +38,15 @@ export function JsonField({
       )}
       style={{ height }}
     >
-      <div className="flex h-8 items-center justify-between border-b border-input/40 bg-muted/35 px-2">
+      <div className="flex h-8 items-center justify-between border-b border-input/40 bg-muted/35 px-control">
         <span className="font-mono text-xs text-muted-foreground">JSON</span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-control">
           {actions}
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-xs"
+            className="h-6 px-control text-xs"
             disabled={disabled}
             onClick={() => {
               const next = formatJson(value.trim());
@@ -68,7 +68,7 @@ export function JsonField({
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-[calc(100%-2rem)] w-full resize-none border-0 bg-transparent px-3 py-2 font-mono text-xs leading-5 outline-none placeholder:font-sans placeholder:text-muted-foreground"
+        className="h-[calc(100%-2rem)] w-full resize-none border-0 bg-transparent px-field py-control font-mono text-xs leading-5 outline-none placeholder:font-sans placeholder:text-muted-foreground"
       />
     </div>
   );

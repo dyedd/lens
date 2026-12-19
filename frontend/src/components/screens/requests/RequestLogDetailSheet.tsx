@@ -114,7 +114,7 @@ function DetailRow({
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-3 border-b border-border/50 py-2.5 last:border-b-0">
+    <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-field border-b border-border/50 py-field last:border-b-0">
       <p className="text-xs text-muted-foreground">{label}</p>
       <div
         className={cn(
@@ -132,12 +132,14 @@ function DetailBlock({
   title,
   children,
 }: {
-  title: string;
+  title?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-1.5">
-      <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
+    <section className={title ? "space-y-control" : undefined}>
+      {title ? (
+        <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
+      ) : null}
       <div>{children}</div>
     </section>
   );
@@ -178,15 +180,15 @@ function AttemptErrorValue({
   const [showRaw, setShowRaw] = useState(false);
   const parsed = parseErrorDetail(message);
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <div className="space-y-control">
+      <div className="flex flex-wrap items-baseline justify-between gap-control">
         <span className="break-words text-foreground/90">{parsed.summary}</span>
         {parsed.cooldownNote || parsed.hasRawDetail ? (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-control">
             {parsed.cooldownNote ? (
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 font-mono text-[11px] font-normal"
+                className="h-5 bg-muted/50 px-control font-mono text-[11px] font-normal"
               >
                 {parsed.cooldownNote}
               </Badge>
@@ -197,7 +199,7 @@ function AttemptErrorValue({
                 variant="ghost"
                 size="xs"
                 onClick={() => setShowRaw((prev) => !prev)}
-                className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground"
+                className="h-5 px-control text-[11px] font-normal text-muted-foreground"
               >
                 {showRaw
                   ? titleForLocale(locale, "收起原文", "Hide raw")
@@ -208,7 +210,7 @@ function AttemptErrorValue({
         ) : null}
       </div>
       {showRaw && parsed.hasRawDetail ? (
-        <pre className="max-h-40 overflow-auto rounded-md bg-muted/45 p-2 font-mono text-[11px] leading-4 text-foreground/80">
+        <pre className="max-h-40 overflow-auto rounded-md bg-muted/45 p-control font-mono text-[11px] leading-4 text-foreground/80">
           <code>{parsed.rawDisplay}</code>
         </pre>
       ) : null}
@@ -298,9 +300,9 @@ function FailureSummaryBlock({
   const attemptCount = detail?.attempts.length ?? record.attempt_count;
 
   return (
-    <section className="space-y-2.5 rounded-xl bg-muted/45 p-3.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+    <section className="space-y-field rounded-xl bg-muted/45 p-section">
+      <div className="flex items-center justify-between gap-field">
+        <div className="flex items-center gap-control text-xs font-medium text-foreground">
           <AlertCircle className="size-3.5 shrink-0 text-destructive" />
           <span>{titleForLocale(locale, "失败原因", "Failure summary")}</span>
           {attemptCount > 1 ? (
@@ -320,7 +322,7 @@ function FailureSummaryBlock({
             variant="ghost"
             size="xs"
             onClick={onOpenRouting}
-            className="-mr-1.5 h-6 gap-1 px-1.5 font-normal text-muted-foreground"
+            className="-mr-control h-6 gap-relationship px-control font-normal text-muted-foreground"
           >
             <span>
               {titleForLocale(locale, "查看路由与尝试", "View attempts")}
@@ -337,14 +339,14 @@ function FailureSummaryBlock({
           return (
             <div
               key={entry.key}
-              className="space-y-1 py-2 first:pt-0 last:pb-0"
+              className="space-y-relationship py-control first:pt-0 last:pb-0"
             >
               {entry.channel ||
               entry.statusCode != null ||
               entry.cooldownNote ||
               canToggleRaw ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-control">
+                  <div className="flex flex-wrap items-center gap-control">
                     {entry.channel ? (
                       <span className="text-xs font-medium text-foreground">
                         {entry.channel}
@@ -353,14 +355,14 @@ function FailureSummaryBlock({
                     {entry.skipped ? (
                       <Badge
                         variant="secondary"
-                        className="h-5 px-1.5 text-[11px] font-normal"
+                        className="h-5 bg-muted/50 px-control text-[11px] font-normal"
                       >
                         {titleForLocale(locale, "冷却跳过", "Skipped")}
                       </Badge>
                     ) : entry.statusCode != null ? (
                       <Badge
                         variant="destructive"
-                        className="h-5 px-1.5 font-mono text-[11px] font-normal tabular-nums"
+                        className="h-5 border-destructive/40 bg-card px-control font-mono text-[11px] font-normal tabular-nums"
                       >
                         {entry.statusCode}
                       </Badge>
@@ -368,7 +370,7 @@ function FailureSummaryBlock({
                     {entry.cooldownNote ? (
                       <Badge
                         variant="secondary"
-                        className="h-5 px-1.5 font-mono text-[11px] font-normal"
+                        className="h-5 bg-muted/50 px-control font-mono text-[11px] font-normal"
                       >
                         {entry.cooldownNote}
                       </Badge>
@@ -382,7 +384,7 @@ function FailureSummaryBlock({
                       onClick={() =>
                         setExpandedKey(isExpanded ? null : entry.key)
                       }
-                      className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground"
+                      className="h-5 px-control text-[11px] font-normal text-muted-foreground"
                     >
                       {isExpanded
                         ? titleForLocale(locale, "收起原文", "Hide raw")
@@ -395,7 +397,7 @@ function FailureSummaryBlock({
                 {entry.summary}
               </p>
               {isExpanded && entry.hasRawDetail ? (
-                <pre className="max-h-40 overflow-auto rounded-md bg-background/70 p-2 font-mono text-[11px] leading-4 text-foreground/80">
+                <pre className="max-h-40 overflow-auto rounded-md bg-background/70 p-control font-mono text-[11px] leading-4 text-foreground/80">
                   <code>{entry.rawDisplay}</code>
                 </pre>
               ) : null}
@@ -503,14 +505,14 @@ function JsonSection({
   const formatted = formatJson(value.trim()) ?? value.trim();
   const empty = !formatted;
   return (
-    <section className="space-y-2">
-      <div className="flex items-center justify-between gap-3 px-1">
+    <section className="space-y-control">
+      <div className="flex items-center justify-between gap-field px-relationship">
         <h4 className="text-xs font-medium text-foreground/88">{title}</h4>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 px-2 text-xs shadow-none"
+          className="h-7 px-control text-xs shadow-none"
           disabled={loading || empty}
           onClick={() => void copyText(formatted, locale)}
         >
@@ -518,15 +520,15 @@ function JsonSection({
         </Button>
       </div>
       {loading ? (
-        <p className="rounded-md bg-muted/35 px-3 py-6 text-center text-xs leading-5 text-muted-foreground">
+        <p className="rounded-md bg-muted/35 px-field py-region text-center text-xs leading-5 text-muted-foreground">
           {titleForLocale(locale, "正在加载...", "Loading...")}
         </p>
       ) : empty ? (
-        <p className="rounded-md bg-muted/35 px-3 py-2 text-xs leading-5 text-muted-foreground">
+        <p className="rounded-md bg-muted/35 px-field py-control text-xs leading-5 text-muted-foreground">
           {titleForLocale(locale, "无内容", "No content")}
         </p>
       ) : (
-        <pre className="max-h-[320px] overflow-auto rounded-md bg-muted/35 p-3 text-xs leading-5 text-foreground/86">
+        <pre className="max-h-[320px] overflow-auto rounded-md bg-muted/35 p-field text-xs leading-5 text-foreground/86">
           <code>{formatted}</code>
         </pre>
       )}
@@ -595,6 +597,9 @@ export function RequestLogDetailSheet({
   const time = record
     ? formatLogDateTime(record.created_at, locale, timeZone)
     : "";
+  const userAgent = record?.user_agent
+    ? formatUserAgentDisplay(record.user_agent, locale, record.agent)
+    : null;
 
   return (
     <Sheet
@@ -616,7 +621,7 @@ export function RequestLogDetailSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-panel overflow-y-auto px-region py-panel">
           {error ? (
             <Alert variant="destructive">
               <AlertCircle />
@@ -639,12 +644,12 @@ export function RequestLogDetailSheet({
           ) : null}
           {record ? (
             <>
-              <div className="grid grid-cols-2 gap-3 pb-1 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-field pb-relationship sm:grid-cols-3">
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
                     {titleForLocale(locale, "状态", "Status")}
                   </div>
-                  <div className="mt-1 truncate text-[13px] font-semibold text-card-foreground">
+                  <div className="mt-relationship truncate text-[13px] font-semibold text-card-foreground">
                     {statusLabel(record.lifecycle_status, locale)}
                     {record.lifecycle_status === "failed" &&
                     record.status_code !== null &&
@@ -655,17 +660,27 @@ export function RequestLogDetailSheet({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
-                    {titleForLocale(locale, "协议", "Protocol")}
+                    {titleForLocale(locale, "客户端协议", "Client protocol")}
                   </div>
-                  <div className="mt-1 truncate text-[13px] font-semibold text-card-foreground">
+                  <div className="mt-relationship break-words text-[13px] font-semibold leading-4 text-card-foreground">
                     {protocolLabel(record.protocol, locale)}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs text-muted-foreground">
+                    {titleForLocale(locale, "渠道协议", "Channel protocol")}
+                  </div>
+                  <div className="mt-relationship break-words text-[13px] font-semibold leading-4 text-card-foreground">
+                    {record.upstream_protocol
+                      ? protocolLabel(record.upstream_protocol, locale)
+                      : titleForLocale(locale, "未记录", "Not recorded")}
                   </div>
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
                     {titleForLocale(locale, "请求模型", "Request model")}
                   </div>
-                  <div className="mt-1 truncate text-[13px] font-semibold text-card-foreground">
+                  <div className="mt-relationship truncate text-[13px] font-semibold text-card-foreground">
                     {record.requested_group_name || modelName}
                   </div>
                 </div>
@@ -673,15 +688,25 @@ export function RequestLogDetailSheet({
                   <div className="text-xs text-muted-foreground">
                     {titleForLocale(locale, "隐私处理", "Privacy")}
                   </div>
-                  <div className="mt-1 truncate text-[13px] font-semibold text-card-foreground">
+                  <div className="mt-relationship truncate text-[13px] font-semibold text-card-foreground">
                     {privacyOutcomeLabel(record, locale)}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs text-muted-foreground">
+                    {titleForLocale(locale, "模式", "Mode")}
+                  </div>
+                  <div className="mt-relationship truncate text-[13px] font-semibold text-card-foreground">
+                    {record.is_stream
+                      ? titleForLocale(locale, "流式", "Stream")
+                      : titleForLocale(locale, "非流式", "Non-stream")}
                   </div>
                 </div>
               </div>
               <Tabs
                 value={activeTab}
                 onValueChange={setActiveTab}
-                className="space-y-4"
+                className="space-y-section"
               >
                 <TabsList
                   aria-label={titleForLocale(
@@ -710,10 +735,17 @@ export function RequestLogDetailSheet({
                   ) : null}
                 </TabsList>
 
-                <TabsContent value="request" className="mt-0 space-y-4">
-                  {detail ? (
+                <TabsContent value="request" className="mt-0 space-y-section">
+                  {detail &&
+                  (detail.privacy_summary.length > 0 ||
+                    detail.privacy_status === "blocked") ? (
                     <DetailBlock
-                      title={titleForLocale(locale, "隐私处理", "Privacy")}
+                      title={
+                        detail.privacy_summary.length ||
+                        detail.privacy_status === "blocked"
+                          ? titleForLocale(locale, "隐私处理", "Privacy")
+                          : undefined
+                      }
                     >
                       {detail.privacy_summary.length ? (
                         detail.privacy_summary.map((hit) => {
@@ -756,7 +788,7 @@ export function RequestLogDetailSheet({
                                     {privacyActionLabel(hit.action, locale)}
                                   </span>
                                   {entries.length ? (
-                                    <div className="mt-1.5 max-h-56 space-y-1 overflow-y-auto">
+                                    <div className="mt-control max-h-56 space-y-relationship overflow-y-auto">
                                       {entries.map((entry) => {
                                         const kindLabel =
                                           privacyPlaceholderKindLabel(
@@ -766,7 +798,7 @@ export function RequestLogDetailSheet({
                                         return (
                                           <div
                                             key={entry.placeholder}
-                                            className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md bg-muted/40 px-2 py-1 text-[11px] leading-4"
+                                            className="flex flex-wrap items-baseline gap-x-control gap-y-relationship rounded-md bg-muted/40 px-control py-relationship text-[11px] leading-4"
                                           >
                                             {kindLabel ? (
                                               <span className="shrink-0 text-muted-foreground">
@@ -801,7 +833,15 @@ export function RequestLogDetailSheet({
                         })
                       ) : (
                         <DetailRow
-                          label={titleForLocale(locale, "状态", "Status")}
+                          label={titleForLocale(
+                            locale,
+                            detail.privacy_status === "blocked"
+                              ? "状态"
+                              : "隐私处理",
+                            detail.privacy_status === "blocked"
+                              ? "Status"
+                              : "Privacy",
+                          )}
                           value={privacyOutcomeLabel(detail, locale)}
                         />
                       )}
@@ -836,20 +876,27 @@ export function RequestLogDetailSheet({
                       ) : null}
                     </DetailBlock>
                   ) : null}
-                  <DetailBlock
-                    title={titleForLocale(locale, "请求", "Request")}
-                  >
-                    <DetailRow label="ID" value={record.id} mono />
+                  <DetailBlock>
                     <DetailRow
-                      label={titleForLocale(locale, "客户端", "Client")}
+                      label={titleForLocale(locale, "请求 ID", "Request ID")}
+                      value={record.id}
+                      mono
+                    />
+                    <DetailRow
+                      label={titleForLocale(locale, "用户代理", "User-Agent")}
                       value={
-                        record.user_agent
-                          ? formatUserAgentDisplay(
-                              record.user_agent,
-                              locale,
-                              record.agent,
-                            )
-                          : "-"
+                        userAgent ? (
+                          <div className="grid gap-px">
+                            <span>{userAgent.client}</span>
+                            {userAgent.platform ? (
+                              <span className="text-muted-foreground">
+                                {userAgent.platform}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          "-"
+                        )
                       }
                     />
                     <DetailRow
@@ -870,7 +917,7 @@ export function RequestLogDetailSheet({
                   />
                 </TabsContent>
 
-                <TabsContent value="routing" className="mt-0 space-y-4">
+                <TabsContent value="routing" className="mt-0 space-y-section">
                   <DetailBlock
                     title={titleForLocale(locale, "模型路由", "Routing")}
                   >
@@ -883,22 +930,6 @@ export function RequestLogDetailSheet({
                       value={record.resolved_group_name || modelName}
                       mono
                     />
-                    {record.pricing_model_key && (
-                      <DetailRow
-                        label={titleForLocale(
-                          locale,
-                          "计价来源",
-                          "Price source",
-                        )}
-                        value={[
-                          record.pricing_group_name,
-                          record.pricing_model_key,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        mono
-                      />
-                    )}
                     <DetailRow
                       label={titleForLocale(
                         locale,
@@ -933,8 +964,24 @@ export function RequestLogDetailSheet({
                       />
                     ) : null}
                     <DetailRow
-                      label={titleForLocale(locale, "协议", "Protocol")}
+                      label={titleForLocale(
+                        locale,
+                        "客户端协议",
+                        "Client protocol",
+                      )}
                       value={protocolLabel(record.protocol, locale)}
+                    />
+                    <DetailRow
+                      label={titleForLocale(
+                        locale,
+                        "渠道协议",
+                        "Channel protocol",
+                      )}
+                      value={
+                        record.upstream_protocol
+                          ? protocolLabel(record.upstream_protocol, locale)
+                          : titleForLocale(locale, "未记录", "Not recorded")
+                      }
                     />
                     {record.rate_multiplier === null ? null : (
                       <DetailRow
@@ -971,7 +1018,7 @@ export function RequestLogDetailSheet({
                   ) : null}
                 </TabsContent>
 
-                <TabsContent value="usage" className="mt-0 space-y-4">
+                <TabsContent value="usage" className="mt-0 space-y-section">
                   <DetailBlock
                     title={titleForLocale(locale, "耗时", "Latency")}
                   >
@@ -1064,14 +1111,17 @@ export function RequestLogDetailSheet({
                 </TabsContent>
 
                 {relayLogBodyEnabled && (detail || (loading && !error)) ? (
-                  <TabsContent value="payloads" className="mt-0 space-y-4">
+                  <TabsContent
+                    value="payloads"
+                    className="mt-0 space-y-section"
+                  >
                     {record ? (
                       <div className="flex justify-end">
                         <Button
                           type="button"
                           variant="outline"
                           size="xs"
-                          className="h-7 gap-1 px-2 text-xs"
+                          className="h-7 gap-relationship px-control text-xs"
                           onClick={() => {
                             const curl = generateCurl(
                               record,

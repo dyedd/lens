@@ -20,7 +20,7 @@ export function GatewaySettingsSection({
   return (
     <TabsContent value="gateway" className="mt-0">
       <SettingsSectionCard title={titleForLocale(locale, "网关", "Gateway")}>
-        <div className="space-y-8">
+        <div className="space-y-page">
           <GatewayGeneralSettings
             locale={locale}
             proxyUrl={draft.proxyUrl}

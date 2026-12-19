@@ -62,15 +62,27 @@ Page titles stay at `text-base` (16px) with tight `-0.015em` tracking — never 
 
 ## Spacing & Layout
 
-**Base unit:** 4px (Tailwind), with an 8px rhythm on page sections.
+**Base unit:** 4px. All spacing utilities use the shared Tailwind spacing scale, with semantic tokens for the common relationships. Values scale in 4px increments.
+
+| Token | Value | Relationship |
+|-------|-------|--------------|
+| `relationship` | 4px | Label and value, icon and text, or tightly related inline elements |
+| `control` | 8px | Adjacent controls and nested content inside a component |
+| `field` | 12px | Related form fields and compact sibling groups |
+| `section` | 16px | Content within one section or card |
+| `panel` | 20px | Padding around dialogs and settings panels |
+| `region` | 24px | Separate sections within a page |
+| `page` | 32px | Page-level grouping and shell spacing |
+
+Use the matching Tailwind spacing utility such as `gap-control`, `p-section`, or `space-y-region`. Nesting should increase separation only when the content relationship changes. Keep zero spacing for joined controls and table structures where borders or alignment define the group. The default numeric Tailwind scale remains available for one-off dimensions and values beyond these common relationships.
 
 **Density:** compact
 
-- **Shell:** quiet warm linen sidebar + `SidebarInset` on alabaster paper; header `min-h-12` with bottom hairline `border-border/50`, horizontal padding `px-4 sm:px-6 lg:px-8`
-- **List pages:** `space-y-4`, toolbar `min-h-10`, pagination flush under the table
-- **Settings:** section `space-y-4 md:space-y-5 xl:space-y-6`; field rows stack on small screens, label/control split on `md+`
-- **Dialog padding:** `p-5`, inner gap `gap-4`
-- **Table cell:** `px-3 py-2.5`; header row `h-8 px-3 py-1.5`
+- **Shell:** quiet warm linen sidebar + `SidebarInset` on alabaster paper; header `min-h-12` with bottom hairline `border-border/50`, horizontal padding `px-section sm:px-region lg:px-page`
+- **List pages:** `space-y-section`, toolbar `min-h-10`, pagination flush under the table
+- **Settings:** section `space-y-region xl:space-y-page`; field rows stack on small screens, label/control split on `md+`
+- **Dialog padding:** `p-panel`, inner gap `gap-section`
+- **Table cell:** `px-field py-control`; header row `h-8 px-field py-control`
 
 ### Border Radius
 

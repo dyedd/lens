@@ -108,7 +108,7 @@ export function AuthGuard({
 
   if (!verification.profile) {
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background p-4 text-center">
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-field bg-background p-section text-center">
         <p role="alert" className="text-sm text-destructive">
           {titleForLocale(
             locale,

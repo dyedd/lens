@@ -230,7 +230,7 @@ export function GatewayApiKeyManager({ locale }: { locale: Locale }) {
           </Button>
         }
       >
-        <div className="space-y-3">
+        <div className="space-y-field">
           <SelectionActionBar
             locale={locale}
             count={selectedKeys.length}

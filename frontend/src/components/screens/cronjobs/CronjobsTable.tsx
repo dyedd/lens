@@ -139,7 +139,7 @@ export function CronjobsTable({
                 key={task.id}
                 data-state={selected.has(task.id) ? "selected" : undefined}
               >
-                <TableCell className="w-[44px] py-1.5 text-center">
+                <TableCell className="w-[44px] py-control text-center">
                   <div className="flex h-7 items-center justify-center">
                     <Checkbox
                       checked={selected.has(task.id)}
@@ -163,7 +163,7 @@ export function CronjobsTable({
                 <TableCell>
                   <button
                     type="button"
-                    className="inline-flex max-w-[14rem] items-center gap-1.5 text-left text-xs text-foreground hover:text-foreground/80"
+                    className="inline-flex max-w-[14rem] items-center gap-control text-left text-xs text-foreground hover:text-foreground/80"
                     onClick={() => onEdit(task)}
                   >
                     <span className="truncate">
@@ -192,7 +192,7 @@ export function CronjobsTable({
                       <TooltipTrigger asChild>
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 rounded-xs outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="inline-flex items-center gap-relationship rounded-xs outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
                         >
                           {statusTime}
                         </button>
@@ -205,7 +205,7 @@ export function CronjobsTable({
                       </TooltipContent>
                     </Tooltip>
                   ) : (
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-relationship">
                       {statusTime}
                     </span>
                   )}

@@ -56,7 +56,10 @@ from ...models.upstream_rules import (
     UpstreamHeadersConfig,
     UpstreamParamOverrideConfig,
 )
-from ..editable_settings import effective_editable_setting_items
+from ..editable_settings import (
+    EDITABLE_SETTING_DEFAULTS,
+    effective_editable_setting_items,
+)
 
 
 class SettingsRepository:
@@ -212,6 +215,17 @@ class SettingsRepository:
         self._runtime_settings_cache = self._clone_runtime_settings(runtime)
         self._runtime_settings_cache_at = monotonic()
         return self._clone_runtime_settings(runtime)
+
+    async def get_privacy_config(self) -> PrivacyConfig:
+        async with self._session_factory() as session:
+            raw_value = await session.scalar(
+                select(SettingEntity.value).where(
+                    SettingEntity.key == SETTING_PRIVACY_CONFIG
+                )
+            )
+        return PrivacyConfig.model_validate_json(
+            raw_value or EDITABLE_SETTING_DEFAULTS[SETTING_PRIVACY_CONFIG]
+        )
 
     async def get_branding_settings(self) -> dict[str, str]:
         """Return the public branding subset of runtime settings."""

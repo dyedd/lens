@@ -112,7 +112,7 @@ export function ChannelEditorDialog({
           className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col"
         >
           <fieldset className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col border-0 p-0">
-            <div className="min-h-0 min-w-0 max-w-full flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-6 py-5">
+            <div className="min-h-0 min-w-0 max-w-full flex-1 space-y-panel overflow-x-hidden overflow-y-auto px-region py-panel">
               <ChannelBasicInfoSection
                 form={form}
                 locale={locale}

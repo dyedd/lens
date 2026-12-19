@@ -199,7 +199,7 @@ function DashboardShellContent({ children }: { children: React.ReactNode }) {
             <div
               id="dashboard-content"
               tabIndex={-1}
-              className="hide-scrollbar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background px-4 py-5 pb-12 sm:px-6 lg:px-8"
+              className="hide-scrollbar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background px-section py-panel pb-12 sm:px-region lg:px-page"
             >
               <div
                 key={pathname}

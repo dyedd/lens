@@ -98,7 +98,7 @@ function UnplacedModelName({
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="inline-flex items-center gap-1 rounded-md px-1 font-mono text-xs hover:bg-muted"
+          className="inline-flex items-center gap-relationship rounded-md px-relationship font-mono text-xs hover:bg-muted"
         >
           {model.model_name}
           <span className="font-sans text-xs tabular-nums text-muted-foreground">
@@ -107,7 +107,7 @@ function UnplacedModelName({
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-md">
-        <ul className="space-y-0.5">
+        <ul className="space-y-relationship">
           {model.providers.map((provider) => (
             <li key={`${provider.site_id}:${provider.credential_id}`}>
               {formatCredentialIdentity(provider, locale)}
@@ -212,14 +212,14 @@ export function UnplacedModelsPanel({
 
   return (
     <section
-      className="space-y-2 pt-1"
+      className="space-y-control pt-relationship"
       aria-label={isZh ? "待分配模型" : "Models to assign"}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2">
+      <div className="flex items-start justify-between gap-field">
+        <div className="flex min-w-0 items-start gap-control">
           {isOpen ? (
             <Checkbox
-              className="mt-0.5"
+              className="mt-relationship"
               checked={
                 allSelected ? true : someSelected ? "indeterminate" : false
               }
@@ -239,7 +239,7 @@ export function UnplacedModelsPanel({
               size="xs"
               aria-expanded={isOpen}
               onClick={() => setIsOpen((current) => !current)}
-              className="h-6 gap-1 px-1 text-xs font-medium hover:bg-transparent"
+              className="h-6 gap-relationship px-relationship text-xs font-medium hover:bg-transparent"
             >
               <ChevronDown
                 className={cn(
@@ -254,7 +254,7 @@ export function UnplacedModelsPanel({
             </Button>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-relationship">
           {someSelected ? (
             <>
               <Button
@@ -330,9 +330,9 @@ export function UnplacedModelsPanel({
             return (
               <li
                 key={cluster.matchKey}
-                className="group/item flex flex-wrap items-center gap-2 py-1.5"
+                className="group/item flex flex-wrap items-center gap-control py-control"
               >
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-relationship">
                   <Checkbox
                     checked={
                       selectedInCluster === cluster.modelNames.length
@@ -359,7 +359,7 @@ export function UnplacedModelsPanel({
                     />
                   ))}
                 </div>
-                <div className="intent-reveal flex shrink-0 flex-wrap items-center gap-1">
+                <div className="intent-reveal flex shrink-0 flex-wrap items-center gap-relationship">
                   {cluster.models.length > 1 ? (
                     <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>

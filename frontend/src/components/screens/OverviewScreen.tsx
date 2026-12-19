@@ -178,7 +178,7 @@ export function OverviewScreen() {
     return points;
   }, [days, heatmapQuery.data, todayKey]);
   return (
-    <section className="flex min-w-0 flex-col gap-6">
+    <section className="flex min-w-0 flex-col gap-region">
       <OverviewStats
         cacheReadTokens={summary?.cache_read_input_tokens?.value ?? 0}
         cacheWriteTokens={summary?.cache_write_input_tokens?.value ?? 0}

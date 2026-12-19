@@ -239,19 +239,19 @@ export function OverviewStats(props: Props) {
   ];
 
   return (
-    <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <section className="space-y-section">
+      <header className="flex flex-wrap items-center justify-between gap-field">
         <h1 className="page-title">
           {isChineseLocale ? "运行概览" : "Overview metrics"}
         </h1>
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-control">
           <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
             <PopoverTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 max-w-[220px] gap-1.5 px-2.5 text-[13px] font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
+                className="h-8 max-w-[220px] gap-control px-field text-[13px] font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
                 aria-label={
                   isChineseLocale ? "选择时间范围" : "Select time range"
                 }
@@ -260,8 +260,8 @@ export function OverviewStats(props: Props) {
                 <span className="truncate">{rangeLabel}</span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-44 p-2">
-              <div className="space-y-0.5">
+            <PopoverContent align="end" className="w-44 p-control">
+              <div className="space-y-relationship">
                 {TIME_RANGE_OPTIONS.map((option) => {
                   const selected = option.value === timeRange;
                   return (
@@ -271,7 +271,7 @@ export function OverviewStats(props: Props) {
                       variant="ghost"
                       size="sm"
                       className={cn(
-                        "h-8 w-full justify-start px-2 text-[13px] font-normal shadow-none",
+                        "h-8 w-full justify-start px-control text-[13px] font-normal shadow-none",
                         selected && "bg-accent",
                       )}
                       onClick={() => {
@@ -291,7 +291,7 @@ export function OverviewStats(props: Props) {
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 px-2.5 text-[13px] font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
+            className="h-8 gap-control px-field text-[13px] font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
             disabled={isRefreshing}
             aria-label={isChineseLocale ? "刷新概览" : "Refresh overview"}
             onClick={onRefresh}
@@ -303,7 +303,7 @@ export function OverviewStats(props: Props) {
           </Button>
         </div>
       </header>
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-section sm:grid-cols-2 md:grid-cols-4">
         {metricCards.map((view) => (
           <OverviewStatCard key={view.title} view={view} />
         ))}

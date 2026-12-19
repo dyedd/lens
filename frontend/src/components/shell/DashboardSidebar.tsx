@@ -73,7 +73,7 @@ function ShellNavItem({
         asChild
         isActive={active}
         tooltip={item.label}
-        className="h-9 w-full max-w-full rounded-lg px-2.5 text-[13px] font-normal text-sidebar-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-none group-data-[collapsible=icon]:mx-auto"
+        className="h-9 w-full max-w-full rounded-lg px-field text-[13px] font-normal text-sidebar-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-none group-data-[collapsible=icon]:mx-auto"
       >
         <Link to={item.href} onClick={handleNavigate}>
           <Icon className="sidebar-nav-icon size-4!" />
@@ -109,17 +109,17 @@ export function DashboardSidebar({
       collapsible="icon"
       className="relative z-20 border-r border-sidebar-border/80 bg-sidebar"
     >
-      <SidebarHeader className="h-12 shrink-0 px-3 py-0 group-data-[collapsible=icon]:px-1">
-        <div className="flex h-full w-full items-center gap-2 group-data-[collapsible=icon]:justify-center">
+      <SidebarHeader className="h-12 shrink-0 px-field py-0 group-data-[collapsible=icon]:px-relationship">
+        <div className="flex h-full w-full items-center gap-control group-data-[collapsible=icon]:justify-center">
           <SidebarMenu className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
             <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
-                className="h-9 rounded-lg px-1.5 hover:bg-transparent"
+                className="h-9 rounded-lg px-control hover:bg-transparent"
               >
                 <Link
                   to={DASHBOARD_ROUTES.overview}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-control"
                 >
                   <img
                     src={logoUrl}
@@ -189,7 +189,7 @@ export function DashboardSidebar({
           </SidebarTrigger>
         </div>
       </SidebarHeader>
-      <SidebarContent className="gap-2 px-2.5 py-2.5 group-data-[collapsible=icon]:px-0">
+      <SidebarContent className="gap-control px-field py-field group-data-[collapsible=icon]:px-0">
         {(
           [
             {
@@ -220,11 +220,11 @@ export function DashboardSidebar({
           );
           if (!groupItems.length) return null;
           return (
-            <SidebarGroup key={group.label} className="px-0 py-0.5">
-              <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground/75 uppercase group-data-[collapsible=icon]:hidden">
+            <SidebarGroup key={group.label} className="px-0 py-relationship">
+              <div className="px-field pb-relationship text-[11px] font-semibold tracking-wider text-muted-foreground/75 uppercase group-data-[collapsible=icon]:hidden">
                 {group.label}
               </div>
-              <SidebarMenu className="gap-0.5">
+              <SidebarMenu className="gap-relationship">
                 {groupItems.map((item) => (
                   <ShellNavItem
                     key={item.key}
@@ -237,8 +237,8 @@ export function DashboardSidebar({
           );
         })}
       </SidebarContent>
-      <SidebarFooter className="px-2.5 pb-3 pt-1 group-data-[collapsible=icon]:px-2">
-        <SidebarSeparator className="mb-2 bg-sidebar-border/60" />
+      <SidebarFooter className="px-field pb-field pt-relationship group-data-[collapsible=icon]:px-control">
+        <SidebarSeparator className="mb-control bg-sidebar-border/60" />
         <div className="flex h-9 items-center group-data-[collapsible=icon]:justify-center">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -248,7 +248,7 @@ export function DashboardSidebar({
                 size="sm"
                 aria-label={signOutLabel}
                 onClick={onSignOut}
-                className="h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-[13px] font-normal text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+                className="h-9 w-full justify-start gap-field rounded-lg px-field text-[13px] font-normal text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
               >
                 <LogOut className="size-4" />
                 <span className="group-data-[collapsible=icon]:hidden">

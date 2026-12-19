@@ -91,8 +91,8 @@ export function ChannelAdvancedSection({ form, locale, setForm }: Props) {
         <AccordionTrigger className={accordionTriggerClass}>
           <span>{locale === "zh-CN" ? "代理设置" : "Proxy"}</span>
         </AccordionTrigger>
-        <AccordionContent className="space-y-4 pb-4 pt-0">
-          <div className="min-w-0 space-y-1">
+        <AccordionContent className="space-y-section pb-section pt-0">
+          <div className="min-w-0 space-y-relationship">
             <Label className="text-[13px] font-medium text-foreground/85">
               {locale === "zh-CN" ? "代理方式" : "Proxy mode"}
             </Label>
@@ -119,7 +119,7 @@ export function ChannelAdvancedSection({ form, locale, setForm }: Props) {
             </Select>
           </div>
           {form.proxy_mode === "custom" ? (
-            <div className="min-w-0 space-y-1">
+            <div className="min-w-0 space-y-relationship">
               <Label
                 htmlFor="channel-proxy"
                 className="text-[13px] font-medium text-foreground/85"
@@ -143,7 +143,7 @@ export function ChannelAdvancedSection({ form, locale, setForm }: Props) {
         <AccordionTrigger className={accordionTriggerClass}>
           <span>{locale === "zh-CN" ? "请求头" : "Headers"}</span>
         </AccordionTrigger>
-        <AccordionContent className="pb-4 pt-0">
+        <AccordionContent className="pb-section pt-0">
           <JsonField
             id="channel-headers"
             value={form.headersJson}
@@ -162,7 +162,7 @@ export function ChannelAdvancedSection({ form, locale, setForm }: Props) {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 gap-1 px-2 text-sm"
+                    className="h-7 gap-relationship px-control text-sm"
                   >
                     <ListPlus className="size-3.5" />
                     {locale === "zh-CN" ? "填入常用值" : "Insert common value"}
@@ -192,7 +192,7 @@ export function ChannelAdvancedSection({ form, locale, setForm }: Props) {
         <AccordionTrigger className={accordionTriggerClass}>
           <span>{locale === "zh-CN" ? "请求参数" : "Parameters"}</span>
         </AccordionTrigger>
-        <AccordionContent className="pb-4 pt-0">
+        <AccordionContent className="pb-section pt-0">
           <JsonField
             id="channel-params"
             value={form.paramsJson}

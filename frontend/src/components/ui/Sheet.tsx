@@ -88,7 +88,7 @@ function SheetContent({
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-3.5 right-4 size-8 text-muted-foreground hover:text-foreground"
+              className="absolute top-section right-section size-8 text-muted-foreground hover:text-foreground"
               size="icon-sm"
             >
               <XIcon className="size-4" />
@@ -106,7 +106,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-header"
       className={cn(
-        "flex flex-col gap-1 border-b border-border/60 px-6 py-4 pr-14",
+        "flex flex-col gap-relationship border-b border-border/60 px-region py-section pr-14",
         className,
       )}
       {...props}
@@ -119,7 +119,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-footer"
       className={cn(
-        "mt-auto flex flex-row items-center justify-end gap-2 border-t border-border/60 bg-background px-6 py-3.5",
+        "mt-auto flex flex-row items-center justify-end gap-control border-t border-border/60 bg-background px-region py-section",
         className,
       )}
       {...props}

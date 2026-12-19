@@ -58,11 +58,11 @@ export function ModelGroupSelectedMembers({
 
   return (
     <section
-      className="flex shrink-0 flex-col gap-3 pt-2"
+      className="flex shrink-0 flex-col gap-field pt-control"
       aria-label={locale === "zh-CN" ? "渠道成员" : "Channel members"}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2">
+      <div className="flex items-center justify-between gap-control">
+        <div className="flex items-baseline gap-control">
           <h4 className="text-sm font-semibold text-card-foreground">
             {locale === "zh-CN" ? "渠道成员" : "Channel members"}
           </h4>
@@ -81,7 +81,7 @@ export function ModelGroupSelectedMembers({
           {locale === "zh-CN" ? "添加成员" : "Add members"}
         </Button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-control">
         <FilterPillGroup
           value={memberStatusFilter}
           ariaLabel={locale === "zh-CN" ? "成员状态" : "Member status"}
@@ -113,7 +113,7 @@ export function ModelGroupSelectedMembers({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 px-2 text-[13px] font-normal text-muted-foreground hover:text-foreground"
+              className="h-8 px-control text-[13px] font-normal text-muted-foreground hover:text-foreground"
               disabled={!foldedMembers.length}
             >
               <Settings2 data-icon="inline-start" />

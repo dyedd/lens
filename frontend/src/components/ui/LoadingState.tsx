@@ -3,7 +3,7 @@ import { cn } from "@/lib/classNames";
 function LoadingMark({ className }: { className?: string }) {
   return (
     <div
-      className={cn("flex flex-col items-center gap-3.5", className)}
+      className={cn("flex flex-col items-center gap-section", className)}
       aria-hidden="true"
     >
       <img

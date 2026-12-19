@@ -16,6 +16,23 @@ from app.models.privacy import PrivacyHit
 from app.persistence.entities import RequestLogEntity
 
 
+def test_request_log_page_reports_client_and_upstream_protocols(
+    client, admin_headers, app_state
+) -> None:
+    seed_request_log(
+        app_state,
+        protocol="openai_chat",
+        channel_id="site-a_openai_responses",
+    )
+
+    response = client.get("/api/admin/request-logs/page", headers=admin_headers)
+
+    assert response.status_code == 200, response.text
+    item = response.json()["items"][0]
+    assert item["protocol"] == "openai_chat"
+    assert item.get("upstream_protocol") == "openai_responses", item
+
+
 @pytest.mark.parametrize(
     ("phase", "protocol"),
     [
@@ -646,6 +663,22 @@ def test_clear_request_logs_removes_saved_logs(
     seed_request_log(app_state)
 
     response = client.delete("/api/admin/request-logs", headers=admin_headers)
+
+    assert response.status_code == 204
+    page = client.get("/api/admin/request-logs/page", headers=admin_headers)
+    assert page.json()["total"] == 0
+
+
+def test_delete_selected_request_logs_removes_terminal_logs(
+    client, admin_headers, app_state
+) -> None:
+    log = seed_request_log(app_state)
+
+    response = client.post(
+        "/api/admin/request-logs-batch-delete",
+        headers=admin_headers,
+        json={"ids": [log.id]},
+    )
 
     assert response.status_code == 204
     page = client.get("/api/admin/request-logs/page", headers=admin_headers)

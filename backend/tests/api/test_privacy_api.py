@@ -596,6 +596,7 @@ def test_tool_content_preserves_structure(
     tool_type: str,
     streaming: bool,
 ) -> None:
+    """Tool data can use the same field names as signed protocol history."""
     configure(client, admin_headers)
     create_site(valid_site_payload(protocols=[protocol], model_name="native-model"))
     create_model_group(
@@ -611,6 +612,7 @@ def test_tool_content_preserves_structure(
     )
     arguments = {
         "model": EMAIL,
+        "signature": EMAIL,
         "type": SECRET,
         "name": EMAIL,
         "id": EMAIL,
@@ -714,7 +716,7 @@ def test_tool_content_preserves_structure(
                     {
                         "functionResponse": {
                             "name": "store",
-                            "response": {"content": SECRET},
+                            "response": {"content": SECRET, "thoughtSignature": EMAIL},
                         }
                     }
                 ],
@@ -839,6 +841,95 @@ def test_tool_content_preserves_structure(
             restored = response.json()["content"][0]
         assert restored["type"] == tool_type
         assert restored["input"] == arguments
+
+
+def test_malformed_chat_history_does_not_crash_when_privacy_is_enabled(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site_group_and_key: Callable[
+        ..., tuple[dict[str, Any], dict[str, Any], dict[str, Any]]
+    ],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(client, admin_headers)
+    _, _, gateway_key = create_site_group_and_key(model_name="public-model")
+    sent: list[dict[str, Any]] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        sent.append(json.loads(body_bytes))
+        return httpx.Response(
+            400,
+            json={"error": {"message": "invalid message"}},
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=gateway_headers(gateway_key),
+        json={
+            "model": "public-model",
+            "messages": [None, {"role": "user", "content": EMAIL}],
+        },
+    )
+
+    assert response.status_code == 400, response.text
+    assert sent[0]["messages"][0] is None
+
+
+def test_privacy_setting_refreshes_across_application_instances(
+    client: TestClient,
+    peer_client: TestClient,
+    admin_headers: dict[str, str],
+    create_site_group_and_key: Callable[
+        ..., tuple[dict[str, Any], dict[str, Any], dict[str, Any]]
+    ],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(client, admin_headers, enabled=False)
+    _, _, gateway_key = create_site_group_and_key(model_name="public-model")
+    sent: list[dict[str, Any]] = []
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        sent.append(json.loads(body_bytes))
+        return httpx.Response(
+            200,
+            json=response_body("openai_chat", "ok"),
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    headers = gateway_headers(gateway_key)
+    request_body = {
+        "model": "public-model",
+        "messages": [{"role": "user", "content": EMAIL}],
+    }
+
+    first = peer_client.post("/v1/chat/completions", headers=headers, json=request_body)
+    assert first.status_code == 200, first.text
+    assert EMAIL in json.dumps(sent[0])
+
+    configure(client, admin_headers, enabled=True)
+    second = peer_client.post(
+        "/v1/chat/completions", headers=headers, json=request_body
+    )
+
+    assert second.status_code == 200, second.text
+    assert EMAIL not in json.dumps(sent[1])
+    assert PRIVACY_PLACEHOLDER_PATTERN.search(json.dumps(sent[1]))
 
 
 def test_privacy_toggle_uses_only_the_current_responses_request(

@@ -137,7 +137,7 @@ it("uses completed requests for success rate and shares daily data with chart na
                 credential_ids: [],
                 models: [
                   {
-                    id: "m-1",
+                    id: "m-relationship",
                     credential_id: "c-1",
                     credential_name: "k1",
                     model_name: "gpt-4o",

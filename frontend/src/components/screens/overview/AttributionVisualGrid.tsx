@@ -227,10 +227,10 @@ export function AttributionVisualGrid({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <div className="flex min-w-0 flex-col justify-between rounded-xl bg-muted/55 p-4 lg:col-span-7">
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
+    <div className="grid grid-cols-1 gap-section lg:grid-cols-12">
+      <div className="flex min-w-0 flex-col justify-between rounded-xl bg-muted/55 p-section lg:col-span-7">
+        <div className="space-y-field">
+          <div className="flex items-center justify-between gap-control">
             <h4 className="text-[13px] font-medium text-muted-foreground">
               {metric === "cache"
                 ? zh
@@ -245,14 +245,14 @@ export function AttributionVisualGrid({
                 type="button"
                 variant="ghost"
                 size="xs"
-                className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                className="h-6 px-control text-xs text-muted-foreground hover:text-foreground"
                 onClick={() => onSelectKey(null)}
               >
                 {zh ? "显示全部" : "Show all"}
               </Button>
             ) : null}
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-control">
             {series.map((entry) => {
               const active = selectedKey === entry.key;
               return (
@@ -267,7 +267,7 @@ export function AttributionVisualGrid({
                     onSelectKey(active ? null : entry.key);
                   }}
                   className={cn(
-                    "h-7 max-w-[180px] gap-1.5 rounded-lg px-2 text-xs font-medium",
+                    "h-7 max-w-[180px] gap-control rounded-lg px-control text-xs font-medium",
                     active
                       ? "bg-pure text-pure-foreground ring-1 ring-border/50 hover:bg-pure dark:bg-pure dark:hover:bg-pure"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -292,7 +292,7 @@ export function AttributionVisualGrid({
           </div>
         </div>
 
-        <div className="mt-4">
+        <div className="mt-section">
           {chartData.length ? (
             <ChartContainer config={chartConfig} className="h-[196px] w-full">
               {metric === "cache" ? (
@@ -352,7 +352,7 @@ export function AttributionVisualGrid({
                           formatTrendLabel(String(value))
                         }
                         formatter={(value, name) => (
-                          <div className="flex min-w-32 items-center justify-between gap-4">
+                          <div className="flex min-w-32 items-center justify-between gap-section">
                             <span className="text-muted-foreground">
                               {chartConfig[String(name)]?.label ?? name}
                             </span>
@@ -412,7 +412,7 @@ export function AttributionVisualGrid({
                           formatTrendLabel(String(value))
                         }
                         formatter={(value, name) => (
-                          <div className="flex min-w-36 items-center justify-between gap-4">
+                          <div className="flex min-w-36 items-center justify-between gap-section">
                             <span className="text-muted-foreground">
                               {chartConfig[String(name)]?.label ?? name}
                             </span>
@@ -447,9 +447,9 @@ export function AttributionVisualGrid({
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col justify-between rounded-xl bg-muted/55 p-4 lg:col-span-5">
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-col justify-between rounded-xl bg-muted/55 p-section lg:col-span-5">
+        <div className="space-y-section">
+          <div className="flex items-center justify-between gap-control">
             <h4 className="text-[13px] font-medium text-muted-foreground">
               {zh ? "构成占比" : "Share breakdown"}
             </h4>
@@ -480,7 +480,7 @@ export function AttributionVisualGrid({
             )}
           </div>
 
-          <ul className="space-y-2">
+          <ul className="space-y-control">
             {series.map((entry) => {
               const active = selectedKey === entry.key;
               return (
@@ -493,12 +493,12 @@ export function AttributionVisualGrid({
                       onSelectKey(active ? null : entry.key);
                     }}
                     className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors",
+                      "flex w-full items-center justify-between gap-field rounded-lg px-control py-control text-left transition-colors",
                       active ? "bg-muted text-foreground" : "hover:bg-muted/50",
                       entry.isOther && "cursor-default hover:bg-transparent",
                     )}
                   >
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-control">
                       <span
                         className="size-2 shrink-0 rounded-[2px]"
                         style={{ backgroundColor: entry.color }}
@@ -514,7 +514,7 @@ export function AttributionVisualGrid({
                         {entry.label}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums text-muted-foreground">
+                    <div className="flex shrink-0 items-center gap-field text-xs tabular-nums text-muted-foreground">
                       <span>{formatMoney(entry.cost)}</span>
                       <span className="w-12 text-right">
                         {formatCompact(entry.tokens)}

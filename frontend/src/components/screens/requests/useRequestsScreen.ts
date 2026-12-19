@@ -14,6 +14,7 @@ import { apiFetch, getApiErrorMessage } from "@/lib/api/client";
 import { OVERVIEW_DAILY_QUERY_KEY } from "@/lib/api/overview";
 import type { ProtocolKind } from "@/lib/api/protocols";
 import {
+  deleteRequestLogs,
   requestLogDetail,
   requestLogFilterOptions,
   requestLogPage,
@@ -187,6 +188,36 @@ export function useRequestsScreen() {
         queryClient.invalidateQueries({ queryKey: ["request-log-detail"] }),
       ]),
   });
+  const deleteSelectedRequestLogs = useMutation({
+    mutationFn: (ids: number[]) => deleteRequestLogs(ids),
+    onSuccess: () => {
+      toast.success(
+        titleForLocale(locale, "请求日志已删除", "Request logs deleted"),
+      );
+    },
+    onError: (error) => {
+      toast.error(
+        getApiErrorMessage(
+          error,
+          titleForLocale(
+            locale,
+            "删除请求日志失败",
+            "Failed to delete request logs",
+          ),
+        ),
+      );
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["request-logs"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["request-log-filter-options"],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["overview-summary"] }),
+        queryClient.invalidateQueries({ queryKey: OVERVIEW_DAILY_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["overview-attribution"] }),
+      ]),
+  });
   const modelPrefixOptions = useMemo(
     () =>
       buildModelPrefixOptions(filterOptions.data?.model_names ?? [], locale),
@@ -358,6 +389,7 @@ export function useRequestsScreen() {
   return {
     activeFilterCount,
     cancelRequest,
+    deleteSelectedRequestLogs,
     agent,
     period,
     model,

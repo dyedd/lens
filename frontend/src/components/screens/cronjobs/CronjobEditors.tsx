@@ -61,7 +61,7 @@ export function ScheduleEditor({
   onChange: (value: Partial<TaskDraft>) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-control">
       <Select
         value={draft.scheduleType}
         onValueChange={(value) =>
@@ -108,7 +108,7 @@ export function ScheduleEditor({
         </>
       ) : null}
       {draft.scheduleType === "weekly" ? (
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-relationship">
           {WEEKDAYS.map((weekday) => {
             const selected = draft.weekdays.includes(weekday.value);
             return (
@@ -172,7 +172,7 @@ function TimeSelector({
     String(index * 5).padStart(2, "0"),
   );
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-control">
       <Select
         value={hour}
         onValueChange={(value) => onChange({ runAtHour: value })}

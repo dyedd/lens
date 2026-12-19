@@ -163,6 +163,22 @@ class RequestLogMaintenance:
                 )
             )
 
+    async def delete_request_logs(self, log_ids: list[int]) -> None:
+        runtime = await self.settings_repo.get_runtime_settings()
+        async with self.session_factory.begin() as session:
+            await self.statistics.archive_request_logs(
+                session, time_zone=load_time_zone(runtime["time_zone"])
+            )
+            await session.execute(
+                delete(RequestLogEntity).where(
+                    RequestLogEntity.id.in_(set(log_ids)),
+                    RequestLogEntity.lifecycle_status.in_(
+                        REQUEST_LOG_TERMINAL_STATUSES
+                    ),
+                    RequestLogEntity.stats_archived == 1,
+                )
+            )
+
     async def prune_request_logs(self) -> None:
         """Archive statistics and delete request logs beyond retention."""
         runtime = await self.settings_repo.get_runtime_settings()

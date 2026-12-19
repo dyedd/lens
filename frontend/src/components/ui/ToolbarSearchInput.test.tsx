@@ -41,7 +41,7 @@ describe("ToolbarSearchInput", () => {
       expect(input).not.toBeNull();
       expect(input?.getAttribute("form")).toBe("lens-toolbar-search-unbound");
       expect(input?.className).toContain("pl-9");
-      expect(input?.className).toContain("pr-3");
+      expect(input?.className).toContain("pr-field");
       expect(input?.className).toContain(
         "[&::-webkit-search-cancel-button]:hidden",
       );
@@ -64,7 +64,7 @@ describe("ToolbarSearchInput", () => {
       });
 
       expect(input?.className).toContain("pr-9");
-      expect(input?.className).not.toMatch(/(^|\s)pr-3(\s|$)/);
+      expect(input?.className).not.toMatch(/(^|\s)pr-field(\s|$)/);
 
       const clearBtn = container.querySelector<HTMLButtonElement>(
         'button[aria-label="Clear search"]',

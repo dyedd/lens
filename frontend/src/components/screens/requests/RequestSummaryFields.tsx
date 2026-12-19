@@ -15,12 +15,14 @@ export function RequestOutcomeBadge({
   locale,
   errorMessage,
   privacyStatus,
+  isStream,
 }: {
   status: RequestLogItem["lifecycle_status"];
   statusCode: number | null | undefined;
   locale: "zh-CN" | "en-US";
   errorMessage?: string | null;
   privacyStatus: RequestLogItem["privacy_status"];
+  isStream?: boolean;
 }) {
   const labelMap: Record<RequestLogItem["lifecycle_status"], [string, string]> =
     {
@@ -36,7 +38,6 @@ export function RequestOutcomeBadge({
       : titleForLocale(locale, ...labelMap[status]);
   const isActive = status === "connecting" || status === "streaming";
   const isFailure = status === "failed" || privacyStatus === "blocked";
-  const variant = isFailure ? "destructive" : "secondary";
 
   const reason =
     status === "failed"
@@ -52,27 +53,35 @@ export function RequestOutcomeBadge({
 
   const badge = (
     <Badge
-      variant={variant}
+      variant="secondary"
       tabIndex={reason ? 0 : undefined}
       className={cn(
-        "h-5 gap-1.5 px-2 text-xs font-normal",
-        isActive &&
-          "bg-primary/10 text-primary dark:bg-primary/20 dark:text-chart-1",
+        "h-5 gap-control bg-muted/50 px-control text-xs font-normal",
+        isActive && "bg-muted text-muted-foreground",
+        isFailure && "bg-muted text-destructive dark:bg-muted",
         status === "succeeded" && !isFailure && "text-foreground/85",
         status === "cancelled" && !isFailure && "text-muted-foreground",
       )}
     >
       {isActive ? (
         <span
-          className="size-1.5 shrink-0 animate-pulse rounded-full bg-current"
+          className="size-1.5 shrink-0 animate-pulse rounded-full bg-muted-foreground"
           aria-hidden="true"
         />
       ) : null}
       <span>{label}</span>
-      {status === "failed" && statusCode != null ? (
-        <span className="font-mono tabular-nums opacity-85">
-          · {statusCode}
+      {status === "succeeded" &&
+      privacyStatus !== "blocked" &&
+      isStream !== undefined ? (
+        <span>
+          ·{" "}
+          {isStream
+            ? titleForLocale(locale, "流式", "Stream")
+            : titleForLocale(locale, "非流式", "Non-stream")}
         </span>
+      ) : null}
+      {status === "failed" && statusCode != null ? (
+        <span className="font-mono tabular-nums">· {statusCode}</span>
       ) : null}
     </Badge>
   );

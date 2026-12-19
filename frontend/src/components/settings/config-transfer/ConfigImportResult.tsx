@@ -31,7 +31,7 @@ export function ConfigImportResultSummary({
 
   return (
     <Card className="py-0">
-      <CardContent className="flex flex-col gap-3 p-4">
+      <CardContent className="flex flex-col gap-field p-section">
         <Item variant="muted" size="sm">
           <ItemMedia variant="icon">
             <Database />
@@ -42,7 +42,7 @@ export function ConfigImportResultSummary({
             </ItemTitle>
           </ItemContent>
         </Item>
-        <ItemGroup className="gap-2">
+        <ItemGroup className="gap-control">
           {rows.map((item) => (
             <Item key={item.key} variant="outline" size="sm">
               <ItemContent>

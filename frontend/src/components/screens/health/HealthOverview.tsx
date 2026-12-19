@@ -76,7 +76,7 @@ export function HealthOverview({
       : titleForLocale(locale, "搜索渠道...", "Search channels...");
 
   return (
-    <div className="space-y-4 pb-10">
+    <div className="space-y-section pb-10">
       <PageHeader
         title={titleForLocale(locale, "健康状态", "Health status")}
         actions={
@@ -113,8 +113,8 @@ export function HealthOverview({
         }
       />
 
-      <section className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <section className="flex flex-wrap items-center justify-between gap-field">
+        <div className="flex flex-wrap items-center gap-control">
           <FilterPillGroup
             value={mode}
             ariaLabel={titleForLocale(locale, "观测维度", "Dimension")}
@@ -135,7 +135,7 @@ export function HealthOverview({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 px-2 text-[13px] text-muted-foreground"
+              className="h-7 px-control text-[13px] text-muted-foreground"
               onClick={onReset}
             >
               {titleForLocale(locale, "重置", "Reset")}
