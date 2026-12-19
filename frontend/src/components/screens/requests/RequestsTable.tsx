@@ -64,6 +64,10 @@ function isRunning(item: RequestLogItem) {
   );
 }
 
+function isCancellable(item: RequestLogItem) {
+  return item.can_cancel && isRunning(item);
+}
+
 function RequestMarker({
   item,
   locale,
@@ -462,10 +466,7 @@ export function RequestsTable({
   const hasRunning = items.some(isRunning);
   const [now, setNow] = useState(() => Date.now());
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const cancellableItems = useMemo(
-    () => items.filter((item) => item.can_cancel),
-    [items],
-  );
+  const cancellableItems = useMemo(() => items.filter(isCancellable), [items]);
   const selectedCancellableIds = selectedIds.filter((id) =>
     cancellableItems.some((item) => item.id === id),
   );
@@ -528,9 +529,9 @@ export function RequestsTable({
               <div className="flex items-start gap-control">
                 <span
                   className="mt-0.5 flex size-4 shrink-0 items-center justify-center"
-                  aria-hidden={!item.can_cancel}
+                  aria-hidden={!isCancellable(item)}
                 >
-                  {item.can_cancel ? (
+                  {isCancellable(item) ? (
                     <Checkbox
                       checked={selectedCancellableIds.includes(item.id)}
                       onCheckedChange={(checked) =>
@@ -561,18 +562,16 @@ export function RequestsTable({
                     onOpenDetail(item.id, event.currentTarget)
                   }
                 >
-                  <div className="min-w-0">
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-field">
                     <ModelCell item={item} locale={locale} />
-                    <div className="mt-relationship flex items-center gap-control">
+                    <div className="grid justify-items-end gap-relationship text-[11px] text-muted-foreground">
                       <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                         #{item.id}
                       </span>
+                      <span className="whitespace-nowrap tabular-nums">
+                        {formatLogDateTime(item.created_at, locale, timeZone)}
+                      </span>
                     </div>
-                  </div>
-                  <div className="flex min-w-0 items-center justify-between gap-control text-[11px] text-muted-foreground">
-                    <span className="whitespace-nowrap text-right tabular-nums">
-                      {formatLogDateTime(item.created_at, locale, timeZone)}
-                    </span>
                   </div>
                   <div className="grid min-w-0 grid-cols-2 gap-x-field gap-y-control text-left [&>*]:min-w-0">
                     <div className="grid gap-relationship">
@@ -618,7 +617,7 @@ export function RequestsTable({
                   </div>
                 </button>
               </div>
-              {item.can_cancel ? (
+              {isCancellable(item) ? (
                 <div className="mt-control flex justify-end border-t border-border/50 pt-control">
                   <CancelPillButton
                     locale={locale}
@@ -722,7 +721,7 @@ export function RequestsTable({
                     <div className="grid min-w-0 gap-relationship">
                       <div className="flex min-w-0 items-center gap-control">
                         <span className="flex size-4 shrink-0 items-center justify-center">
-                          {item.can_cancel ? (
+                          {isCancellable(item) ? (
                             <Checkbox
                               checked={selectedCancellableIds.includes(item.id)}
                               onCheckedChange={(checked) =>
