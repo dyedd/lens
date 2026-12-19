@@ -568,7 +568,7 @@ export function RequestsTable({
               className="relative rounded-xl border border-border/70 bg-card p-field"
             >
               <div className="flex items-start gap-control">
-                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+                <span className="mt-relationship flex size-4 shrink-0 items-center justify-center">
                   <Checkbox
                     checked={selectedIds.includes(item.id)}
                     onCheckedChange={(checked) =>
