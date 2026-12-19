@@ -21,6 +21,7 @@ from app.core.model_group_matching import (
     compile_model_group_pattern,
 )
 from app.core.model_group_status import ChannelSnapshot
+from app.core.model_prices import canonical_model_price_key
 from app.models.channels import ChannelConfig
 from app.models.model_groups import (
     ModelGroupCandidatesRequest,
@@ -41,6 +42,13 @@ from app.persistence.entities import (
     ModelGroupEntity,
     ModelGroupItemEntity,
     SiteDiscoveredModelEntity,
+)
+from app.persistence.group_graph import (
+    check_dependents,
+    encode_entries,
+    entries_of,
+    lock_groups,
+    validate_graph,
 )
 from app.persistence.group_rule_codec import (
     dump_fallback_group_ids,
@@ -65,6 +73,7 @@ from .group_write import (
     replace_group_items,
     validate_group_payload,
 )
+from .model_price_repository import PriceQuote
 
 
 def _view_to_input(item: ModelGroupItemView) -> ModelGroupItemInput:
@@ -127,7 +136,8 @@ class ModelGroupRepository:
         group_id: str | None,
         name: str,
         channels: ChannelSnapshot,
-    ) -> tuple[ModelGroupView, ModelGroupView | None] | None:
+        quotes: dict[str, PriceQuote],
+    ) -> list[ModelGroupView]:
         """Load the requested group and its execution group in one session."""
         async with self._session_factory() as session:
             if group_id is not None:
@@ -141,13 +151,10 @@ class ModelGroupRepository:
                     )
                 )
                 if entity is None:
-                    return None
-            groups = await hydrate_groups(
-                session, [entity], channels, include_route_groups=True
+                    return []
+            return await hydrate_groups(
+                session, [entity], channels, include_route_groups=True, quotes=quotes
             )
-        matched = groups[0]
-        target_id = matched.route_group_id or matched.id
-        return matched, next((group for group in groups if group.id == target_id), None)
 
     async def list_group_candidates(
         self, payload: ModelGroupCandidatesRequest
@@ -159,6 +166,7 @@ class ModelGroupRepository:
     async def create_group(self, payload: ModelGroupCreate) -> ModelGroupView:
         channels = await self._channel_store.list_channels()
         async with self._session_factory() as session:
+            await lock_groups(session)
             route_group = await validate_group_payload(
                 session,
                 payload.name,
@@ -171,6 +179,9 @@ class ModelGroupRepository:
             entity = ModelGroupEntity(
                 id=str(uuid.uuid4()),
                 name=payload.name.strip(),
+                route_entries_json=encode_entries(payload.route_entries),
+                pricing_group_id=payload.pricing_group_id or None,
+                price_key=canonical_model_price_key(payload.name),
                 strategy=payload.strategy.value,
                 route_group_id=route_group.id if route_group is not None else "",
                 match_regex=payload.match_regex,
@@ -188,6 +199,7 @@ class ModelGroupRepository:
             replace_group_items(
                 session, entity.id, payload.items, payload.excluded_items
             )
+            await validate_graph(session, entity, channels)
             await session.commit()
             await session.refresh(entity)
             hydrated = await hydrate_groups(session, [entity], channels)
@@ -198,6 +210,7 @@ class ModelGroupRepository:
     ) -> ModelGroupView:
         channels = await self._channel_store.list_channels()
         async with self._session_factory() as session:
+            await lock_groups(session)
             entity = await session.get(ModelGroupEntity, group_id)
             if entity is None:
                 raise ResourceNotFoundError(group_id)
@@ -263,7 +276,14 @@ class ModelGroupRepository:
                 existing_items=current_item_views,
                 excluded_items=next_excluded_items,
             )
+            if not entity.price_key:
+                entity.price_key = canonical_model_price_key(entity.name)
             changes = payload.model_dump(exclude_unset=True)
+            if "route_entries" in changes:
+                changes.pop("route_entries")
+                entity.route_entries_json = encode_entries(payload.route_entries)
+            if "pricing_group_id" in changes:
+                entity.pricing_group_id = changes.pop("pricing_group_id") or None
             for key, value in changes.items():
                 if key == "strategy" and value is not None:
                     entity.strategy = value.value
@@ -298,7 +318,9 @@ class ModelGroupRepository:
 
             if replaces_items:
                 excludes_removed_automatic_members = (
-                    not entity.route_group_id and payload.excluded_items is None
+                    not entity.route_group_id
+                    and not entity.route_entries_json
+                    and payload.excluded_items is None
                 )
                 if excludes_removed_automatic_members:
                     next_excluded_items = [
@@ -328,6 +350,7 @@ class ModelGroupRepository:
                     .values(source=ModelGroupMemberSource.MANUAL.value)
                 )
 
+            await validate_graph(session, entity, channels)
             await session.commit()
             await session.refresh(entity)
             hydrated = await hydrate_groups(session, [entity], channels)
@@ -336,34 +359,11 @@ class ModelGroupRepository:
     async def delete_group(self, group_id: str) -> None:
         """Delete an unreferenced model group and its members."""
         async with self._session_factory() as session:
+            await lock_groups(session)
             entity = await session.get(ModelGroupEntity, group_id)
             if entity is None:
                 raise ResourceNotFoundError(group_id)
-            inbound_route_group = await session.execute(
-                select(ModelGroupEntity.id)
-                .where(ModelGroupEntity.route_group_id == group_id)
-                .where(ModelGroupEntity.id != group_id)
-                .limit(1)
-            )
-            if inbound_route_group.scalar_one_or_none() is not None:
-                raise InvalidInputError(
-                    "Model group is still referenced by route groups"
-                )
-            fallback_rows = (
-                await session.execute(
-                    select(
-                        ModelGroupEntity.id,
-                        ModelGroupEntity.fallback_group_ids_json,
-                    ).where(ModelGroupEntity.id != group_id)
-                )
-            ).all()
-            if any(
-                group_id in parse_fallback_group_ids(fallback_ids_json)
-                for _, fallback_ids_json in fallback_rows
-            ):
-                raise ResourceConflictError(
-                    "Model group is still referenced as a fallback"
-                )
+            await check_dependents(session, group_id, merging=False)
             if not entity.route_group_id:
                 model_names = set(
                     await session.scalars(
@@ -396,6 +396,7 @@ class ModelGroupRepository:
         """Fold a group's members and references into another execution group."""
         channels = await self._channel_store.list_channels()
         async with self._session_factory() as session:
+            await lock_groups(session)
             source = await session.get(ModelGroupEntity, group_id)
             if source is None:
                 raise ResourceNotFoundError(group_id)
@@ -404,6 +405,9 @@ class ModelGroupRepository:
                 raise ResourceNotFoundError(target_group_id)
             if source.id == target.id:
                 raise ResourceConflictError("Model group cannot merge into itself")
+            await check_dependents(session, source.id, merging=True)
+            if source.route_entries_json or target.route_entries_json:
+                raise ResourceConflictError("Composite groups cannot be merged")
             if target.route_group_id.strip():
                 raise ResourceConflictError("Merge target must be an execution group")
 
@@ -487,17 +491,25 @@ class ModelGroupRepository:
                 target.match_regex_operator = "or"
                 target.match_rule_ids_json = dump_rule_ids([])
             await session.delete(source)
+            await validate_graph(session)
             await session.commit()
             hydrated = await hydrate_groups(session, [target], channels)
             return hydrated[0]
 
-    async def list_group_names(self, *, include_routed: bool = False) -> list[str]:
+    async def list_price_keys(self) -> list[str]:
         async with self._session_factory() as session:
-            query = select(ModelGroupEntity.name).order_by(ModelGroupEntity.name.asc())
-            if not include_routed:
-                query = query.where(ModelGroupEntity.route_group_id == "")
-            rows = await session.execute(query)
-            return [str(item) for item in rows.scalars().all() if str(item).strip()]
+            groups = await session.scalars(
+                select(ModelGroupEntity).order_by(ModelGroupEntity.name)
+            )
+            keys: set[str] = set()
+            for group in groups:
+                keys.add(group.price_key or group.name)
+                for entry in entries_of(group):
+                    if entry.billing_model_name:
+                        keys.add(entry.billing_model_name)
+                    elif entry.kind == "model" and not group.pricing_group_id:
+                        keys.add(entry.model_name)
+            return sorted(keys)
 
     async def reconcile_group_members(
         self,
@@ -574,7 +586,7 @@ class ModelGroupRepository:
             entity = await session.get(ModelGroupEntity, group_id)
             if entity is None:
                 raise ResourceNotFoundError(group_id)
-            if entity.route_group_id.strip():
+            if entity.route_group_id.strip() or entity.route_entries_json:
                 raise InvalidInputError("Route groups cannot receive members directly")
         report = await self.reconcile_group_members(
             placement_names=set(names), into_group_id=group_id

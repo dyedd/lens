@@ -35,6 +35,16 @@ class GatewayRouter:
             health_min_samples=health_min_samples,
         )
         self._routes = RoutePlanner(self._health)
+        self._group_cursors: dict[tuple[ProtocolKind, str], int] = {}
+
+    def next_group_index(
+        self, protocol: ProtocolKind, group_id: str, count: int
+    ) -> int:
+        with self._lock:
+            key = (protocol, group_id)
+            index = self._group_cursors.get(key, 0) % count
+            self._group_cursors[key] = (index + 1) % count
+            return index
 
     def configure(
         self,

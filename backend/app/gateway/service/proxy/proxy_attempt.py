@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from time import perf_counter
 from typing import Any
 
@@ -10,6 +10,7 @@ from starlette.background import BackgroundTask
 
 from app.core.model_name_parser import extract_request_reasoning_effort
 from app.core.privacy_rules import PrivacyError
+from app.persistence.repositories.model_price_repository import BillingSource
 
 from ....core.errors import RequestCancelledError
 from ....core.upstream_rules import (
@@ -87,12 +88,14 @@ class LogFailure:
     is_stream: bool
     requested_group_name: str | None
     resolved_group_name: str | None
+    billing: BillingSource | None
     channel: ChannelConfig | None = None
     user_agent: str | None = None
     rate_multiplier: float | None = None
     request_content: str | None = None
 
     async def write(self, log_ctx: RequestLogger) -> None:
+        log_ctx.billing = self.billing
         log_ctx.plan_route(
             requested_group_name=self.requested_group_name,
             resolved_group_name=self.resolved_group_name,
@@ -170,6 +173,18 @@ class _PreparedAttempt:
     tool_mapping: dict[str, ToolDefinition]
 
 
+def _explicit_parameter(body: dict[str, object], path: str) -> bool:
+    value: object = body
+    for part in path.split("."):
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return False
+    return True
+
+
 async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | None:
     request = run.request
     plan = run.plan
@@ -178,6 +193,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
 
     protocol_converted = needs_protocol_conversion(request.protocol, channel.protocol)
     tool_mapping: dict[str, ToolDefinition] = {}
+    generated_defaults: frozenset[str] = frozenset()
     if protocol_converted:
         try:
             converted = convert_request(
@@ -190,6 +206,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
                 ),
             )
             upstream_body = converted.body
+            generated_defaults = converted.generated_defaults
             tool_mapping = converted.tool_mapping
         except ValueError as exc:
             return await _record_target_failure(
@@ -223,6 +240,22 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
         ),
     )
     try:
+        if plan.composite:
+            override_rules = [
+                replace(
+                    layer,
+                    params=[
+                        rule
+                        for rule in layer.params
+                        if rule.path.split(".", 1)[0] in generated_defaults
+                        or not _explicit_parameter(
+                            upstream_body if protocol_converted else request.body,
+                            rule.path,
+                        )
+                    ],
+                )
+                for layer in override_rules
+            ]
         upstream_body = apply_param_rules(upstream_body, override_rules)
         upstream_body = apply_deepseek_thinking_compat(channel, upstream_body)
         upstream_body = apply_glm_chat_reasoning_compat(
@@ -262,6 +295,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
                 if plan.requested_group is not None
                 else None
             ),
+            protocol_conversion=protocol_converted,
             log_body_enabled=run.log_body_enabled,
             max_request_body_bytes=int(request.runtime["max_request_body_bytes"]),
             path_suffix=request.path_suffix,
@@ -325,12 +359,18 @@ async def _send_attempt(
     target = run.target
     channel = prepared.channel
     run.attempt.reasoning_effort = prepared.reasoning_effort
+    connecting = replace(
+        run.log_ctx,
+        resolved_group_name=plan.resolved_group_name,
+        billing=plan.billing,
+        rate_multiplier=target.rate_multiplier,
+    )
     try:
         response_context = UpstreamResponseContext(
             channel=channel,
             body=prepared.upstream_body,
             client_protocol=request.protocol,
-            pricing_group_name=plan.resolved_group_name,
+            quote=plan.billing.quote if plan.billing else None,
             rate_multiplier=target.rate_multiplier,
             request_content=prepared.request_content,
             log_body_enabled=run.log_body_enabled,
@@ -340,7 +380,7 @@ async def _send_attempt(
         )
 
         async def record_connecting() -> None:
-            await run.log_ctx.record_connecting(
+            await connecting.record_connecting(
                 is_stream=bool(prepared.upstream_body.get("stream")),
                 upstream_model_name=target.model_name,
                 channel=channel,
@@ -349,17 +389,26 @@ async def _send_attempt(
                 request_content=prepared.request_content,
             )
 
-        with run.log_ctx.cancellation.watch():
-            return await execute_upstream_request(
-                UpstreamExecutionRequest(
-                    upstream=prepared.upstream,
-                    body_bytes=prepared.body_bytes,
-                    response_context=response_context,
-                    global_proxy_url=str(request.runtime["proxy_url"]),
-                    attempt=run.attempt,
-                    record_connecting=record_connecting,
-                ),
-            )
+        try:
+            with run.log_ctx.cancellation.watch():
+                return await execute_upstream_request(
+                    UpstreamExecutionRequest(
+                        upstream=prepared.upstream,
+                        body_bytes=prepared.body_bytes,
+                        response_context=response_context,
+                        global_proxy_url=str(request.runtime["proxy_url"]),
+                        attempt=run.attempt,
+                        record_connecting=record_connecting,
+                    ),
+                )
+        finally:
+            if run.attempt.upstream_started:
+                run.log_ctx.resolved_group_name = connecting.resolved_group_name
+                run.log_ctx.billing = connecting.billing
+                run.log_ctx.last_channel = connecting.last_channel
+                run.log_ctx.rate_multiplier = connecting.rate_multiplier
+                run.log_ctx.request_content = connecting.request_content
+                run.log_ctx.user_agent = connecting.user_agent
     except RequestCancelledError as exc:
         run.attempt.status_code = exc.status_code
         run.attempt.error_message = str(exc)
@@ -673,6 +722,7 @@ async def _record_target_failure(
     run.failures.last_log_failure = LogFailure(
         requested_group_name=run.plan.requested_group_name,
         resolved_group_name=run.plan.resolved_group_name,
+        billing=run.plan.billing,
         status_code=exc.status_code,
         error_message=message,
         is_stream=bool(upstream_body.get("stream")),

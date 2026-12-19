@@ -11,6 +11,7 @@ import httpx
 from fastapi import Response
 
 from app.core.privacy_rules import PrivacyError
+from app.persistence.repositories.model_price_repository import PriceQuote
 
 from ....core.context_windows import is_context_window_exceeded_error
 from ....models.channels import ChannelConfig
@@ -82,7 +83,7 @@ class UpstreamResponseContext:
     channel: ChannelConfig
     body: dict[str, Any]
     client_protocol: ProtocolKind | None
-    pricing_group_name: str | None
+    quote: PriceQuote | None
     rate_multiplier: float | None
     request_content: str | None
     log_body_enabled: bool
@@ -223,7 +224,7 @@ async def _json_upstream_result(
     response_content: str | None,
 ) -> UpstreamResult:
     cost = await safe_estimate_cost(
-        context.pricing_group_name,
+        context.quote,
         parsed["input_tokens"],
         parsed["output_tokens"],
         parsed["cache_read_input_tokens"],
@@ -531,6 +532,7 @@ def prepare_upstream_request(
     forwarded_headers: Mapping[str, str] | None,
     upstream_headers_config: UpstreamHeadersConfig | None,
     model_group_headers: list[HeaderRule] | None,
+    protocol_conversion: bool,
     log_body_enabled: bool,
     max_request_body_bytes: int,
     path_suffix: str | None = None,
@@ -544,6 +546,7 @@ def prepare_upstream_request(
         forwarded_headers=forwarded_headers,
         upstream_headers_config=upstream_headers_config,
         model_group_headers=model_group_headers,
+        protocol_conversion=protocol_conversion,
         path_suffix=path_suffix,
     )
     if multipart_files is not None:

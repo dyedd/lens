@@ -88,6 +88,9 @@ export type ConfigBackupRequestLog = {
   user_agent: string;
   requested_group_name?: string | null;
   resolved_group_name?: string | null;
+  pricing_group_id?: string | null;
+  pricing_group_name?: string | null;
+  pricing_model_key?: string | null;
   upstream_model_name?: string | null;
   channel_id?: string | null;
   channel_name?: string | null;

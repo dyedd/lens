@@ -40,7 +40,7 @@ from app.persistence.entities import (
 )
 from app.persistence.json_columns import load_base_url_ids, load_json_column
 
-from .agents import user_agent_sql_expression
+from .agents import classify_user_agent, user_agent_sql_expression
 from .health import list_model_health as read_model_health
 from .types import (
     REQUEST_LOG_MODEL_FAMILY_PREFIXES,
@@ -158,8 +158,12 @@ def to_request_log(
         protocol=entity.protocol,
         upstream_protocol=runtime_channel[1] if runtime_channel else None,
         user_agent=entity.user_agent,
+        agent=classify_user_agent(entity.user_agent),
         requested_group_name=entity.requested_group_name,
         resolved_group_name=entity.resolved_group_name,
+        pricing_group_id=entity.pricing_group_id,
+        pricing_group_name=entity.pricing_group_name,
+        pricing_model_key=entity.pricing_model_key,
         upstream_model_name=entity.upstream_model_name,
         channel_id=entity.channel_id,
         channel_name=entity.channel_name,

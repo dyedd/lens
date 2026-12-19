@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
+from time import monotonic
 from typing import Any
 
 from app.core.privacy_rules import (
@@ -45,6 +47,7 @@ _KIND_TO_TOKEN_CODE = {
     "custom": "x",
 }
 _TOKEN_CODE_TO_KIND = {code: kind for kind, code in _KIND_TO_TOKEN_CODE.items()}
+logger = logging.getLogger(__name__)
 
 
 def _placeholder_kind(token: str) -> str:
@@ -102,6 +105,7 @@ class PrivacyContext:
         if not self.config.enabled:
             return text
         assert self.detector is not None
+        started_at = monotonic()
         try:
             spans = self.detector.spans(
                 text,
@@ -111,6 +115,12 @@ class PrivacyContext:
         except PrivacyError:
             raise
         except Exception as exc:
+            logger.warning(
+                "Privacy detection failed rule=detector failure=%s text_length=%d elapsed_ms=%.2f",
+                type(exc).__name__,
+                len(text),
+                (monotonic() - started_at) * 1000.0,
+            )
             raise PrivacyError("Privacy detection failed") from exc
         if not spans:
             return text

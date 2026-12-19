@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 from typing import Any
 
 import httpx
 import pytest
 from conftest import gateway_headers, valid_site_payload
 from fastapi.testclient import TestClient
+from pydantic import JsonValue
 
 from app.gateway.upstream_request import UpstreamRequest
 
@@ -627,6 +630,120 @@ def _assert_upstream_request(protocol: str, body: dict[str, Any]) -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("source", "target", "upstream_path"),
+    [
+        ("anthropic", "openai_responses", "/v1/responses"),
+        ("openai_responses", "openai_chat", "/v1/chat/completions"),
+        ("openai_chat", "anthropic", "/v1/messages"),
+        ("anthropic", "gemini", "/v1beta/models/gemini-3-flash"),
+    ],
+)
+@pytest.mark.parametrize("stream", [False, True])
+def test_protocol_conversion_negotiates_upstream_response(
+    client: TestClient,
+    create_site: Callable[..., dict[str, JsonValue]],
+    create_model_group: Callable[..., dict[str, JsonValue]],
+    create_gateway_key: Callable[..., dict[str, JsonValue]],
+    source: str,
+    target: str,
+    upstream_path: str,
+    stream: bool,
+) -> None:
+    model = "gemini-3-flash" if target == "gemini" else "upstream-model"
+    sent: list[httpx.Request] = []
+
+    class UpstreamHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            request = httpx.Request(
+                "POST",
+                self.path,
+                headers=list(self.headers.items()),
+                content=self.rfile.read(int(self.headers["Content-Length"])),
+            )
+            sent.append(request)
+            use_sse = (
+                request.url.params.get("alt") == "sse"
+                if target == "gemini"
+                else request.headers["accept"] == "text/event-stream"
+            )
+            self.send_response(200)
+            self.send_header(
+                "Content-Type", "text/event-stream" if use_sse else "application/json"
+            )
+            self.end_headers()
+            if use_sse:
+                self.wfile.write(_upstream_stream(target, model))
+            else:
+                self.wfile.write(json.dumps(_upstream_response(target, model)).encode())
+
+    with HTTPServer(("127.0.0.1", 0), UpstreamHandler) as server:
+        site = valid_site_payload(protocols=[target], model_name=model)
+        site["base_urls"][0]["url"] = f"http://127.0.0.1:{server.server_port}/v1"
+        create_site(site)
+        create_model_group(
+            name="public-model",
+            items=[
+                {
+                    "channel_id": f"pc-1_{target}",
+                    "credential_id": "cred-1",
+                    "model_name": model,
+                    "enabled": True,
+                }
+            ],
+        )
+        headers = gateway_headers(create_gateway_key())
+        headers["accept"] = "application/json" if stream else "*/*"
+        path, body = _client_request(source, stream)
+        if source == "anthropic":
+            assert path == "/v1/messages"
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+        thread.start()
+        try:
+            response = client.post(path, headers=headers, json=body)
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert len(sent) == 1, response.text
+    request = sent[0]
+    payload = json.loads(request.content)
+    _assert_upstream_request(target, payload)
+    if target == "gemini":
+        method = "streamGenerateContent" if stream else "generateContent"
+        assert request.url.path == f"{upstream_path}:{method}"
+        assert request.url.params.get("alt") == ("sse" if stream else None)
+        assert request.headers["accept"] == "application/json"
+    else:
+        assert request.url.path == upstream_path
+        assert payload["model"] == model
+        assert payload.get("stream", False) is stream
+        assert request.headers["accept"] == (
+            "text/event-stream" if stream else headers["accept"]
+        )
+    assert response.status_code == 200, response.text
+    if not stream:
+        assert response.headers["content-type"].startswith("application/json")
+        assert "error" not in response.json()
+        return
+
+    assert response.headers["content-type"].startswith("text/event-stream")
+    frames = _events(response.text)
+    assert frames and not any("error" in frame for frame in frames), response.text
+    if source == "anthropic":
+        assert frames[0]["type"] == "message_start"
+        assert frames[-1]["type"] == "message_stop"
+        assert (
+            "".join(
+                frame["delta"]["text"]
+                for frame in frames
+                if frame["type"] == "content_block_delta"
+                and frame["delta"]["type"] == "text_delta"
+            )
+            == "Checking"
+        )
+
+
 @pytest.mark.parametrize("source", _PROTOCOLS)
 @pytest.mark.parametrize("target", _PROTOCOLS)
 @pytest.mark.parametrize("stream", [False, True])
@@ -687,6 +804,8 @@ def test_protocol_conversion_preserves_tool_history_response_and_usage(
             assert results[0]["is_error"] is True
         sent.append(body)
         request = httpx.Request("POST", upstream.url)
+        if target == "openai_responses" and source != target and stream:
+            assert upstream.headers["accept"] == "text/event-stream"
         if target == "gemini":
             assert (
                 request.url.path

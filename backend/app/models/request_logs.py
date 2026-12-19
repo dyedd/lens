@@ -18,6 +18,9 @@ class RequestLogInput:
     protocol: str
     user_agent: str
     requested_group_name: str | None = None
+    pricing_group_id: str | None = None
+    pricing_group_name: str | None = None
+    pricing_model_key: str | None = None
     resolved_group_name: str | None = None
     upstream_model_name: str | None = None
     channel_id: str | None = None
@@ -54,7 +57,11 @@ class RequestLogItem(StrictBaseModel):
     protocol: ProtocolKind
     upstream_protocol: ProtocolKind | None = None
     user_agent: str = ""
+    agent: str = "unknown"
     requested_group_name: str | None = None
+    pricing_group_id: str | None = None
+    pricing_group_name: str | None = None
+    pricing_model_key: str | None = None
     resolved_group_name: str | None = None
     upstream_model_name: str | None = None
     channel_id: str | None = None
@@ -125,7 +132,7 @@ class RequestLogFilterOption(StrictBaseModel):
 class RequestLogFilters(StrictBaseModel):
     days: int = Field(default=0, ge=-1)
     upstream_model: str | None = None
-    agent: Literal["codex", "claude_code", "other", "unknown"] | None = None
+    agent: Literal["codex", "claude_code", "agy", "other", "unknown"] | None = None
     gateway_key_id: str | None = None
     model_prefix: str | None = None
     status: RequestLogStatusFilter | None = None

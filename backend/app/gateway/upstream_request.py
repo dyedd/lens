@@ -91,6 +91,7 @@ def build_upstream_request(
     forwarded_headers: Mapping[str, str] | None = None,
     upstream_headers_config: UpstreamHeadersConfig | None = None,
     model_group_headers: list[HeaderRule] | None = None,
+    protocol_conversion: bool = False,
     path_suffix: str | None = None,
 ) -> UpstreamRequest:
     api_key = resolve_channel_api_key(channel, credential_id=credential_id)
@@ -136,6 +137,12 @@ def build_upstream_request(
         default_headers.update(
             _forward_client_headers(forwarded_headers, channel.protocol)
         )
+    if (
+        protocol_conversion
+        and channel.protocol != ProtocolKind.GEMINI
+        and payload.get("stream") is True
+    ):
+        default_headers["accept"] = "text/event-stream"
     context = request_rule_context(
         url, model_name=context_model_name, protocol=channel.protocol
     )

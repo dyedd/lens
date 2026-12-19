@@ -29,6 +29,7 @@ __all__ = [
 
 @dataclass(frozen=True, slots=True)
 class ConvertedRequest:
+    generated_defaults: frozenset[str]
     body: dict[str, Any]
     tool_mapping: dict[str, ToolDefinition]
 
@@ -171,7 +172,24 @@ def convert_request(
         result["model"] = target_model
     if request.stream:
         result["stream"] = True
-    return ConvertedRequest(body=result, tool_mapping=tool_mapping)
+    generated_defaults: set[str] = set()
+    if (
+        channel_protocol == ProtocolKind.ANTHROPIC
+        and request.generation.max_output_tokens is None
+    ):
+        generated_defaults.add("max_tokens")
+    if (
+        channel_protocol == ProtocolKind.OPENAI_RESPONSES
+        and client_protocol == ProtocolKind.ANTHROPIC
+    ):
+        generated_defaults.add("store")
+    if "stream_options" not in body:
+        generated_defaults.add("stream_options")
+    return ConvertedRequest(
+        body=result,
+        tool_mapping=tool_mapping,
+        generated_defaults=frozenset(generated_defaults),
+    )
 
 
 def strip_foreign_reasoning(

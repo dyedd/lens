@@ -598,7 +598,7 @@ export function RequestLogDetailSheet({
     ? formatLogDateTime(record.created_at, locale, timeZone)
     : "";
   const userAgent = record?.user_agent
-    ? formatUserAgentDisplay(record.user_agent, locale)
+    ? formatUserAgentDisplay(record.user_agent, locale, record.agent)
     : null;
 
   return (

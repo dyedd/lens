@@ -250,7 +250,7 @@ function UserAgentCell({
   locale: Locale;
 }) {
   const { client, platform } = item.user_agent
-    ? formatUserAgentDisplay(item.user_agent, locale)
+    ? formatUserAgentDisplay(item.user_agent, locale, item.agent)
     : {
         client: titleForLocale(locale, "未知", "Unknown"),
         platform: null,

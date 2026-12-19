@@ -109,7 +109,7 @@ async def sync_litellm_metadata(
     proxy_url = str(runtime["proxy_url"]).strip()
     payload = await _fetch_litellm_payload(proxy_url)
 
-    group_names = await state.group_repo.list_group_names(include_routed=True)
+    group_names = await state.group_repo.list_price_keys()
     if restore_key is not None:
         restore_key = canonical_model_price_key(restore_key)
         group_names = [

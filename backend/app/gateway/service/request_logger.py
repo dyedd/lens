@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.persistence.repositories.model_price_repository import BillingSource
+
 from ...models.channels import ChannelConfig
 from ...models.gateway_keys import GatewayApiKey
 from ...models.protocols import ProtocolKind, RequestLogLifecycleStatus
@@ -39,14 +41,14 @@ class RequestLogger:
     privacy: PrivacyContext | None = None
     requested_group_name: str | None = None
     resolved_group_name: str | None = None
+    billing: BillingSource | None = None
     rate_multiplier: float | None = None
     last_channel: ChannelConfig | None = None
     cancellation: RequestCancellation = field(default_factory=RequestCancellation)
 
     async def record_cancelled(self, message: str, *, is_stream: bool) -> None:
-        last_attempt = self.attempts[-1] if self.attempts else None
         await self._write(
-            upstream_model_name=last_attempt.model_name if last_attempt else None,
+            upstream_model_name=None,
             channel=None,
             lifecycle_status=RequestLogLifecycleStatus.CANCELLED,
             status_code=499,
@@ -195,10 +197,18 @@ class RequestLogger:
             self.last_channel = channel
         else:
             channel = self.last_channel
+        if not upstream_model_name and channel is not None:
+            for attempt in reversed(self.attempts):
+                if attempt.upstream_started and attempt.channel_id == channel.id:
+                    upstream_model_name = attempt.model_name
+                    break
         payload = RequestLogInput(
             protocol=self.protocol.value,
             requested_group_name=self.requested_group_name,
             resolved_group_name=self.resolved_group_name,
+            pricing_group_id=self.billing.group_id if self.billing else None,
+            pricing_group_name=self.billing.group_name if self.billing else None,
+            pricing_model_key=self.billing.key if self.billing else None,
             upstream_model_name=upstream_model_name,
             channel_id=channel.id if channel else None,
             channel_name=channel.name if channel else None,

@@ -5,6 +5,7 @@ import type {
   ModelGroupItemReason,
   ModelGroupItemState,
   ModelGroupMemberSource,
+  RouteEntry,
   RoutingStrategy,
 } from "@/lib/api/groups";
 import type { ProtocolKind } from "@/lib/api/protocols";
@@ -41,6 +42,9 @@ export type FormState = {
   name: string;
   strategy: RoutingStrategy;
   route_group_id: string;
+  route_entries: RouteEntry[] | null;
+  pricing_group_id: string | null;
+  missing_price_keys: string[];
   /** The group name matches as a case-insensitive substring. */
   match_regex: string;
   match_regex_operator: MatchRegexOperator;
@@ -139,6 +143,9 @@ export const EMPTY_FORM: FormState = {
   name: "",
   strategy: "failover",
   route_group_id: "",
+  route_entries: null,
+  pricing_group_id: null,
+  missing_price_keys: [],
   match_regex: "",
   match_regex_operator: "or",
   param_override: [{ path: "", action: "set", value: "" }],

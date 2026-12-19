@@ -25,7 +25,7 @@ async def list_model_prices(
 async def update_model_price(
     model_key: str, payload: ModelPriceUpdate, _: Any = Depends(get_current_admin)
 ) -> ModelPriceItem:
-    """Create or update the price for a model group."""
+    """Create or update a price used by an execution group or route."""
     if payload.model_key is not None and canonical_model_price_key(
         payload.model_key
     ) != canonical_model_price_key(model_key):

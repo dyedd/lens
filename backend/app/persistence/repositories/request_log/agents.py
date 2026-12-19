@@ -4,6 +4,8 @@ from typing import Any
 
 from sqlalchemy import case, func, literal
 
+from app.core.user_agents import AGY_USER_AGENT
+
 AGENT_CODEX = "codex"
 AGENT_CLAUDE_CODE = "claude_code"
 AGENT_OTHER = "other"
@@ -40,12 +42,15 @@ AGENT_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 AGENT_LABELS: dict[str, str] = {
     **{key: label for key, label, _ in AGENT_SPECS},
+    "agy": "AGY",
     AGENT_OTHER: "Other",
     AGENT_UNKNOWN: "Unknown",
 }
 
 
 def classify_user_agent(value: str | None) -> str:
+    if value == AGY_USER_AGENT:
+        return "agy"
     normalized = (value or "").strip().lower()
     if not normalized:
         return AGENT_UNKNOWN
@@ -68,6 +73,7 @@ def user_agent_sql_expression(column: Any) -> Any:
         for pattern in patterns
     ]
     return case(
+        (column == AGY_USER_AGENT, literal("agy")),
         (func.trim(column) == "", literal(AGENT_UNKNOWN)),
         *clauses,
         else_=literal(AGENT_OTHER),

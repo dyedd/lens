@@ -4,6 +4,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from app.persistence.repositories.model_price_repository import PriceQuote
+
 from ....core.errors import RequestCancelledError
 from ....models.channels import ChannelConfig
 from ....models.protocols import RequestLogLifecycleStatus
@@ -29,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 
 async def safe_estimate_cost(
-    model_name: str | None,
+    quote: PriceQuote | None,
     input_tokens: int,
     output_tokens: int,
     cache_read_input_tokens: int = 0,
@@ -40,7 +42,7 @@ async def safe_estimate_cost(
 ) -> ModelCostEstimate:
     try:
         return await app_state.model_price_repo.estimate_model_cost(
-            model_name,
+            quote,
             input_tokens,
             output_tokens,
             cache_read_input_tokens,
@@ -164,7 +166,7 @@ async def record_stream_request_log(
             if status_code != result.status_code:
                 attempt_logs[-1]["status_code"] = status_code
     cost = await safe_estimate_cost(
-        log_ctx.resolved_group_name,
+        log_ctx.billing.quote if log_ctx.billing else None,
         parsed["input_tokens"],
         parsed["output_tokens"],
         parsed["cache_read_input_tokens"],
@@ -177,6 +179,9 @@ async def record_stream_request_log(
         protocol=log_ctx.protocol.value,
         requested_group_name=log_ctx.requested_group_name,
         resolved_group_name=log_ctx.resolved_group_name,
+        pricing_group_id=log_ctx.billing.group_id if log_ctx.billing else None,
+        pricing_group_name=log_ctx.billing.group_name if log_ctx.billing else None,
+        pricing_model_key=log_ctx.billing.key if log_ctx.billing else None,
         upstream_model_name=parsed["resolved_model"] or result.upstream_model_name,
         channel_id=channel.id,
         channel_name=channel.name,

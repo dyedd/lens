@@ -244,6 +244,9 @@ def _apply_request_log_fields(
     entity.user_agent = payload.user_agent.strip()[:300]
     entity.requested_group_name = payload.requested_group_name
     entity.resolved_group_name = payload.resolved_group_name
+    entity.pricing_group_id = payload.pricing_group_id
+    entity.pricing_group_name = payload.pricing_group_name
+    entity.pricing_model_key = payload.pricing_model_key
     entity.upstream_model_name = payload.upstream_model_name
     entity.channel_id = payload.channel_id
     entity.protocol_config_id = protocol_config_id_for_channel(payload.channel_id)

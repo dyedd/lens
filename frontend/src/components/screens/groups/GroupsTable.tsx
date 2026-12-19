@@ -91,6 +91,16 @@ function GroupMembersPopover({
   if (group.is_route_group) {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
+  if (group.route_entries)
+    return (
+      <TruncatedTooltip content={group.channel_names.join(" · ")}>
+        <span className="block max-w-52 truncate text-xs">
+          {locale === "zh-CN" ? "组合" : "Composite"} ·{" "}
+          {group.enabled_member_count}/{group.member_count} ·{" "}
+          {group.channel_names.join(" · ")}
+        </span>
+      </TruncatedTooltip>
+    );
   if (!group.display_members.length) {
     return (
       <span className="text-xs text-muted-foreground">
@@ -320,7 +330,11 @@ export function GroupsTable({
                         disabled={busy}
                         className="-ml-control font-normal text-muted-foreground shadow-none"
                       >
-                        {strategyLabel(group.strategy, locale)}
+                        {group.route_entries &&
+                        group.strategy === "round_robin" &&
+                        locale === "zh-CN"
+                          ? "等权轮询"
+                          : strategyLabel(group.strategy, locale)}
                         <ChevronDown data-icon="inline-end" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -347,7 +361,7 @@ export function GroupsTable({
               </TableCell>
               <TableCell className="py-control">
                 <div className="flex h-7 items-center justify-center">
-                  {group.is_route_group ? (
+                  {group.is_route_group || group.route_entries ? (
                     <span className="text-xs text-muted-foreground">—</span>
                   ) : (
                     <Switch

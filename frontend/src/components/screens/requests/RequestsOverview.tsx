@@ -223,6 +223,7 @@ export function RequestsOverview({
           label: `${titleForLocale(locale, "客户端", "Client")}: ${
             {
               codex: "Codex",
+              agy: "AGY",
               claude_code: "Claude Code",
               other: titleForLocale(locale, "其他", "Other"),
               unknown: titleForLocale(locale, "未知", "Unknown"),
@@ -433,6 +434,7 @@ export function RequestsOverview({
                         {titleForLocale(locale, "全部客户端", "All clients")}
                       </SelectItem>
                       <SelectItem value="codex">Codex</SelectItem>
+                      <SelectItem value="agy">AGY</SelectItem>
                       <SelectItem value="claude_code">Claude Code</SelectItem>
                       <SelectItem value="other">
                         {titleForLocale(locale, "其他", "Other")}

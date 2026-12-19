@@ -19,6 +19,9 @@ export function modelTestProtocols(
   if (mode === "claude") {
     return protocols.filter((protocol) => protocol === "anthropic");
   }
+  if (mode === "agy") {
+    return protocols.filter((protocol) => protocol === "gemini");
+  }
   return protocols;
 }
 
