@@ -1,11 +1,11 @@
 import {
   Activity,
+  ArrowRight,
   CheckCircle2,
   CircleAlert,
   CircleDot,
   LoaderCircle,
   ShieldCheck,
-  Square,
   X,
   XCircle,
 } from "lucide-react";
@@ -122,7 +122,7 @@ function RequestMarker({
             {item.is_stream ? (
               <Activity className="size-4" />
             ) : (
-              <Square className="size-3.5" />
+              <ArrowRight className="size-4" />
             )}
           </span>
         </TooltipTrigger>
@@ -525,93 +525,99 @@ export function RequestsTable({
               key={item.id}
               className="relative rounded-xl border border-border/70 bg-card p-field"
             >
-              <Checkbox
-                checked={selectedCancellableIds.includes(item.id)}
-                disabled={!item.can_cancel}
-                onCheckedChange={(checked) =>
-                  setSelectedIds((ids) =>
-                    checked
-                      ? [...new Set([...ids, item.id])]
-                      : ids.filter((id) => id !== item.id),
-                  )
-                }
-                aria-label={titleForLocale(
-                  locale,
-                  item.can_cancel
-                    ? `选择请求 ${item.id}`
-                    : `请求 ${item.id} 已结束，无法取消`,
-                  item.can_cancel
-                    ? `Select request ${item.id}`
-                    : `Request ${item.id} has finished and cannot be cancelled`,
-                )}
-                className="absolute left-field top-field"
-              />
-              <button
-                type="button"
-                className={cn(
-                  "grid w-full gap-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  "pl-region",
-                )}
-                aria-haspopup="dialog"
-                aria-label={titleForLocale(
-                  locale,
-                  `查看请求日志 ${item.id}`,
-                  `View request log ${item.id}`,
-                )}
-                onClick={(event) => onOpenDetail(item.id, event.currentTarget)}
-              >
-                <div className="min-w-0">
-                  <ModelCell item={item} locale={locale} />
-                  <div className="mt-relationship flex items-center gap-control">
-                    <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                      #{item.id}
+              <div className="flex items-start gap-control">
+                <span
+                  className="mt-0.5 flex size-4 shrink-0 items-center justify-center"
+                  aria-hidden={!item.can_cancel}
+                >
+                  {item.can_cancel ? (
+                    <Checkbox
+                      checked={selectedCancellableIds.includes(item.id)}
+                      onCheckedChange={(checked) =>
+                        setSelectedIds((ids) =>
+                          checked
+                            ? [...new Set([...ids, item.id])]
+                            : ids.filter((id) => id !== item.id),
+                        )
+                      }
+                      aria-label={titleForLocale(
+                        locale,
+                        `选择请求 ${item.id}`,
+                        `Select request ${item.id}`,
+                      )}
+                    />
+                  ) : null}
+                </span>
+                <button
+                  type="button"
+                  className="grid min-w-0 flex-1 gap-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-haspopup="dialog"
+                  aria-label={titleForLocale(
+                    locale,
+                    `查看请求日志 ${item.id}`,
+                    `View request log ${item.id}`,
+                  )}
+                  onClick={(event) =>
+                    onOpenDetail(item.id, event.currentTarget)
+                  }
+                >
+                  <div className="min-w-0">
+                    <ModelCell item={item} locale={locale} />
+                    <div className="mt-relationship flex items-center gap-control">
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        #{item.id}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex min-w-0 items-center justify-between gap-control text-[11px] text-muted-foreground">
+                    <span className="whitespace-nowrap text-right tabular-nums">
+                      {formatLogDateTime(item.created_at, locale, timeZone)}
                     </span>
                   </div>
-                </div>
-                <div className="flex min-w-0 items-center justify-between gap-control text-[11px] text-muted-foreground">
-                  <span className="whitespace-nowrap text-right tabular-nums">
-                    {formatLogDateTime(item.created_at, locale, timeZone)}
-                  </span>
-                </div>
-                <div className="grid min-w-0 grid-cols-2 gap-x-field gap-y-control text-left [&>*]:min-w-0">
-                  <div className="grid gap-relationship">
-                    <span className="text-[11px] leading-3 text-muted-foreground">
-                      {titleForLocale(locale, "渠道", "Channel")}
-                    </span>
-                    <ChannelKeyCell item={item} locale={locale} />
+                  <div className="grid min-w-0 grid-cols-2 gap-x-field gap-y-control text-left [&>*]:min-w-0">
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(locale, "渠道", "Channel")}
+                      </span>
+                      <ChannelKeyCell item={item} locale={locale} />
+                    </div>
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(locale, "用户代理", "User-Agent")}
+                      </span>
+                      <UserAgentCell item={item} locale={locale} />
+                    </div>
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(
+                          locale,
+                          "客户端协议",
+                          "Client protocol",
+                        )}
+                      </span>
+                      <ClientProtocolCell item={item} locale={locale} />
+                    </div>
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(locale, "渠道协议", "Channel protocol")}
+                      </span>
+                      <ChannelProtocolCell item={item} locale={locale} />
+                    </div>
                   </div>
-                  <div className="grid gap-relationship">
-                    <span className="text-[11px] leading-3 text-muted-foreground">
-                      {titleForLocale(locale, "用户代理", "User-Agent")}
-                    </span>
-                    <UserAgentCell item={item} locale={locale} />
+                  <div className="grid grid-cols-2 items-start gap-field border-t border-border/50 pt-control">
+                    <LatencyCell
+                      item={item}
+                      locale={locale}
+                      elapsedMs={elapsedMs}
+                    />
+                    <UsageAndCostCell
+                      item={item}
+                      locale={locale}
+                      pending={running}
+                    />
                   </div>
-                  <div className="grid gap-relationship">
-                    <span className="text-[11px] leading-3 text-muted-foreground">
-                      {titleForLocale(locale, "客户端协议", "Client protocol")}
-                    </span>
-                    <ClientProtocolCell item={item} locale={locale} />
-                  </div>
-                  <div className="grid gap-relationship">
-                    <span className="text-[11px] leading-3 text-muted-foreground">
-                      {titleForLocale(locale, "渠道协议", "Channel protocol")}
-                    </span>
-                    <ChannelProtocolCell item={item} locale={locale} />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 items-start gap-field border-t border-border/50 pt-control">
-                  <LatencyCell
-                    item={item}
-                    locale={locale}
-                    elapsedMs={elapsedMs}
-                  />
-                  <UsageAndCostCell
-                    item={item}
-                    locale={locale}
-                    pending={running}
-                  />
-                </div>
-              </button>
+                </button>
+              </div>
               {item.can_cancel ? (
                 <div className="mt-control flex justify-end border-t border-border/50 pt-control">
                   <CancelPillButton
@@ -715,27 +721,26 @@ export function RequestsTable({
                   <TableCell className="py-control">
                     <div className="grid min-w-0 gap-relationship">
                       <div className="flex min-w-0 items-center gap-control">
-                        <Checkbox
-                          checked={selectedCancellableIds.includes(item.id)}
-                          disabled={!item.can_cancel}
-                          onCheckedChange={(checked) =>
-                            setSelectedIds((ids) =>
-                              checked
-                                ? [...new Set([...ids, item.id])]
-                                : ids.filter((id) => id !== item.id),
-                            )
-                          }
-                          onClick={(event) => event.stopPropagation()}
-                          aria-label={titleForLocale(
-                            locale,
-                            item.can_cancel
-                              ? `选择请求 ${item.id}`
-                              : `请求 ${item.id} 已结束，无法取消`,
-                            item.can_cancel
-                              ? `Select request ${item.id}`
-                              : `Request ${item.id} has finished and cannot be cancelled`,
-                          )}
-                        />
+                        <span className="flex size-4 shrink-0 items-center justify-center">
+                          {item.can_cancel ? (
+                            <Checkbox
+                              checked={selectedCancellableIds.includes(item.id)}
+                              onCheckedChange={(checked) =>
+                                setSelectedIds((ids) =>
+                                  checked
+                                    ? [...new Set([...ids, item.id])]
+                                    : ids.filter((id) => id !== item.id),
+                                )
+                              }
+                              onClick={(event) => event.stopPropagation()}
+                              aria-label={titleForLocale(
+                                locale,
+                                `选择请求 ${item.id}`,
+                                `Select request ${item.id}`,
+                              )}
+                            />
+                          ) : null}
+                        </span>
                         <Button
                           type="button"
                           variant="ghost"
