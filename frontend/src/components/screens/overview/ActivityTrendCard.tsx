@@ -141,11 +141,11 @@ export function ActivityTrendCard({
 
   return (
     <section className="overflow-hidden rounded-xl bg-muted/55">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-2">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-field px-panel pt-section pb-control">
         <h3 className="page-section-title">
           {zh ? "请求活动" : "Request activity"}
         </h3>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-control">
           {showHeatmapOption ? (
             <SegmentedControl
               value={effectiveView}
@@ -173,11 +173,11 @@ export function ActivityTrendCard({
           ) : null}
         </div>
       </div>
-      <div className="p-4 sm:p-5">
+      <div className="p-section sm:p-panel">
         {effectiveView === "heatmap" ? (
           isHeatmapLoading || isHeatmapError ? (
             <div
-              className="rounded-xl bg-muted/35 p-6 text-center text-xs text-muted-foreground"
+              className="rounded-xl bg-muted/35 p-region text-center text-xs text-muted-foreground"
               role="status"
             >
               {isHeatmapError
@@ -192,9 +192,9 @@ export function ActivityTrendCard({
             <RequestHeatmap points={heatmapPoints} isChineseLocale={zh} />
           )
         ) : (
-          <div className="pt-1">
+          <div className="pt-relationship">
             {!isLoading && !isError && points.length ? (
-              <div className="space-y-3">
+              <div className="space-y-field">
                 <ChartContainer
                   config={config}
                   className="h-[240px] w-full sm:h-[268px]"
@@ -270,7 +270,7 @@ export function ActivityTrendCard({
                           formatter={(value, name, item) => {
                             if (String(name) === "secondaryValue") {
                               return (
-                                <div className="flex min-w-36 items-center justify-between gap-4">
+                                <div className="flex min-w-36 items-center justify-between gap-section">
                                   <span className="text-muted-foreground">
                                     {secondaryLabel}
                                   </span>
@@ -281,7 +281,7 @@ export function ActivityTrendCard({
                               );
                             }
                             return (
-                              <div className="flex min-w-40 items-center justify-between gap-4">
+                              <div className="flex min-w-40 items-center justify-between gap-section">
                                 <span className="text-muted-foreground">
                                   {primaryLabel}
                                 </span>
@@ -330,15 +330,15 @@ export function ActivityTrendCard({
                     />
                   </AreaChart>
                 </ChartContainer>
-                <div className="flex flex-wrap items-center justify-center gap-5 pt-1 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-center gap-panel pt-relationship text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-control">
                     <span
                       className="size-2.5 rounded-[3px]"
                       style={{ backgroundColor: "var(--trend-primary)" }}
                     />
                     <span>{primaryLabel}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-control">
                     <span
                       className="size-2.5 rounded-[3px]"
                       style={{ backgroundColor: "var(--trend-secondary)" }}

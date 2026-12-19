@@ -1,6 +1,20 @@
-import { CornerDownRight, X } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  CheckCircle2,
+  CircleAlert,
+  CircleDot,
+  LoaderCircle,
+  ShieldCheck,
+  Trash2,
+  X,
+  XCircle,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { SelectionActionBar } from "@/components/ui/SelectionActionBar";
 import {
   Table,
   TableBody,
@@ -20,7 +34,6 @@ import { formatLogDateTime } from "@/lib/datetime";
 import type { Locale } from "@/lib/I18nContext";
 import { titleForLocale } from "@/lib/I18nContext";
 import { protocolLabel } from "@/lib/protocols";
-import { RequestOutcomeBadge } from "./RequestSummaryFields";
 import { formatUserAgentDisplay } from "./requestUserAgent";
 import {
   formatCacheHitRate,
@@ -32,8 +45,6 @@ import {
   formatOutputTps,
   getDistinctUpstreamModelName,
   getRequestModelDisplayName,
-  privacyActionLabel,
-  privacyOutcomeLabel,
 } from "./requestView";
 
 type Props = {
@@ -45,6 +56,8 @@ type Props = {
   onOpenDetail: (id: number, trigger: HTMLButtonElement | null) => void;
   onCancel: (id: number) => void;
   cancellingId?: number;
+  onCancelSelected: (ids: number[]) => void;
+  onDeleteSelected: (ids: number[]) => void;
 };
 
 function isRunning(item: RequestLogItem) {
@@ -54,95 +67,203 @@ function isRunning(item: RequestLogItem) {
   );
 }
 
+function isCancellable(item: RequestLogItem) {
+  return item.can_cancel && isRunning(item);
+}
+
+function RequestMarker({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  const statusIcon =
+    item.lifecycle_status === "succeeded" ? (
+      <CheckCircle2 className="size-4 text-muted-foreground" />
+    ) : item.lifecycle_status === "failed" ? (
+      <CircleAlert className="size-4 text-destructive" />
+    ) : item.lifecycle_status === "cancelled" ? (
+      <XCircle className="size-4 text-muted-foreground" />
+    ) : item.lifecycle_status === "streaming" ? (
+      <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
+    ) : (
+      <CircleDot className="size-4 text-muted-foreground" />
+    );
+  const statusText = {
+    connecting: titleForLocale(locale, "连接中", "Connecting"),
+    streaming: titleForLocale(locale, "响应中", "Streaming"),
+    succeeded: titleForLocale(locale, "成功", "Success"),
+    failed: titleForLocale(locale, "失败", "Failed"),
+    cancelled: titleForLocale(locale, "已取消", "Cancelled"),
+  }[item.lifecycle_status];
+  const details = [
+    statusText,
+    item.status_code == null ? null : String(item.status_code),
+  ].filter(Boolean);
+  return (
+    <div className="flex shrink-0 items-center gap-control">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            className="inline-flex size-5 items-center justify-center"
+            role="img"
+            aria-label={details.join(" · ")}
+          >
+            {statusIcon}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">{details.join(" · ")}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            className="inline-flex size-5 items-center justify-center text-muted-foreground"
+            role="img"
+            aria-label={titleForLocale(
+              locale,
+              item.is_stream ? "流式" : "非流式",
+              item.is_stream ? "Streaming" : "Non-streaming",
+            )}
+          >
+            {item.is_stream ? (
+              <Activity className="size-4" />
+            ) : (
+              <ArrowRight className="size-4" />
+            )}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          {titleForLocale(
+            locale,
+            item.is_stream ? "流式" : "非流式",
+            item.is_stream ? "Streaming" : "Non-streaming",
+          )}
+        </TooltipContent>
+      </Tooltip>
+      {item.privacy_count > 0 ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className="inline-flex size-5 items-center justify-center text-muted-foreground"
+              role="img"
+              aria-label={titleForLocale(locale, "已脱敏", "Redacted")}
+            >
+              <ShieldCheck className="size-4" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            {titleForLocale(locale, "已脱敏", "Redacted")}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
+}
+
 function ModelCell({ item, locale }: { item: RequestLogItem; locale: Locale }) {
   const name = item.requested_group_name || getRequestModelDisplayName(item);
   const resolved = item.resolved_group_name?.trim();
   const upstream = getDistinctUpstreamModelName(item);
-  const channel = formatChannelCredentialLabel(item, locale);
   const display = item.reasoning_effort
     ? `${name} ${item.reasoning_effort}`
     : name;
-  const lines = [
-    {
-      label: titleForLocale(locale, "请求模型", "Requested model"),
-      value: display,
-    },
-    resolved && resolved !== name
-      ? {
-          label: titleForLocale(locale, "执行模型组", "Resolved group"),
-          value: resolved,
-        }
-      : null,
-    upstream
-      ? {
-          label: titleForLocale(locale, "上游模型", "Upstream"),
-          value: upstream,
-        }
-      : null,
-    {
-      label: titleForLocale(locale, "渠道", "Channel"),
-      value: channel,
-    },
-    item.gateway_key_id
-      ? {
-          label: titleForLocale(locale, "网关密钥", "Gateway key"),
-          value: formatGatewayKeyLabel(item, locale),
-        }
-      : null,
-    item.rate_multiplier === null
-      ? null
-      : {
-          label: titleForLocale(locale, "倍率", "Rate"),
-          value: `${item.rate_multiplier}x`,
-        },
-    {
-      label: titleForLocale(locale, "协议", "Protocol"),
-      value: protocolLabel(item.protocol, locale),
-    },
-    {
-      label: titleForLocale(locale, "模式", "Mode"),
-      value: item.is_stream
-        ? titleForLocale(locale, "流式", "Stream")
-        : titleForLocale(locale, "非流式", "Non-stream"),
-    },
-  ].filter((line): line is { label: string; value: string } => line !== null);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div className="grid w-fit max-w-[260px] min-w-0 gap-px">
-          <div className="truncate font-medium leading-4">{display}</div>
-          <div className="truncate text-xs leading-4 text-muted-foreground">
-            {channel}
-          </div>
-          {resolved && resolved !== name ? (
-            <div className="flex min-w-0 items-center gap-1 font-mono text-xs leading-4 text-muted-foreground">
-              <CornerDownRight className="size-3.5 shrink-0 stroke-1" />
-              <span className="min-w-0 truncate">{resolved}</span>
-            </div>
-          ) : null}
-          {upstream ? (
-            <div className="truncate font-mono text-xs leading-4 text-muted-foreground">
-              {upstream}
-            </div>
-          ) : null}
+    <div className="grid min-w-0 gap-relationship">
+      <div className="truncate text-[13px] font-medium leading-4">
+        {display}
+      </div>
+      <RequestMarker item={item} locale={locale} />
+      {resolved && resolved !== name ? (
+        <div className="truncate text-xs leading-4 text-muted-foreground">
+          {resolved}
         </div>
-      </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-sm">
-        <div className="min-w-52 space-y-1 text-xs">
-          {lines.map((line) => (
-            <div
-              key={line.label}
-              className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-6"
-            >
-              <span className="whitespace-nowrap text-left">{line.label}</span>
-              <span className="min-w-0 break-words text-right [overflow-wrap:anywhere]">
-                {line.value}
-              </span>
-            </div>
-          ))}
+      ) : null}
+      {upstream ? (
+        <div className="truncate font-mono text-xs leading-4 text-muted-foreground">
+          {upstream}
         </div>
-      </TooltipContent>
-    </Tooltip>
+      ) : null}
+    </div>
+  );
+}
+
+function ChannelKeyCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  return (
+    <div className="grid min-w-0 gap-relationship">
+      <div className="truncate text-[13px] leading-4">
+        {formatChannelCredentialLabel(item, locale)}
+      </div>
+      <div className="truncate text-xs leading-4 text-muted-foreground">
+        {formatGatewayKeyLabel(item, locale)}
+      </div>
+    </div>
+  );
+}
+
+function ClientProtocolCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  return (
+    <div className="grid min-w-0">
+      <span className="truncate text-[13px] leading-4">
+        {protocolLabel(item.protocol, locale)}
+      </span>
+    </div>
+  );
+}
+
+function ChannelProtocolCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  const protocol = item.upstream_protocol;
+  return (
+    <div className="grid min-w-0 gap-relationship">
+      <span className="truncate text-[13px] leading-4">
+        {protocol
+          ? protocolLabel(protocol, locale)
+          : titleForLocale(locale, "未记录", "Not recorded")}
+      </span>
+    </div>
+  );
+}
+
+function UserAgentCell({
+  item,
+  locale,
+}: {
+  item: RequestLogItem;
+  locale: Locale;
+}) {
+  const { client, platform } = item.user_agent
+    ? formatUserAgentDisplay(item.user_agent, locale, item.agent)
+    : {
+        client: titleForLocale(locale, "未知", "Unknown"),
+        platform: null,
+      };
+  return (
+    <div className="grid min-w-0 gap-relationship">
+      <span className="max-w-40 truncate text-[13px] leading-4">{client}</span>
+      {platform ? (
+        <span className="text-xs leading-4 text-muted-foreground">
+          {platform}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -162,7 +283,7 @@ function UsageAndCostCell({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <dl className="grid w-max cursor-default grid-cols-[auto_auto] gap-x-3 gap-y-0.5 whitespace-nowrap text-xs leading-4">
+        <dl className="grid w-max cursor-default grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4">
           {item.billing_mode === "non_tokens" ? (
             <>
               <dt className="text-muted-foreground">
@@ -179,7 +300,7 @@ function UsageAndCostCell({
               </dt>
               <dd className="text-right tabular-nums">
                 {formatMaybeCount(item.input_tokens, pending)}
-                <span className="px-1 text-muted-foreground">/</span>
+                <span className="px-relationship text-muted-foreground">/</span>
                 {formatMaybeCount(item.output_tokens, pending)}
               </dd>
               <dt className="text-muted-foreground">
@@ -202,39 +323,39 @@ function UsageAndCostCell({
         </dl>
       </TooltipTrigger>
       <TooltipContent side="top" className="min-w-40">
-        <div className="grid gap-1.5 text-xs">
+        <div className="grid gap-control text-xs">
           {item.billing_mode === "non_tokens" ? (
-            <div className="flex justify-between gap-5">
+            <div className="flex justify-between gap-panel">
               <span>{titleForLocale(locale, "图片数", "Images")}</span>
               <span className="tabular-nums">{item.billing_units}</span>
             </div>
           ) : (
             <>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>
                   {titleForLocale(locale, "输入 Token", "Input tokens")}
                 </span>
                 <span className="tabular-nums">{item.input_tokens}</span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>
                   {titleForLocale(locale, "输出 Token", "Output tokens")}
                 </span>
                 <span className="tabular-nums">{item.output_tokens}</span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>{titleForLocale(locale, "缓存读", "Cache read")}</span>
                 <span className="tabular-nums">
                   {item.cache_read_input_tokens}
                 </span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>{titleForLocale(locale, "缓存写", "Cache write")}</span>
                 <span className="tabular-nums">
                   {item.cache_write_input_tokens}
                 </span>
               </div>
-              <div className="flex justify-between gap-5">
+              <div className="flex justify-between gap-panel">
                 <span>
                   {titleForLocale(locale, "缓存命中率", "Cache hit rate")}
                 </span>
@@ -242,19 +363,19 @@ function UsageAndCostCell({
               </div>
             </>
           )}
-          <div className="flex items-center justify-between gap-5">
+          <div className="flex items-center justify-between gap-panel">
             <span>{titleForLocale(locale, "输入费用", "Input cost")}</span>
             <span className="tabular-nums">
               {formatMaybeMoney(item.input_cost_usd, pending)}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-5">
+          <div className="flex items-center justify-between gap-panel">
             <span>{titleForLocale(locale, "输出费用", "Output cost")}</span>
             <span className="tabular-nums">
               {formatMaybeMoney(item.output_cost_usd, pending)}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-5 font-medium">
+          <div className="flex items-center justify-between gap-panel font-medium">
             <span>{titleForLocale(locale, "合计", "Total")}</span>
             <span className="tabular-nums">{totalCost}</span>
           </div>
@@ -275,7 +396,7 @@ function LatencyCell({
 }) {
   // shortcut: 总耗时含重试等待，精确测速时需单独记录生成耗时。
   return (
-    <dl className="grid w-max grid-cols-[auto_auto] gap-x-3 gap-y-0.5 whitespace-nowrap text-xs leading-4">
+    <dl className="grid w-max grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4">
       <dt className="text-muted-foreground">
         {titleForLocale(locale, "首字", "First token")}
       </dt>
@@ -317,7 +438,7 @@ function CancelPillButton({
           disabled={disabled}
           aria-label={titleForLocale(locale, "取消请求", "Cancel request")}
           onClick={onClick}
-          className="h-5 gap-1 rounded-full px-2 font-normal text-muted-foreground shadow-none hover:border-destructive/35 hover:bg-destructive/10 hover:text-destructive"
+          className="h-5 gap-relationship rounded-full px-control font-normal text-muted-foreground shadow-none hover:border-destructive/35 hover:bg-destructive/10 hover:text-destructive"
         >
           <X className="size-3! stroke-[1.75]" />
           <span>
@@ -334,65 +455,6 @@ function CancelPillButton({
   );
 }
 
-function ResultCell({
-  item,
-  locale,
-  onCancel,
-  cancellingId,
-}: {
-  item: RequestLogItem;
-  locale: Locale;
-  onCancel?: (id: number) => void;
-  cancellingId?: number;
-}) {
-  return (
-    <div className="grid w-max max-w-full gap-1">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <RequestOutcomeBadge
-          status={item.lifecycle_status}
-          statusCode={item.status_code}
-          locale={locale}
-          errorMessage={item.error_message}
-          privacyStatus={item.privacy_status}
-        />
-        {item.can_cancel && onCancel ? (
-          <CancelPillButton
-            locale={locale}
-            disabled={cancellingId === item.id}
-            onClick={(event) => {
-              event.stopPropagation();
-              onCancel(item.id);
-            }}
-          />
-        ) : null}
-        {item.attempt_count > 1 ? (
-          <span className="text-xs tabular-nums text-muted-foreground">
-            {titleForLocale(
-              locale,
-              `${item.attempt_count} 次尝试`,
-              `${item.attempt_count} attempts`,
-            )}
-          </span>
-        ) : null}
-      </div>
-      {item.privacy_count > 0 ? (
-        <span className="text-xs text-muted-foreground">
-          {privacyActionLabel(item.privacy_action, locale)} ·{" "}
-          {item.privacy_count} {titleForLocale(locale, "项", "items")}
-        </span>
-      ) : null}
-      {item.privacy_status &&
-      ["detection_error", "history_error", "restoration_error"].includes(
-        item.privacy_status,
-      ) ? (
-        <span className="text-xs text-destructive">
-          {privacyOutcomeLabel(item, locale)}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
 export function RequestsTable({
   locale,
   items,
@@ -402,9 +464,21 @@ export function RequestsTable({
   onOpenDetail,
   onCancel,
   cancellingId,
+  onCancelSelected,
+  onDeleteSelected,
 }: Props) {
   const hasRunning = items.some(isRunning);
   const [now, setNow] = useState(() => Date.now());
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [deleteIds, setDeleteIds] = useState<number[]>([]);
+  const selectedItems = items.filter((item) => selectedIds.includes(item.id));
+  const selectedCancellableIds = selectedItems
+    .filter(isCancellable)
+    .map((item) => item.id);
+  const selectedTerminalIds = selectedItems
+    .filter((item) => !isRunning(item))
+    .map((item) => item.id);
+  const allSelected = items.length > 0 && selectedItems.length === items.length;
   useEffect(() => {
     if (!hasRunning) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -413,14 +487,69 @@ export function RequestsTable({
 
   return (
     <>
-      <div className="space-y-2 md:hidden">
+      <SelectionActionBar
+        locale={locale}
+        count={selectedItems.length}
+        onClear={() => setSelectedIds([])}
+        className="mb-control"
+      >
+        {selectedCancellableIds.length > 0 ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="h-7 gap-control border-destructive/30 bg-destructive/10 px-control text-xs text-destructive hover:bg-destructive/15"
+            onClick={() => {
+              onCancelSelected(selectedCancellableIds);
+              setSelectedIds([]);
+            }}
+          >
+            <X className="size-3" />
+            {titleForLocale(locale, "取消运行中", "Cancel running")}
+          </Button>
+        ) : null}
+        {selectedTerminalIds.length > 0 ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="h-7 gap-control border-destructive/30 bg-destructive/10 px-control text-xs text-destructive hover:bg-destructive/15"
+            onClick={() => {
+              setDeleteIds(selectedTerminalIds);
+              setSelectedIds([]);
+            }}
+          >
+            <Trash2 className="size-3" />
+            {titleForLocale(locale, "删除已结束", "Delete finished")}
+          </Button>
+        ) : null}
+      </SelectionActionBar>
+      <ConfirmDeleteDialog
+        open={deleteIds.length > 0}
+        locale={locale}
+        title={titleForLocale(locale, "删除请求日志", "Delete request logs")}
+        description={titleForLocale(
+          locale,
+          `将永久删除 ${deleteIds.length} 条已结束请求日志。`,
+          `Permanently delete ${deleteIds.length} finished request logs.`,
+        )}
+        isBusy={false}
+        onOpenChange={(open) => {
+          if (!open) setDeleteIds([]);
+        }}
+        onConfirm={() => {
+          onDeleteSelected(deleteIds);
+          setDeleteIds([]);
+        }}
+      />
+      <div className="space-y-control md:hidden">
         {loading && items.length === 0 ? (
-          <p className="rounded-xl bg-muted/40 px-3 py-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl bg-muted/40 px-field py-page text-center text-sm text-muted-foreground">
             {titleForLocale(locale, "加载中...", "Loading...")}
           </p>
         ) : null}
         {!loading && items.length === 0 ? (
-          <p className="rounded-xl bg-muted/40 px-3 py-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl bg-muted/40 px-field py-page text-center text-sm text-muted-foreground">
             {emptyLabel}
           </p>
         ) : null}
@@ -436,46 +565,96 @@ export function RequestsTable({
           return (
             <article
               key={item.id}
-              className="rounded-xl border border-border/70 bg-card px-3 py-2.5"
+              className="relative rounded-xl border border-border/70 bg-card p-field"
             >
-              <button
-                type="button"
-                className="grid w-full gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-haspopup="dialog"
-                aria-label={titleForLocale(
-                  locale,
-                  `查看请求日志 ${item.id}`,
-                  `View request log ${item.id}`,
-                )}
-                onClick={(event) => onOpenDetail(item.id, event.currentTarget)}
-              >
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <ModelCell item={item} locale={locale} />
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                    #{item.id}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <ResultCell item={item} locale={locale} />
-                  <LatencyCell
-                    item={item}
-                    locale={locale}
-                    elapsedMs={elapsedMs}
+              <div className="flex items-start gap-control">
+                <span className="mt-relationship flex size-4 shrink-0 items-center justify-center">
+                  <Checkbox
+                    checked={selectedIds.includes(item.id)}
+                    onCheckedChange={(checked) =>
+                      setSelectedIds((ids) =>
+                        checked
+                          ? [...new Set([...ids, item.id])]
+                          : ids.filter((id) => id !== item.id),
+                      )
+                    }
+                    aria-label={titleForLocale(
+                      locale,
+                      `选择请求 ${item.id}`,
+                      `Select request ${item.id}`,
+                    )}
                   />
-                </div>
-                <div className="flex flex-wrap items-end justify-between gap-3 text-xs text-muted-foreground">
-                  <span>
-                    {formatLogDateTime(item.created_at, locale, timeZone)}
-                  </span>
-                  <UsageAndCostCell
-                    item={item}
-                    locale={locale}
-                    pending={running}
-                  />
-                </div>
-              </button>
-              {item.can_cancel ? (
-                <div className="mt-2 flex justify-end border-t border-border/50 pt-2">
+                </span>
+                <button
+                  type="button"
+                  className="grid min-w-0 flex-1 gap-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-haspopup="dialog"
+                  aria-label={titleForLocale(
+                    locale,
+                    `查看请求日志 ${item.id}`,
+                    `View request log ${item.id}`,
+                  )}
+                  onClick={(event) =>
+                    onOpenDetail(item.id, event.currentTarget)
+                  }
+                >
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-field">
+                    <ModelCell item={item} locale={locale} />
+                    <div className="grid justify-items-end gap-relationship text-[11px] text-muted-foreground">
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        #{item.id}
+                      </span>
+                      <span className="whitespace-nowrap tabular-nums">
+                        {formatLogDateTime(item.created_at, locale, timeZone)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid min-w-0 grid-cols-2 gap-x-field gap-y-control text-left [&>*]:min-w-0">
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(locale, "渠道", "Channel")}
+                      </span>
+                      <ChannelKeyCell item={item} locale={locale} />
+                    </div>
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(locale, "用户代理", "User-Agent")}
+                      </span>
+                      <UserAgentCell item={item} locale={locale} />
+                    </div>
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(
+                          locale,
+                          "客户端协议",
+                          "Client protocol",
+                        )}
+                      </span>
+                      <ClientProtocolCell item={item} locale={locale} />
+                    </div>
+                    <div className="grid gap-relationship">
+                      <span className="text-[11px] leading-3 text-muted-foreground">
+                        {titleForLocale(locale, "渠道协议", "Channel protocol")}
+                      </span>
+                      <ChannelProtocolCell item={item} locale={locale} />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 items-start gap-field border-t border-border/50 pt-control">
+                    <LatencyCell
+                      item={item}
+                      locale={locale}
+                      elapsedMs={elapsedMs}
+                    />
+                    <UsageAndCostCell
+                      item={item}
+                      locale={locale}
+                      pending={running}
+                    />
+                  </div>
+                </button>
+              </div>
+              {isCancellable(item) ? (
+                <div className="mt-control flex justify-end border-t border-border/50 pt-control">
                   <CancelPillButton
                     locale={locale}
                     disabled={cancellingId === item.id}
@@ -489,22 +668,44 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table className="min-w-[840px]">
+        <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[136px] min-w-[136px]">
-                {titleForLocale(locale, "请求", "Request")}
+              <TableHead className="min-w-[130px]">
+                <div className="flex items-center gap-control">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={(checked) =>
+                      setSelectedIds(
+                        checked ? items.map((item) => item.id) : [],
+                      )
+                    }
+                    aria-label={titleForLocale(
+                      locale,
+                      "选择可取消请求",
+                      "Select cancellable requests",
+                    )}
+                  />
+                  {titleForLocale(locale, "请求", "Request")}
+                </div>
               </TableHead>
-              <TableHead className="w-[24%] min-w-[200px]">
-                {titleForLocale(locale, "模型与渠道", "Model & channel")}
+              <TableHead className="min-w-[170px]">
+                {titleForLocale(locale, "模型", "Model")}
               </TableHead>
-              <TableHead className="w-[22%] min-w-[164px]">
-                {titleForLocale(locale, "结果", "Result")}
+              <TableHead className="min-w-[150px]">
+                {titleForLocale(locale, "渠道与密钥", "Channel & key")}
               </TableHead>
-              <TableHead className="w-[18%] min-w-[128px]">
-                {titleForLocale(locale, "耗时", "Latency")}
+              <TableHead className="min-w-[170px]">
+                {titleForLocale(locale, "用户代理", "User-Agent")}
               </TableHead>
-              <TableHead className="w-[22%] min-w-[176px]">
+              <TableHead className="min-w-[150px]">
+                {titleForLocale(locale, "客户端协议", "Client protocol")}
+              </TableHead>
+              <TableHead className="min-w-[170px]">
+                {titleForLocale(locale, "渠道协议", "Channel protocol")}
+              </TableHead>
+              <TableHead>{titleForLocale(locale, "耗时", "Latency")}</TableHead>
+              <TableHead>
                 {titleForLocale(locale, "用量与费用", "Usage & cost")}
               </TableHead>
             </TableRow>
@@ -513,7 +714,7 @@ export function RequestsTable({
             {loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={5}
+                  colSpan={8}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {titleForLocale(locale, "加载中...", "Loading...")}
@@ -523,7 +724,7 @@ export function RequestsTable({
             {!loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={5}
+                  colSpan={8}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {emptyLabel}
@@ -552,63 +753,68 @@ export function RequestsTable({
                     )
                   }
                 >
-                  <TableCell className="py-1.5">
-                    <div className="grid gap-0.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        data-request-detail
-                        className="-mx-1.5 w-fit font-mono font-normal text-foreground"
-                        aria-haspopup="dialog"
-                        aria-label={titleForLocale(
-                          locale,
-                          `查看请求日志 ${item.id}`,
-                          `View request log ${item.id}`,
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onOpenDetail(item.id, event.currentTarget);
-                        }}
-                      >
-                        #{item.id}
-                      </Button>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="cursor-default whitespace-nowrap text-xs text-muted-foreground">
-                            {formatLogDateTime(
-                              item.created_at,
-                              locale,
-                              timeZone,
-                            )}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="max-w-sm">
-                          {item.user_agent
-                            ? formatUserAgentDisplay(
-                                item.user_agent,
-                                locale,
-                                item.agent,
+                  <TableCell className="py-control">
+                    <div className="grid min-w-0 gap-relationship">
+                      <div className="flex min-w-0 items-center gap-control">
+                        <span className="flex size-4 shrink-0 items-center justify-center">
+                          <Checkbox
+                            checked={selectedIds.includes(item.id)}
+                            onCheckedChange={(checked) =>
+                              setSelectedIds((ids) =>
+                                checked
+                                  ? [...new Set([...ids, item.id])]
+                                  : ids.filter((id) => id !== item.id),
                               )
-                            : titleForLocale(
-                                locale,
-                                "未知客户端",
-                                "Unknown client",
-                              )}
-                        </TooltipContent>
-                      </Tooltip>
+                            }
+                            onClick={(event) => event.stopPropagation()}
+                            aria-label={titleForLocale(
+                              locale,
+                              `选择请求 ${item.id}`,
+                              `Select request ${item.id}`,
+                            )}
+                          />
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          data-request-detail
+                          className="-ml-control w-fit font-mono font-normal text-foreground"
+                          aria-haspopup="dialog"
+                          aria-label={titleForLocale(
+                            locale,
+                            `查看请求日志 ${item.id}`,
+                            `View request log ${item.id}`,
+                          )}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onOpenDetail(item.id, event.currentTarget);
+                          }}
+                        >
+                          #{item.id}
+                        </Button>
+                      </div>
+                      <div className="flex min-w-0 flex-wrap items-center gap-control text-[11px] text-muted-foreground">
+                        <span className="whitespace-nowrap tabular-nums">
+                          {formatLogDateTime(item.created_at, locale, timeZone)}
+                        </span>
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell>
                     <ModelCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
-                    <ResultCell
-                      item={item}
-                      locale={locale}
-                      onCancel={onCancel}
-                      cancellingId={cancellingId}
-                    />
+                    <ChannelKeyCell item={item} locale={locale} />
+                  </TableCell>
+                  <TableCell>
+                    <UserAgentCell item={item} locale={locale} />
+                  </TableCell>
+                  <TableCell>
+                    <ClientProtocolCell item={item} locale={locale} />
+                  </TableCell>
+                  <TableCell>
+                    <ChannelProtocolCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
                     <LatencyCell

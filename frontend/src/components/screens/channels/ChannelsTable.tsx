@@ -135,7 +135,7 @@ export function ChannelsTable({
               key={site.id}
               data-state={selected.has(site.id) ? "selected" : undefined}
             >
-              <TableCell className="w-[44px] py-1.5 text-center">
+              <TableCell className="w-[44px] py-control text-center">
                 <div className="flex h-7 items-center justify-center">
                   <Checkbox
                     checked={selected.has(site.id)}
@@ -172,7 +172,7 @@ export function ChannelsTable({
                   </span>
                 )}
               </TableCell>
-              <TableCell className="py-1.5">
+              <TableCell className="py-control">
                 <div className="flex h-7 items-center justify-center">
                   <Switch
                     size="sm"
@@ -193,7 +193,7 @@ export function ChannelsTable({
                 <button
                   type="button"
                   onClick={() => onManageModels(site)}
-                  className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="inline-flex items-center gap-control rounded-md px-control py-relationship text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   <Settings2 className="size-3.5" />
                   <span>
@@ -204,8 +204,8 @@ export function ChannelsTable({
               <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
                 {formatUpdatedAt(site.updated_at, updatedAtFormatter)}
               </TableCell>
-              <TableCell className="w-[136px] py-1.5">
-                <div className="intent-reveal flex h-7 items-center justify-end gap-0.5">
+              <TableCell className="w-[136px] py-control">
+                <div className="intent-reveal flex h-7 items-center justify-end gap-relationship">
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button

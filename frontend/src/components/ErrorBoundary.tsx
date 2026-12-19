@@ -37,7 +37,7 @@ class RenderErrorBoundary extends Component<
     if (error) {
       const { locale } = this.props;
       return (
-        <main className="flex min-h-screen items-center justify-center bg-background p-6">
+        <main className="flex min-h-screen items-center justify-center bg-background p-region">
           <Alert variant="destructive" className="max-w-lg">
             <AlertTriangleIcon aria-hidden="true" />
             <AlertTitle>
@@ -47,7 +47,7 @@ class RenderErrorBoundary extends Component<
                 "Page could not be displayed",
               )}
             </AlertTitle>
-            <AlertDescription className="flex flex-col gap-3">
+            <AlertDescription className="flex flex-col gap-field">
               <span>
                 {error.message ||
                   titleForLocale(

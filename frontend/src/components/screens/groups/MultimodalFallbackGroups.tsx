@@ -112,11 +112,11 @@ export function MultimodalFallbackGroups({
         </PopoverContent>
       </Popover>
       {selectedGroups.length ? (
-        <div className="mt-2 max-h-64 divide-y overflow-y-auto rounded-md bg-muted/35 px-2">
+        <div className="mt-control max-h-64 divide-y overflow-y-auto rounded-md bg-muted/35 px-control">
           {selectedGroups.map((group, index) => (
             <div
               key={group.id}
-              className="flex items-center gap-2 py-2 text-sm"
+              className="flex items-center gap-control py-control text-sm"
             >
               <span className="min-w-0 flex-1 truncate">
                 {index + 1}. {group.name}

@@ -26,7 +26,10 @@ export function FilterPillGroup<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={cn("inline-flex flex-wrap items-center gap-1", className)}
+      className={cn(
+        "inline-flex flex-wrap items-center gap-relationship",
+        className,
+      )}
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -38,7 +41,7 @@ export function FilterPillGroup<T extends string>({
             aria-selected={active}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+              "inline-flex h-7 items-center gap-control rounded-lg px-field text-[13px] font-medium whitespace-nowrap transition-colors",
               active
                 ? "bg-muted text-foreground"
                 : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",

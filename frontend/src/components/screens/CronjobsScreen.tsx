@@ -321,7 +321,7 @@ export function CronjobsScreen() {
           </Button>
         }
       >
-        <div className="space-y-3">
+        <div className="space-y-field">
           <SelectionActionBar
             locale={locale}
             count={selectedTasks.length}

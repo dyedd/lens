@@ -45,7 +45,7 @@ export function CandidateRow({
       type="button"
       variant="ghost"
       className={cn(
-        "h-auto min-h-8 w-full justify-between rounded-md px-2 py-1 text-left",
+        "h-auto min-h-8 w-full justify-between rounded-md px-control py-relationship text-left",
         active ? "cursor-not-allowed opacity-60" : "hover:bg-muted/50",
       )}
       onClick={onClick}
@@ -59,7 +59,7 @@ export function CandidateRow({
           {formatMemberIdentity(candidates, locale, { includeSite: false })}
         </div>
       </div>
-      <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5">
+      <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-control">
         <span className="text-muted-foreground">
           {active ? (
             <Check className="size-4 text-primary" />
@@ -134,7 +134,7 @@ export function FoldedMemberRow({
       onDragOver={canReorder ? (event) => event.preventDefault() : undefined}
       onDragEnd={canReorder ? onDragEnd : undefined}
       className={cn(
-        "group/item flex min-h-10 min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-accent/45",
+        "group/item flex min-h-10 min-w-0 items-center gap-control px-field py-control transition-colors hover:bg-accent/45",
         isDragging && "opacity-60",
         !enabled && "opacity-55",
       )}
@@ -147,7 +147,7 @@ export function FoldedMemberRow({
           <GripVertical className="size-3.5" />
         </span>
       ) : null}
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-field gap-y-relationship">
         <div className="min-w-0 flex-1">
           <div className="truncate font-mono text-[13px] font-medium text-foreground">
             {member.model_name}
@@ -166,7 +166,7 @@ export function FoldedMemberRow({
             </div>
           </TruncatedTooltip>
         </div>
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-control">
           {member.rate_source !== "none" &&
           typeof member.rate_multiplier === "number" ? (
             <span className="text-xs text-muted-foreground tabular-nums">

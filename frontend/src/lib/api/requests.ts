@@ -31,6 +31,7 @@ export type RequestLogAttempt = {
 export type RequestLogItem = {
   id: number;
   protocol: ProtocolKind;
+  upstream_protocol?: ProtocolKind | null;
   user_agent: string;
   agent?: string;
   requested_group_name?: string | null;
@@ -112,6 +113,8 @@ function isRequestLogItem(value: unknown): value is RequestLogItem {
   if (!isRecord(value)) return false;
   return (
     isProtocolKind(value.protocol) &&
+    (value.upstream_protocol == null ||
+      isProtocolKind(value.upstream_protocol)) &&
     (value.lifecycle_status === "connecting" ||
       value.lifecycle_status === "streaming" ||
       value.lifecycle_status === "succeeded" ||
@@ -275,4 +278,11 @@ export async function requestLogDetail(
     throw new ApiError("Invalid request log detail response from API", 200);
   }
   return value;
+}
+
+export async function deleteRequestLogs(ids: number[]): Promise<void> {
+  await apiRequest<unknown>("/admin/request-logs-batch-delete", {
+    method: "POST",
+    body: JSON.stringify({ ids }),
+  });
 }

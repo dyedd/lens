@@ -7,6 +7,7 @@ from fastapi import Depends, Query, Response
 from ....core.errors import ResourceConflictError
 from ....models.protocols import RequestLogSortMode
 from ....models.request_logs import (
+    RequestLogDeleteRequest,
     RequestLogDetail,
     RequestLogFilterOptions,
     RequestLogFilters,
@@ -50,6 +51,14 @@ async def list_request_log_filter_options(
 async def clear_request_logs(_: Any = Depends(get_current_admin)) -> Response:
     """Delete all request logs."""
     await app_state.request_log_store.maintenance.clear_request_logs()
+    return Response(status_code=204)
+
+
+async def delete_request_logs(
+    payload: RequestLogDeleteRequest,
+    _: Any = Depends(get_current_admin),
+) -> Response:
+    await app_state.request_log_store.maintenance.delete_request_logs(payload.ids)
     return Response(status_code=204)
 
 

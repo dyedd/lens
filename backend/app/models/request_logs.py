@@ -55,6 +55,7 @@ class RequestLogInput:
 class RequestLogItem(StrictBaseModel):
     id: int
     protocol: ProtocolKind
+    upstream_protocol: ProtocolKind | None = None
     user_agent: str = ""
     agent: str = "unknown"
     requested_group_name: str | None = None
@@ -139,6 +140,10 @@ class RequestLogFilters(StrictBaseModel):
     channel: str | None = None
     keyword: str | None = None
     privacy: RequestLogPrivacyFilter | None = None
+
+
+class RequestLogDeleteRequest(StrictBaseModel):
+    ids: list[int] = Field(min_length=1, max_length=100)
 
 
 class RequestLogFilterOptions(StrictBaseModel):

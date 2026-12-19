@@ -74,20 +74,16 @@ export function formatUserAgentDisplay(
   value: string,
   locale: "zh-CN" | "en-US",
   agent?: string,
-) {
-  if (agent === "agy") return "AGY";
+): { client: string; platform: string | null } {
+  if (agent === "agy") return { client: "AGY", platform: null };
   const raw = value.trim();
-  const parts: string[] = [];
   const client = selectUserAgentProduct(parseUserAgentProducts(raw));
   const platform = formatUserAgentPlatform(raw);
 
-  if (client) {
-    parts.push(`${formatUserAgentProductName(client.name)}/${client.version}`);
-  } else {
-    parts.push(titleForLocale(locale, "未知客户端", "Unknown client"));
-  }
-
-  if (platform) parts.push(platform);
-
-  return parts.join(" · ");
+  return {
+    client: client
+      ? `${formatUserAgentProductName(client.name)}/${client.version}`
+      : titleForLocale(locale, "未知客户端", "Unknown client"),
+    platform,
+  };
 }

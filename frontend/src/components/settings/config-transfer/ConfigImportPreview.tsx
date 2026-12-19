@@ -78,8 +78,8 @@ export function ConfigImportPreview({
       ) : null}
 
       {preview ? (
-        <div className="space-y-3 rounded-md bg-muted/35 px-3 py-3">
-          <div className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-field rounded-md bg-muted/35 px-field py-field">
+          <div className="grid gap-field md:grid-cols-2">
             <ConfigPreviewMeta
               label={titleForLocale(locale, "系统版本", "Lens version")}
               value={preview.lens_version || "n/a"}
@@ -90,7 +90,7 @@ export function ConfigImportPreview({
             />
           </div>
 
-          <ItemGroup className="gap-2">
+          <ItemGroup className="gap-control">
             {previewSections.map((item) => (
               <Item key={item.key} variant="outline" size="sm">
                 <ItemContent>
@@ -109,7 +109,7 @@ export function ConfigImportPreview({
           </ItemGroup>
         </div>
       ) : selectedFile && isPreviewPending ? (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-control text-xs text-muted-foreground">
           <Spinner className="size-3.5" />
           <span>
             {titleForLocale(

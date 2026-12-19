@@ -33,7 +33,7 @@ export function LoginScreen() {
   const siteName = branding?.site_name?.trim() || "Lens";
   const logoUrl = branding?.logo_url?.trim() || "/logo.svg";
   const loginInputClassName =
-    "h-9 rounded-lg border-border/80 bg-pure/70 px-3 shadow-none transition-[color,box-shadow,border-color] focus-visible:border-primary/50 focus-visible:ring-[1px] focus-visible:ring-primary/30 dark:bg-card/70";
+    "h-9 rounded-lg border-border/80 bg-pure/70 px-field shadow-none transition-[color,box-shadow,border-color] focus-visible:border-primary/50 focus-visible:ring-[1px] focus-visible:ring-primary/30 dark:bg-card/70";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +61,7 @@ export function LoginScreen() {
   }
 
   return (
-    <main className="relative flex min-h-svh items-center justify-center bg-background px-4 py-8 text-foreground">
+    <main className="relative flex min-h-svh items-center justify-center bg-background px-section py-page text-foreground">
       <div className="w-full max-w-[348px]">
         <img
           src={logoUrl}
@@ -72,12 +72,15 @@ export function LoginScreen() {
           fetchPriority="high"
           className="mx-auto size-11 rounded-xl object-contain"
         />
-        <h1 className="mt-3 text-center text-base font-semibold tracking-tight text-card-foreground">
+        <h1 className="mt-field text-center text-base font-semibold tracking-tight text-card-foreground">
           {siteName}
         </h1>
 
-        <form className="mt-5 space-y-4 px-1" onSubmit={submit}>
-          <div className="space-y-1.5">
+        <form
+          className="mt-panel space-y-section px-relationship"
+          onSubmit={submit}
+        >
+          <div className="space-y-control">
             <label
               className="block text-[13px] font-medium leading-5 text-foreground/85"
               htmlFor="login-username"
@@ -96,7 +99,7 @@ export function LoginScreen() {
               autoFocus
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-control">
             <label
               className="block text-[13px] font-medium leading-5 text-foreground/85"
               htmlFor="login-password"
@@ -117,7 +120,7 @@ export function LoginScreen() {
           </div>
           <Button
             type="submit"
-            className="mt-2 h-9 w-full rounded-lg text-[13px] shadow-none hover:bg-primary/90"
+            className="mt-control h-9 w-full rounded-lg text-[13px] shadow-none hover:bg-primary/90"
             disabled={submitting}
           >
             {submitting ? t.signingIn : t.signIn}
@@ -129,7 +132,7 @@ export function LoginScreen() {
         href="https://github.com/dyedd/lens"
         target="_blank"
         rel="noreferrer"
-        className="absolute bottom-5 text-center font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
+        className="absolute bottom-panel text-center font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
       >
         powered by lens
       </a>

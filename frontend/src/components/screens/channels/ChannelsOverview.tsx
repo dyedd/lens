@@ -130,7 +130,7 @@ export function ChannelsOverview({
       : "Search channel name or URL...";
 
   return (
-    <div className="space-y-4 pb-10">
+    <div className="space-y-section pb-10">
       <PageHeader
         title={locale === "zh-CN" ? "渠道" : "Channels"}
         actions={
@@ -179,8 +179,8 @@ export function ChannelsOverview({
         }
       />
 
-      <section className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <section className="flex flex-wrap items-center justify-between gap-field">
+        <div className="flex flex-wrap items-center gap-control">
           <FilterPillGroup
             value={statusFilter}
             ariaLabel={locale === "zh-CN" ? "渠道状态筛选" : "Channel status"}
@@ -212,7 +212,7 @@ export function ChannelsOverview({
                 resetPage();
               }}
             >
-              <SelectTrigger className="h-8 w-auto min-w-[104px] max-w-[11rem] border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground sm:max-w-[14rem]">
+              <SelectTrigger className="h-8 w-auto min-w-[104px] max-w-[11rem] border-0 bg-transparent px-control text-[13px] text-muted-foreground shadow-none hover:bg-muted/50 hover:text-foreground sm:max-w-[14rem]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -235,7 +235,7 @@ export function ChannelsOverview({
                 variant="ghost"
                 size="sm"
                 aria-label={locale === "zh-CN" ? "排序" : "Sort"}
-                className="h-8 px-2 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+                className="h-8 px-control text-[13px] font-medium text-muted-foreground hover:text-foreground"
               >
                 <ArrowDownUp className="size-3.5" />
                 <span>
@@ -244,11 +244,11 @@ export function ChannelsOverview({
                 </span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-40 p-1.5">
+            <DropdownMenuContent align="start" className="w-40 p-control">
               {sortOptions.map((option) => (
                 <DropdownMenuItem
                   key={option.value}
-                  className="h-7 gap-2 px-2 py-0 text-xs"
+                  className="h-7 gap-control px-control py-0 text-xs"
                   onSelect={() => onSortChange(option.value)}
                 >
                   <span className="flex-1 truncate">{option.label}</span>
@@ -265,7 +265,7 @@ export function ChannelsOverview({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 px-2 text-xs text-muted-foreground"
+              className="h-7 px-control text-xs text-muted-foreground"
               onClick={() => {
                 onReset();
                 resetPage();

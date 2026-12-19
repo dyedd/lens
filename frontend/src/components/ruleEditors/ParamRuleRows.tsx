@@ -40,14 +40,14 @@ export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex h-9 items-center justify-between gap-3">
+    <div className="space-y-control">
+      <div className="flex h-9 items-center justify-between gap-field">
         <h4 className="text-sm font-semibold">{title}</h4>
         <Button
           type="button"
           variant="ghost"
           size="default"
-          className="gap-1.5 px-2 text-sm text-muted-foreground shadow-none"
+          className="gap-control px-control text-sm text-muted-foreground shadow-none"
           onClick={() => onChange([...rules, { ...EMPTY_RULE }])}
         >
           <Plus className="size-3.5" />
@@ -55,11 +55,11 @@ export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
         </Button>
       </div>
       {rules.length ? (
-        <div className="space-y-2.5 sm:space-y-2">
+        <div className="space-y-field sm:space-y-control">
           {rules.map((rule, index) => (
             <div
               key={index}
-              className="grid grid-cols-[6.75rem_minmax(0,1fr)_auto] items-center gap-2 sm:flex"
+              className="grid grid-cols-[6.75rem_minmax(0,1fr)_auto] items-center gap-control sm:flex"
             >
               <Input
                 className="col-span-full min-w-0 sm:flex-1"

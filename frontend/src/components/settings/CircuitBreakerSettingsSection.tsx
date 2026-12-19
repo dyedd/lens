@@ -409,9 +409,9 @@ export function CircuitBreakerSettingsSection({
         {_getCircuitBreakerFieldGroups(locale).map((group, groupIndex) => (
           <div
             key={group.title}
-            className={groupIndex > 0 ? "mt-8" : undefined}
+            className={groupIndex > 0 ? "mt-page" : undefined}
           >
-            <h4 className="mb-4 text-sm font-semibold">{group.title}</h4>
+            <h4 className="mb-section text-sm font-semibold">{group.title}</h4>
             <SettingsFieldList>
               {group.showHealthToggle ? (
                 <SettingsFieldRow

@@ -90,6 +90,10 @@ export function RequestsScreen() {
             ? screen.cancelRequest.variables
             : undefined
         }
+        onCancelSelected={(ids) => {
+          for (const id of ids) screen.cancelRequest.mutate(id);
+        }}
+        onDeleteSelected={(ids) => screen.deleteSelectedRequestLogs.mutate(ids)}
       />
       <RequestLogDetailSheet
         item={selectedItem}
@@ -124,7 +128,7 @@ export function RequestsScreen() {
                 "返回顶部",
                 "Back to top",
               )}
-              className="fixed right-4 bottom-4 z-40 rounded-full sm:right-6 sm:bottom-6"
+              className="fixed right-section bottom-section z-40 rounded-full sm:right-region sm:bottom-region"
               onClick={screen.scrollBackToTop}
             >
               <ArrowUp />

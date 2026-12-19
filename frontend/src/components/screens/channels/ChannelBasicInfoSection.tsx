@@ -68,9 +68,9 @@ export function ChannelBasicInfoSection({
   }
 
   return (
-    <section className="min-w-0 max-w-full space-y-5">
-      <div className="space-y-4">
-        <div className="min-w-0 space-y-1.5">
+    <section className="min-w-0 max-w-full space-y-panel">
+      <div className="space-y-section">
+        <div className="min-w-0 space-y-control">
           <Label
             htmlFor="channel-name"
             required
@@ -99,19 +99,19 @@ export function ChannelBasicInfoSection({
           onRemove={removeBaseUrl}
         />
 
-        <div className="min-w-0 space-y-1.5">
+        <div className="min-w-0 space-y-control">
           <Label
             htmlFor="channel-tag-input"
             className="text-[13px] font-medium text-foreground/85"
           >
             {locale === "zh-CN" ? "标签" : "Tags"}
           </Label>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-control">
             {form.tags.map((tag) => (
               <Badge
                 key={tag}
                 variant="secondary"
-                className="min-w-0 max-w-full pr-1"
+                className="min-w-0 max-w-full pr-relationship"
               >
                 <span className="min-w-0 truncate">{tag}</span>
                 <Button
@@ -150,7 +150,7 @@ export function ChannelBasicInfoSection({
                   aria-controls="channel-tag-options"
                   aria-expanded={tagPickerOpen}
                   disabled={form.tags.length >= 20}
-                  className="h-6 gap-1 px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+                  className="h-6 gap-relationship px-control text-xs font-normal text-muted-foreground hover:text-foreground"
                 >
                   <Plus className="size-3" />
                   <span>{locale === "zh-CN" ? "添加标签" : "Add tag"}</span>
@@ -227,7 +227,7 @@ export function ChannelBasicInfoSection({
         </div>
       </div>
 
-      <div className="border-t border-border/50 pt-5">
+      <div className="border-t border-border/50 pt-panel">
         <ChannelCredentialSection
           locale={locale}
           inputId="channel-keys"
@@ -239,7 +239,7 @@ export function ChannelBasicInfoSection({
         />
       </div>
 
-      <Field orientation="horizontal" className="pt-2">
+      <Field orientation="horizontal" className="pt-control">
         <FieldContent>
           <FieldLabel htmlFor="channel-model-listing">
             {locale === "zh-CN" ? "支持获取模型列表" : "Supports model listing"}

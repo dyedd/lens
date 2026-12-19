@@ -40,7 +40,7 @@ function PaginationContent({
   return (
     <ul
       data-slot="pagination-content"
-      className={cn("flex min-w-max items-center gap-0.5", className)}
+      className={cn("flex min-w-max items-center gap-relationship", className)}
       {...props}
     />
   );
@@ -87,7 +87,7 @@ function PaginationPrevious({
     <PaginationLink
       aria-label="Go to previous page"
       size="default"
-      className={cn("pl-1.5!", className)}
+      className={cn("pl-control!", className)}
       {...props}
     >
       <ChevronLeftIcon data-icon="inline-start" />
@@ -105,7 +105,7 @@ function PaginationNext({
     <PaginationLink
       aria-label="Go to next page"
       size="default"
-      className={cn("pr-1.5!", className)}
+      className={cn("pr-control!", className)}
       {...props}
     >
       <span className="hidden sm:block">{text}</span>
@@ -171,7 +171,7 @@ export function TablePagination({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-1.5 px-0.5 text-xs font-normal text-muted-foreground",
+        "flex flex-wrap items-center justify-between gap-control px-relationship text-xs font-normal text-muted-foreground",
         className,
       )}
     >
@@ -183,7 +183,7 @@ export function TablePagination({
             `${total} items, page ${currentPage} / ${normalizedPageCount}`,
           )}
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-control">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -209,7 +209,7 @@ export function TablePagination({
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-5 px-1.5 text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
+                className="h-5 px-control text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
                 disabled={loading}
               >
                 <span>{pageSizeLabel(pageSize)}</span>
@@ -217,7 +217,7 @@ export function TablePagination({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-[88px] min-w-[88px] space-y-0.5 p-1"
+              className="w-[88px] min-w-[88px] space-y-relationship p-relationship"
             >
               {pageSizeOptions.map((value) => (
                 <DropdownMenuItem
@@ -225,7 +225,7 @@ export function TablePagination({
                   disabled={loading}
                   onSelect={() => onPageSizeChange(value)}
                   className={cn(
-                    "h-6 justify-end px-2 py-0 text-xs font-normal text-muted-foreground focus:bg-muted focus:text-foreground",
+                    "h-6 justify-end px-control py-0 text-xs font-normal text-muted-foreground focus:bg-muted focus:text-foreground",
                     value === pageSize && "bg-accent text-foreground",
                   )}
                 >

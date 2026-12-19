@@ -4,6 +4,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+  --spacing-relationship: 0.25rem;
+  --spacing-control: 0.5rem;
+  --spacing-field: 0.75rem;
+  --spacing-section: 1rem;
+  --spacing-panel: 1.25rem;
+  --spacing-region: 1.5rem;
+  --spacing-page: 2rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

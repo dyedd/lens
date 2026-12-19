@@ -146,7 +146,7 @@ export function PrivacySettingsSection({
   return (
     <TabsContent value="privacy" className="mt-0">
       <form
-        className="space-y-8"
+        className="space-y-page"
         aria-label={titleForLocale(locale, "规则隐私", "Rule privacy")}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -183,7 +183,7 @@ export function PrivacySettingsSection({
         <SettingsSectionCard
           title={titleForLocale(locale, "规则与检测", "Rules & detection")}
         >
-          <div className="space-y-8">
+          <div className="space-y-page">
             <SettingsFieldList>
               <SettingsFieldRow
                 title={titleForLocale(
@@ -237,7 +237,7 @@ export function PrivacySettingsSection({
                 const categoryEnabled = config.categories.includes(category);
                 const subRules = CATEGORY_BUILTIN_RULES[category];
                 return (
-                  <div key={category} className="space-y-2.5">
+                  <div key={category} className="space-y-field">
                     <SettingsFieldRow
                       htmlFor={`privacy-${category}`}
                       title={privacyCategoryLabel(locale, category)}
@@ -270,7 +270,7 @@ export function PrivacySettingsSection({
                     </SettingsFieldRow>
                     <div
                       className={cn(
-                        "grid grid-cols-2 gap-x-6 gap-y-2.5 rounded-xl bg-muted/50 px-3.5 py-3 sm:grid-cols-3",
+                        "grid grid-cols-2 gap-x-region gap-y-field rounded-xl bg-muted/50 px-section py-field sm:grid-cols-3",
                         !categoryEnabled && "opacity-55",
                       )}
                     >
@@ -279,7 +279,7 @@ export function PrivacySettingsSection({
                         return (
                           <div
                             key={rule}
-                            className="flex items-center justify-between gap-2"
+                            className="flex items-center justify-between gap-control"
                           >
                             <label
                               htmlFor={`privacy-rule-${rule}`}
@@ -313,8 +313,8 @@ export function PrivacySettingsSection({
               })}
             </SettingsFieldList>
 
-            <FieldGroup className="gap-5">
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <FieldGroup className="gap-panel">
+              <div className="grid grid-cols-1 gap-panel md:grid-cols-2">
                 <PrivacyRuleField
                   name="words"
                   locale={locale}
@@ -378,7 +378,7 @@ export function PrivacySettingsSection({
             </Button>
           }
         >
-          <div className="space-y-4">
+          <div className="space-y-section">
             <Textarea
               id="privacy-preview-text"
               name="text"
@@ -398,10 +398,10 @@ export function PrivacySettingsSection({
             />
 
             {error || preview ? (
-              <div className="space-y-2.5">
+              <div className="space-y-field">
                 <div
                   role="status"
-                  className="flex flex-wrap items-center gap-2"
+                  className="flex flex-wrap items-center gap-control"
                 >
                   {error ? (
                     <span className="text-xs text-destructive">{error}</span>
@@ -426,7 +426,7 @@ export function PrivacySettingsSection({
                   )}
                 </div>
                 {preview ? (
-                  <pre className="whitespace-pre-wrap break-words border-l-2 border-border pl-3.5 py-1 font-mono text-[13px] leading-relaxed text-foreground">
+                  <pre className="whitespace-pre-wrap break-words border-l-2 border-border pl-section py-relationship font-mono text-[13px] leading-relaxed text-foreground">
                     {preview.text}
                   </pre>
                 ) : null}

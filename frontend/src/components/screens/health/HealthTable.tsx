@@ -72,7 +72,7 @@ function HealthTimeline({
             <TooltipContent
               side="top"
               sideOffset={6}
-              className="grid min-w-36 gap-1.5"
+              className="grid min-w-36 gap-control"
             >
               <div className="font-medium">
                 {titleForLocale(locale, "时间", "Time")}
@@ -80,14 +80,14 @@ function HealthTimeline({
               <div className="text-background/80">
                 {startAt} - {endAt}
               </div>
-              <div className="grid gap-0.5 border-t border-background/20 pt-1.5">
-                <div className="flex justify-between gap-4">
+              <div className="grid gap-relationship border-t border-background/20 pt-control">
+                <div className="flex justify-between gap-section">
                   <span>{titleForLocale(locale, "请求", "Requests")}</span>
                   <span className="font-medium tabular-nums">
                     {bucket.total_count}
                   </span>
                 </div>
-                <div className="flex justify-between gap-4">
+                <div className="flex justify-between gap-section">
                   <span>{titleForLocale(locale, "失败", "Failures")}</span>
                   <span className="font-medium tabular-nums">
                     {failureCount}
@@ -183,14 +183,14 @@ export function HealthTable({
             <TableCell>
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 text-xs font-normal text-muted-foreground"
+                className="h-5 px-control text-xs font-normal text-muted-foreground"
               >
                 {healthTierLabel(item.tier, locale)}
               </Badge>
             </TableCell>
             <TableCell>
               {item.cooldown_remaining_seconds > 0 ? (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-control">
                   <span className="tabular-nums">
                     {titleForLocale(
                       locale,

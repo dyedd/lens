@@ -65,7 +65,7 @@ export function ChannelEndpointProbe({
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
+    <div className="flex shrink-0 items-center gap-control">
       {result ? (
         result.success ? (
           <span className="text-xs text-muted-foreground tabular-nums">

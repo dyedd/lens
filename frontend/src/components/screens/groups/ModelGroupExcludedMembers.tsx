@@ -21,10 +21,10 @@ export function ModelGroupExcludedMembers({
 
   return (
     <section
-      className="flex shrink-0 flex-col gap-2.5"
+      className="flex shrink-0 flex-col gap-field"
       aria-label={isZh ? "已排除" : "Excluded"}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-control">
         <h4 className="text-sm font-semibold text-card-foreground">
           {isZh ? "未满足条件的成员" : "Filtered-out members"}
         </h4>
@@ -38,7 +38,7 @@ export function ModelGroupExcludedMembers({
           return (
             <li
               key={member.key}
-              className="group/item flex min-w-0 items-center gap-2 px-1 py-2"
+              className="group/item flex min-w-0 items-center gap-control px-relationship py-control"
             >
               <div className="min-w-0 flex-1">
                 <div className="truncate font-mono text-[13px] text-foreground">

@@ -53,7 +53,7 @@ export function ConfigExportCard({ locale }: { locale: Locale }) {
           type="button"
           variant="ghost"
           size="sm"
-          className="h-8 gap-1.5 px-2 text-sm text-muted-foreground shadow-none"
+          className="h-8 gap-control px-control text-sm text-muted-foreground shadow-none"
           onClick={() => void handleExport()}
           disabled={isExporting}
         >
@@ -74,8 +74,8 @@ export function ConfigExportCard({ locale }: { locale: Locale }) {
           title={titleForLocale(locale, "包含请求日志", "Include request logs")}
           description={titleForLocale(
             locale,
-            "日志明细可能较大",
-            "Log details may make the file large",
+            "日志可能较大，包含隐私规则命中的原文。",
+            "Logs can be large and include the original text matched by privacy rules.",
           )}
         >
           <Switch

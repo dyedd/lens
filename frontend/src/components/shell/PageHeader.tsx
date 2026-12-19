@@ -13,7 +13,7 @@ export function PageHeader({ title, actions, className }: PageHeaderProps) {
   return (
     <header
       className={cn(
-        "flex flex-col gap-2 pb-1 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-control pb-relationship sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
@@ -21,7 +21,7 @@ export function PageHeader({ title, actions, className }: PageHeaderProps) {
         <h1 className="page-title">{title}</h1>
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-control">
           {actions}
         </div>
       ) : null}

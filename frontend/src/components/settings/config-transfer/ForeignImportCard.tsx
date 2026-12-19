@@ -81,7 +81,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 px-2 text-sm text-muted-foreground shadow-none"
+            className="h-8 gap-control px-control text-sm text-muted-foreground shadow-none"
             disabled={isImporting}
             onClick={() => fileInputRef.current?.click()}
           >
@@ -91,7 +91,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
         ) : null
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-field">
         <input
           ref={fileInputRef}
           type="file"
@@ -114,7 +114,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
             }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
-            className={`flex w-full flex-col items-center gap-1.5 rounded-md bg-muted/35 px-4 py-10 text-center outline-none transition-colors hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-primary/40 disabled:cursor-wait ${
+            className={`flex w-full flex-col items-center gap-control rounded-md bg-muted/35 px-section py-10 text-center outline-none transition-colors hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-primary/40 disabled:cursor-wait ${
               isDragging ? "bg-muted/50 ring-1 ring-primary" : ""
             }`}
           >
@@ -139,7 +139,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
           </button>
         ) : (
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-control">
               <Badge variant="secondary" className="shrink-0">
                 {formatLabel(locale, preview.format)}
               </Badge>
@@ -158,13 +158,13 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
             </div>
 
             {preview.warnings.length > 0 ? (
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-relationship">
                 {preview.warnings.map((warning) => (
                   <p
                     key={warning}
-                    className="flex items-start gap-1.5 text-xs text-muted-foreground"
+                    className="flex items-start gap-control text-xs text-muted-foreground"
                   >
-                    <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+                    <CircleAlert className="mt-relationship size-3.5 shrink-0" />
                     {warning}
                   </p>
                 ))}
@@ -173,7 +173,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
 
             {preview.sites.length > 0 ? (
               <div className="flex flex-col">
-                <div className="flex items-center justify-between pb-1">
+                <div className="flex items-center justify-between pb-relationship">
                   <span className="text-xs text-muted-foreground">
                     {titleForLocale(
                       locale,
@@ -185,7 +185,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                     type="button"
                     variant="ghost"
                     size="default"
-                    className="px-2 text-sm"
+                    className="px-control text-sm"
                     onClick={toggleAllSites}
                   >
                     {selectedCount === preview.sites.length
@@ -193,14 +193,14 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                       : titleForLocale(locale, "全选", "Select all")}
                   </Button>
                 </div>
-                <div className="max-h-80 divide-y overflow-y-auto pr-1">
+                <div className="max-h-80 divide-y overflow-y-auto pr-relationship">
                   {preview.sites.map((site, index) => {
                     const checkboxId = `foreign-site-${index}`;
                     return (
                       <label
                         key={checkboxId}
                         htmlFor={checkboxId}
-                        className="flex min-w-0 cursor-pointer items-center gap-3 py-2.5"
+                        className="flex min-w-0 cursor-pointer items-center gap-field py-field"
                       >
                         <Checkbox
                           id={checkboxId}
@@ -211,7 +211,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                           <span className="truncate text-sm font-medium text-foreground">
                             {site.name}
                             {!site.enabled && (
-                              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                              <span className="ml-control text-xs font-normal text-muted-foreground">
                                 {titleForLocale(locale, "已停用", "Disabled")}
                               </span>
                             )}
@@ -238,7 +238,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
             ) : null}
 
             {importResult ? (
-              <div className="flex flex-col gap-1.5 rounded-md bg-muted/35 px-4 py-3">
+              <div className="flex flex-col gap-control rounded-md bg-muted/35 px-section py-field">
                 <p className="text-sm font-medium text-foreground">
                   {titleForLocale(
                     locale,
@@ -260,7 +260,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                     return (
                       <div
                         key={item.index}
-                        className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs"
+                        className="flex flex-wrap items-baseline gap-x-control gap-y-relationship text-xs"
                       >
                         <Badge
                           variant={
@@ -284,7 +284,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                           {item.name}
                         </span>
                         {item.errors.length ? (
-                          <ul className="min-w-0 space-y-0.5 text-muted-foreground">
+                          <ul className="min-w-0 space-y-relationship text-muted-foreground">
                             {item.errors.map((error, index) => {
                               const summary =
                                 formatErrorSummary(error.message) ??
@@ -292,7 +292,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                               return (
                                 <li
                                   key={`${error.field}-${index}`}
-                                  className="flex flex-wrap items-baseline gap-1 break-words"
+                                  className="flex flex-wrap items-baseline gap-relationship break-words"
                                 >
                                   {error.field ? (
                                     <span className="font-mono text-foreground/80">
@@ -315,7 +315,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
               </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-field">
               <span className="text-sm text-muted-foreground">
                 {titleForLocale(
                   locale,
@@ -327,7 +327,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 gap-1.5 px-2 text-sm text-muted-foreground shadow-none"
+                className="h-8 gap-control px-control text-sm text-muted-foreground shadow-none"
                 disabled={
                   selectedCount === 0 ||
                   isImporting ||

@@ -30,7 +30,7 @@ export function GatewayApiKeyExpiryField({
       <FieldLabel>
         {titleForLocale(locale, "过期日期", "Expires on")}
       </FieldLabel>
-      <div className="flex flex-col gap-3 md:flex-row">
+      <div className="flex flex-col gap-field md:flex-row">
         <Popover>
           <PopoverTrigger asChild>
             <Button

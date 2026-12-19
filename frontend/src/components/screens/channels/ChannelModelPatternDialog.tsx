@@ -115,7 +115,7 @@ export function ChannelModelPatternDialog({
           </>
         }
       >
-        <FieldGroup className="gap-3">
+        <FieldGroup className="gap-field">
           {credentialOptions.length > 1 ? (
             <Field>
               <FieldLabel>API Key</FieldLabel>

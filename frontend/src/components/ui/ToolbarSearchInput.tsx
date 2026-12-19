@@ -25,7 +25,7 @@ export function ToolbarSearchInput({
       data-toolbar-search=""
       className={cn("relative w-full max-w-sm", className)}
     >
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 stroke-1 text-muted-foreground" />
+      <Search className="pointer-events-none absolute top-1/2 left-field size-3.5 -translate-y-1/2 stroke-1 text-muted-foreground" />
       <Input
         type="search"
         // Detach from ancestor forms so Enter cannot trigger channel/group submit.
@@ -44,7 +44,7 @@ export function ToolbarSearchInput({
         enterKeyHint="search"
         className={cn(
           "h-8 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
-          value ? "pr-9" : "pr-3",
+          value ? "pr-9" : "pr-field",
         )}
       />
       {value ? (
@@ -52,7 +52,7 @@ export function ToolbarSearchInput({
           type="button"
           variant="ghost"
           size="icon-xs"
-          className="absolute top-1/2 right-1 -translate-y-1/2 rounded-full"
+          className="absolute top-1/2 right-relationship -translate-y-1/2 rounded-full"
           aria-label={clearLabel}
           onClick={onClear}
         >

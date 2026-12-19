@@ -46,8 +46,8 @@ export function DashboardHeader({
   const isChinese = locale === "zh-CN";
 
   return (
-    <header className="flex h-12 min-h-12 min-w-0 shrink-0 items-center justify-between gap-2 bg-background px-4 sm:px-6 lg:px-8">
-      <div className="flex min-w-0 items-center gap-2.5">
+    <header className="flex h-12 min-h-12 min-w-0 shrink-0 items-center justify-between gap-control bg-background px-section sm:px-region lg:px-page">
+      <div className="flex min-w-0 items-center gap-field">
         <SidebarTrigger
           aria-label={isChinese ? "切换导航" : "Toggle navigation"}
           className="size-7 text-muted-foreground hover:text-foreground [&_svg]:size-4"
@@ -60,13 +60,13 @@ export function DashboardHeader({
           {labels.activeView}
         </span>
       </div>
-      <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
+      <div className="ml-auto flex min-w-0 items-center justify-end gap-control">
         {headerActions ? (
-          <div className="flex min-w-0 shrink items-center justify-end gap-2">
+          <div className="flex min-w-0 shrink items-center justify-end gap-control">
             {headerActions}
           </div>
         ) : null}
-        <div className="flex shrink-0 items-center justify-end gap-1">
+        <div className="flex shrink-0 items-center justify-end gap-relationship">
           <Tooltip>
             <TooltipTrigger asChild>
               <a

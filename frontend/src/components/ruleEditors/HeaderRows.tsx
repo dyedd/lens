@@ -30,14 +30,14 @@ export function HeaderRows({
   onRemove,
 }: HeaderRowsProps) {
   return (
-    <div className="space-y-2">
-      <div className="flex h-9 items-center justify-between gap-3">
+    <div className="space-y-control">
+      <div className="flex h-9 items-center justify-between gap-field">
         <h4 className="text-sm font-semibold">{title}</h4>
         <Button
           type="button"
           variant="ghost"
           size="default"
-          className="gap-1.5 px-2 text-sm text-muted-foreground shadow-none"
+          className="gap-control px-control text-sm text-muted-foreground shadow-none"
           onClick={onAdd}
         >
           <Plus className="size-3.5" />
@@ -45,11 +45,11 @@ export function HeaderRows({
         </Button>
       </div>
       {headers.length ? (
-        <div className="space-y-2.5 sm:space-y-2">
+        <div className="space-y-field sm:space-y-control">
           {headers.map((header, index) => (
             <div
               key={index}
-              className="grid grid-cols-[minmax(0,1fr)_6.75rem_auto] items-center gap-2 sm:flex"
+              className="grid grid-cols-[minmax(0,1fr)_6.75rem_auto] items-center gap-control sm:flex"
             >
               <Input
                 className="col-span-full min-w-0 sm:flex-1"

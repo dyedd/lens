@@ -98,6 +98,8 @@ type Props = {
   onOpenDetail: (id: number, trigger: HTMLButtonElement | null) => void;
   onCancel: (id: number) => void;
   cancellingId?: number;
+  onCancelSelected: (ids: number[]) => void;
+  onDeleteSelected: (ids: number[]) => void;
 };
 
 export function RequestsOverview({
@@ -147,6 +149,8 @@ export function RequestsOverview({
   onOpenDetail,
   onCancel,
   cancellingId,
+  onCancelSelected,
+  onDeleteSelected,
 }: Props) {
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const displayPage = page + 1;
@@ -231,7 +235,7 @@ export function RequestsOverview({
   ].filter((filter) => filter !== null);
 
   return (
-    <div className="space-y-4 pb-10">
+    <div className="space-y-section pb-10">
       <PageHeader
         title={titleForLocale(locale, "请求日志", "Request Logs")}
         actions={
@@ -267,8 +271,8 @@ export function RequestsOverview({
         }
       />
 
-      <section className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <section className="flex flex-wrap items-center justify-between gap-field">
+        <div className="flex flex-wrap items-center gap-control">
           <FilterPillGroup
             value={statusFilter}
             ariaLabel={titleForLocale(locale, "请求状态筛选", "Request status")}
@@ -300,7 +304,7 @@ export function RequestsOverview({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 px-2 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+                className="h-8 px-control text-[13px] font-medium text-muted-foreground hover:text-foreground"
                 aria-label={titleForLocale(locale, "筛选", "Filter")}
               >
                 <Funnel className="size-3.5" />
@@ -314,11 +318,11 @@ export function RequestsOverview({
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              className="max-h-[80vh] w-[260px] overflow-y-auto p-2"
+              className="max-h-[80vh] w-[260px] overflow-y-auto p-control"
             >
-              <div className="space-y-2">
-                <div className="space-y-1">
-                  <p className="px-1 text-xs text-muted-foreground">
+              <div className="space-y-control">
+                <div className="space-y-relationship">
+                  <p className="px-relationship text-xs text-muted-foreground">
                     {titleForLocale(locale, "时间范围", "Period")}
                   </p>
                   <Select
@@ -330,7 +334,7 @@ export function RequestsOverview({
                       if (option) onPeriodChange(option.value);
                     }}
                   >
-                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                    <SelectTrigger className="h-7 px-control text-muted-foreground">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -342,8 +346,8 @@ export function RequestsOverview({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <p className="px-1 text-xs text-muted-foreground">
+                <div className="space-y-relationship">
+                  <p className="px-relationship text-xs text-muted-foreground">
                     {titleForLocale(locale, "协议", "Protocol")}
                   </p>
                   <Select
@@ -352,7 +356,7 @@ export function RequestsOverview({
                       onProtocolChange(value as "all" | ProtocolKind)
                     }
                   >
-                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                    <SelectTrigger className="h-7 px-control text-muted-foreground">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -367,8 +371,8 @@ export function RequestsOverview({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <p className="px-1 text-xs text-muted-foreground">
+                <div className="space-y-relationship">
+                  <p className="px-relationship text-xs text-muted-foreground">
                     {titleForLocale(locale, "隐私处理", "Privacy")}
                   </p>
                   <Select
@@ -377,7 +381,7 @@ export function RequestsOverview({
                       if (isPrivacyFilter(value)) onPrivacyChange(value);
                     }}
                   >
-                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                    <SelectTrigger className="h-7 px-control text-muted-foreground">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -406,8 +410,8 @@ export function RequestsOverview({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <p className="px-1 text-xs text-muted-foreground">
+                <div className="space-y-relationship">
+                  <p className="px-relationship text-xs text-muted-foreground">
                     {titleForLocale(locale, "客户端", "Client")}
                   </p>
                   <Select
@@ -422,7 +426,7 @@ export function RequestsOverview({
                       )
                     }
                   >
-                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                    <SelectTrigger className="h-7 px-control text-muted-foreground">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -441,12 +445,12 @@ export function RequestsOverview({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <p className="px-1 text-xs text-muted-foreground">
+                <div className="space-y-relationship">
+                  <p className="px-relationship text-xs text-muted-foreground">
                     {titleForLocale(locale, "渠道", "Channel")}
                   </p>
                   <Select value={channelFilter} onValueChange={onChannelChange}>
-                    <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                    <SelectTrigger className="h-7 px-control text-muted-foreground">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -462,15 +466,15 @@ export function RequestsOverview({
                   </Select>
                 </div>
                 {showGatewayKeyFilter ? (
-                  <div className="space-y-1">
-                    <p className="px-1 text-xs text-muted-foreground">
+                  <div className="space-y-relationship">
+                    <p className="px-relationship text-xs text-muted-foreground">
                       {titleForLocale(locale, "网关密钥", "Gateway key")}
                     </p>
                     <Select
                       value={selectedGatewayKeyId}
                       onValueChange={onGatewayKeyChange}
                     >
-                      <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                      <SelectTrigger className="h-7 px-control text-muted-foreground">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -491,15 +495,15 @@ export function RequestsOverview({
                   </div>
                 ) : null}
                 {familyOptions.length ? (
-                  <div className="space-y-1">
-                    <p className="px-1 text-xs text-muted-foreground">
+                  <div className="space-y-relationship">
+                    <p className="px-relationship text-xs text-muted-foreground">
                       {titleForLocale(locale, "厂商", "Family")}
                     </p>
                     <Select
                       value={effectiveModelPrefix}
                       onValueChange={onModelPrefixChange}
                     >
-                      <SelectTrigger className="h-7 px-2 text-muted-foreground">
+                      <SelectTrigger className="h-7 px-control text-muted-foreground">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -516,12 +520,12 @@ export function RequestsOverview({
                   </div>
                 ) : null}
                 {activeFilterCount ? (
-                  <div className="flex justify-end border-t border-border/60 pt-2">
+                  <div className="flex justify-end border-t border-border/60 pt-control">
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
-                      className="h-7 px-2 text-xs shadow-none"
+                      className="h-7 px-control text-xs shadow-none"
                       onClick={onReset}
                     >
                       {titleForLocale(locale, "清空", "Clear")}
@@ -538,7 +542,7 @@ export function RequestsOverview({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 px-2 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+                className="h-8 px-control text-[13px] font-medium text-muted-foreground hover:text-foreground"
                 aria-label={titleForLocale(locale, "排序", "Sort")}
               >
                 <ArrowDownUp className="size-3.5" />
@@ -548,11 +552,11 @@ export function RequestsOverview({
                 </span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-40 p-1.5">
+            <DropdownMenuContent align="start" className="w-40 p-control">
               {sortOptions.map((option) => (
                 <DropdownMenuItem
                   key={option.value}
-                  className="h-7 gap-2 px-2 py-0 text-xs"
+                  className="h-7 gap-control px-control py-0 text-xs"
                   onSelect={() => onSortChange(option.value)}
                 >
                   <span className="flex-1 truncate">{option.label}</span>
@@ -569,7 +573,7 @@ export function RequestsOverview({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-8 px-2 text-xs text-muted-foreground"
+              className="h-8 px-control text-xs text-muted-foreground"
               onClick={onReset}
             >
               {titleForLocale(locale, "重置", "Reset")}
@@ -588,14 +592,14 @@ export function RequestsOverview({
       </section>
 
       {overviewFilters.length > 0 ? (
-        <ul className="flex list-none flex-wrap items-center gap-1.5">
+        <ul className="flex list-none flex-wrap items-center gap-control">
           {overviewFilters.map((filter) => (
             <li key={filter.id}>
               <Button
                 type="button"
                 size="xs"
                 variant="outline"
-                className="h-7 gap-1.5 px-2 text-xs font-normal"
+                className="h-7 gap-control px-control text-xs font-normal"
                 aria-label={titleForLocale(
                   locale,
                   `移除${filter.label}`,
@@ -620,6 +624,8 @@ export function RequestsOverview({
         onOpenDetail={onOpenDetail}
         onCancel={onCancel}
         cancellingId={cancellingId}
+        onCancelSelected={onCancelSelected}
+        onDeleteSelected={onDeleteSelected}
       />
 
       <ConfirmDeleteDialog

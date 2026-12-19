@@ -10,7 +10,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
       role="list"
       data-slot="item-group"
       className={cn(
-        "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
+        "group/item-group flex w-full flex-col gap-section has-data-[size=sm]:gap-field has-data-[size=xs]:gap-control",
         className,
       )}
       {...props}
@@ -26,7 +26,7 @@ function ItemSeparator({
     <Separator
       data-slot="item-separator"
       orientation="horizontal"
-      className={cn("my-2", className)}
+      className={cn("my-control", className)}
       {...props}
     />
   );
@@ -42,9 +42,9 @@ const itemVariants = cva(
         muted: "border-transparent bg-muted/35",
       },
       size: {
-        default: "gap-2.5 px-3 py-2.5",
-        sm: "gap-2.5 px-3 py-2.5",
-        xs: "gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0",
+        default: "gap-field px-field py-field",
+        sm: "gap-field px-field py-field",
+        xs: "gap-control px-field py-control in-data-[slot=dropdown-menu-content]:p-0",
       },
     },
     defaultVariants: {
@@ -75,7 +75,7 @@ function Item({
 }
 
 const itemMediaVariants = cva(
-  "flex shrink-0 items-center justify-center gap-2 group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start [&_svg]:pointer-events-none",
+  "flex shrink-0 items-center justify-center gap-control group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start [&_svg]:pointer-events-none",
   {
     variants: {
       variant: {
@@ -111,7 +111,7 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-content"
       className={cn(
-        "flex min-w-0 max-w-full flex-1 flex-col gap-1 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none",
+        "flex min-w-0 max-w-full flex-1 flex-col gap-relationship group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none",
         className,
       )}
       {...props}
@@ -149,7 +149,7 @@ function ItemActions({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="item-actions"
-      className={cn("flex min-w-0 items-center gap-2", className)}
+      className={cn("flex min-w-0 items-center gap-control", className)}
       {...props}
     />
   );
@@ -160,7 +160,7 @@ function ItemHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-header"
       className={cn(
-        "flex min-w-0 basis-full flex-wrap items-center justify-between gap-2",
+        "flex min-w-0 basis-full flex-wrap items-center justify-between gap-control",
         className,
       )}
       {...props}
@@ -173,7 +173,7 @@ function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-footer"
       className={cn(
-        "flex min-w-0 basis-full flex-wrap items-center justify-between gap-2",
+        "flex min-w-0 basis-full flex-wrap items-center justify-between gap-control",
         className,
       )}
       {...props}
