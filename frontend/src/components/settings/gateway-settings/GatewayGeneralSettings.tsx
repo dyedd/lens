@@ -163,9 +163,20 @@ export function GatewayGeneralSettings({
         ) : null}
       </SettingsFieldRow>
       <SettingsFieldRow
-        title={titleForLocale(locale, "记录请求正文", "Record request bodies")}
+        htmlFor="gateway-log-bodies"
+        title={titleForLocale(
+          locale,
+          "记录请求和响应正文",
+          "Log request and response bodies",
+        )}
+        description={titleForLocale(
+          locale,
+          "关闭后，日志仍保留隐私规则命中的原文。",
+          "Even when off, logs retain the original text matched by privacy rules.",
+        )}
       >
         <Switch
+          id="gateway-log-bodies"
           checked={isRelayLogBodyEnabled}
           onCheckedChange={onRelayLogBodyEnabledChange}
         />

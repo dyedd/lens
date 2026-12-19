@@ -596,6 +596,7 @@ def test_tool_content_preserves_structure(
     tool_type: str,
     streaming: bool,
 ) -> None:
+    """Tool data can use the same field names as signed protocol history."""
     configure(client, admin_headers)
     create_site(valid_site_payload(protocols=[protocol], model_name="native-model"))
     create_model_group(
@@ -611,6 +612,7 @@ def test_tool_content_preserves_structure(
     )
     arguments = {
         "model": EMAIL,
+        "signature": EMAIL,
         "type": SECRET,
         "name": EMAIL,
         "id": EMAIL,
@@ -714,7 +716,7 @@ def test_tool_content_preserves_structure(
                     {
                         "functionResponse": {
                             "name": "store",
-                            "response": {"content": SECRET},
+                            "response": {"content": SECRET, "thoughtSignature": EMAIL},
                         }
                     }
                 ],
