@@ -37,8 +37,9 @@ import { protocolLabel } from "@/lib/protocols";
 import { formatUserAgentDisplay } from "./requestUserAgent";
 import {
   formatCacheHitRate,
-  formatChannelCredentialLabel,
+  formatChannelLabel,
   formatGatewayKeyLabel,
+  formatInternalCredentialLabel,
   formatMaybeCount,
   formatMaybeMoney,
   formatMs,
@@ -188,6 +189,23 @@ function ModelCell({ item, locale }: { item: RequestLogItem; locale: Locale }) {
   );
 }
 
+function RouteValue({
+  value,
+  className,
+}: {
+  value: string;
+  className?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className={cn("truncate", className)}>{value}</span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs break-all">{value}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function ChannelKeyCell({
   item,
   locale,
@@ -195,49 +213,64 @@ function ChannelKeyCell({
   item: RequestLogItem;
   locale: Locale;
 }) {
+  const channel = formatChannelLabel(item, locale);
+  const provider =
+    item.upstream_provider || titleForLocale(locale, "未识别", "Unknown");
+  const credential = formatInternalCredentialLabel(item, locale) || "—";
+  const gateway = formatGatewayKeyLabel(item, locale);
   return (
-    <div className="grid min-w-0 gap-relationship">
-      <div className="truncate text-[13px] leading-4">
-        {formatChannelCredentialLabel(item, locale)}
+    <div className="grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(8rem,1fr)] gap-x-field gap-y-relationship text-xs leading-4 md:leading-5 md:grid-cols-[minmax(0,1fr)_7rem]">
+      <div className="grid min-w-0 gap-relationship">
+        <RouteValue value={channel} className="text-[13px]" />
+        <RouteValue
+          value={provider}
+          className="rounded-full bg-muted/60 px-control py-relationship text-muted-foreground md:w-fit md:max-w-full md:py-0"
+        />
       </div>
-      <div className="truncate text-xs leading-4 text-muted-foreground">
-        {formatGatewayKeyLabel(item, locale)}
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-control gap-y-relationship">
+        <span className="text-muted-foreground">
+          {titleForLocale(locale, "渠道", "Channel")}
+        </span>
+        <RouteValue value={credential} />
+        <span className="text-muted-foreground">Lens</span>
+        <RouteValue value={gateway} />
       </div>
     </div>
   );
 }
 
-function ClientProtocolCell({
+function ChannelKeyHeading({ locale }: { locale: Locale }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(8rem,1fr)] gap-x-field md:grid-cols-[minmax(0,1fr)_7rem]">
+      <span>
+        {titleForLocale(locale, "渠道 / 实际服务", "Channel / Served by")}
+      </span>
+      <span>{titleForLocale(locale, "密钥", "Keys")}</span>
+    </div>
+  );
+}
+
+function ProtocolSummaryCell({
   item,
   locale,
 }: {
   item: RequestLogItem;
   locale: Locale;
 }) {
+  const clientProtocol = protocolLabel(item.protocol, locale);
+  const channelProtocol = item.upstream_protocol
+    ? protocolLabel(item.upstream_protocol, locale)
+    : null;
+  const converted = channelProtocol && item.upstream_protocol !== item.protocol;
   return (
-    <div className="grid min-w-0">
-      <span className="truncate text-[13px] leading-4">
-        {protocolLabel(item.protocol, locale)}
-      </span>
-    </div>
-  );
-}
-
-function ChannelProtocolCell({
-  item,
-  locale,
-}: {
-  item: RequestLogItem;
-  locale: Locale;
-}) {
-  const protocol = item.upstream_protocol;
-  return (
-    <div className="grid min-w-0 gap-relationship">
-      <span className="truncate text-[13px] leading-4">
-        {protocol
-          ? protocolLabel(protocol, locale)
-          : titleForLocale(locale, "未记录", "Not recorded")}
-      </span>
+    <div className="grid min-w-0 md:grid-rows-[1.25rem_1.25rem] items-center gap-relationship text-[13px] leading-4 md:leading-5">
+      <span className="md:truncate">{clientProtocol}</span>
+      {converted ? (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-relationship min-h-5 justify-self-start rounded-full bg-muted/60 px-relationship text-xs text-muted-foreground md:px-control">
+          <ArrowRight className="size-3 shrink-0" />
+          <span className="text-left md:truncate">{channelProtocol}</span>
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -256,7 +289,7 @@ function UserAgentCell({
         platform: null,
       };
   return (
-    <div className="grid min-w-0 gap-relationship">
+    <div className="grid min-w-0 gap-relationship md:grid-rows-[1.25rem_1.25rem] md:items-center">
       <span className="max-w-40 truncate text-[13px] leading-4">{client}</span>
       {platform ? (
         <span className="text-xs leading-4 text-muted-foreground">
@@ -283,7 +316,7 @@ function UsageAndCostCell({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <dl className="grid w-max cursor-default grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4">
+        <dl className="grid w-max md:w-full cursor-default grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4 md:gap-x-control">
           {item.billing_mode === "non_tokens" ? (
             <>
               <dt className="text-muted-foreground">
@@ -396,7 +429,7 @@ function LatencyCell({
 }) {
   // shortcut: 总耗时含重试等待，精确测速时需单独记录生成耗时。
   return (
-    <dl className="grid w-max grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4">
+    <dl className="grid w-max md:w-full grid-cols-[auto_auto] gap-x-field gap-y-relationship whitespace-nowrap text-xs leading-4 md:gap-x-control">
       <dt className="text-muted-foreground">
         {titleForLocale(locale, "首字", "First token")}
       </dt>
@@ -609,34 +642,24 @@ export function RequestsTable({
                       </span>
                     </div>
                   </div>
-                  <div className="grid min-w-0 grid-cols-2 gap-x-field gap-y-control text-left [&>*]:min-w-0">
-                    <div className="grid gap-relationship">
-                      <span className="text-[11px] leading-3 text-muted-foreground">
-                        {titleForLocale(locale, "渠道", "Channel")}
-                      </span>
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(8rem,1fr)] gap-x-field gap-y-control text-left [&>*]:min-w-0">
+                    <div className="col-span-2 grid gap-relationship">
+                      <div className="text-[11px] leading-3 text-muted-foreground">
+                        <ChannelKeyHeading locale={locale} />
+                      </div>
                       <ChannelKeyCell item={item} locale={locale} />
                     </div>
-                    <div className="grid gap-relationship">
+                    <div className="grid content-start gap-relationship">
                       <span className="text-[11px] leading-3 text-muted-foreground">
                         {titleForLocale(locale, "用户代理", "User-Agent")}
                       </span>
                       <UserAgentCell item={item} locale={locale} />
                     </div>
-                    <div className="grid gap-relationship">
+                    <div className="grid content-start gap-relationship">
                       <span className="text-[11px] leading-3 text-muted-foreground">
-                        {titleForLocale(
-                          locale,
-                          "客户端协议",
-                          "Client protocol",
-                        )}
+                        {titleForLocale(locale, "协议", "Protocol")}
                       </span>
-                      <ClientProtocolCell item={item} locale={locale} />
-                    </div>
-                    <div className="grid gap-relationship">
-                      <span className="text-[11px] leading-3 text-muted-foreground">
-                        {titleForLocale(locale, "渠道协议", "Channel protocol")}
-                      </span>
-                      <ChannelProtocolCell item={item} locale={locale} />
+                      <ProtocolSummaryCell item={item} locale={locale} />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 items-start gap-field border-t border-border/50 pt-control">
@@ -668,10 +691,10 @@ export function RequestsTable({
       </div>
 
       <div className="hidden md:block">
-        <Table>
+        <Table className="[&_td]:px-control [&_th]:px-control">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="min-w-[130px]">
+              <TableHead className="min-w-[120px]">
                 <div className="flex items-center gap-control">
                   <Checkbox
                     checked={allSelected}
@@ -689,20 +712,17 @@ export function RequestsTable({
                   {titleForLocale(locale, "请求", "Request")}
                 </div>
               </TableHead>
-              <TableHead className="min-w-[170px]">
+              <TableHead className="min-w-[154px]">
                 {titleForLocale(locale, "模型", "Model")}
               </TableHead>
-              <TableHead className="min-w-[150px]">
-                {titleForLocale(locale, "渠道与密钥", "Channel & key")}
+              <TableHead className="min-w-[274px]">
+                <ChannelKeyHeading locale={locale} />
               </TableHead>
-              <TableHead className="min-w-[170px]">
+              <TableHead className="min-w-[126px]">
                 {titleForLocale(locale, "用户代理", "User-Agent")}
               </TableHead>
-              <TableHead className="min-w-[150px]">
-                {titleForLocale(locale, "客户端协议", "Client protocol")}
-              </TableHead>
-              <TableHead className="min-w-[170px]">
-                {titleForLocale(locale, "渠道协议", "Channel protocol")}
+              <TableHead className="min-w-[154px]">
+                {titleForLocale(locale, "协议", "Protocol")}
               </TableHead>
               <TableHead>{titleForLocale(locale, "耗时", "Latency")}</TableHead>
               <TableHead>
@@ -714,7 +734,7 @@ export function RequestsTable({
             {loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={8}
+                  colSpan={7}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {titleForLocale(locale, "加载中...", "Loading...")}
@@ -724,7 +744,7 @@ export function RequestsTable({
             {!loading && items.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={8}
+                  colSpan={7}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {emptyLabel}
@@ -811,10 +831,7 @@ export function RequestsTable({
                     <UserAgentCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
-                    <ClientProtocolCell item={item} locale={locale} />
-                  </TableCell>
-                  <TableCell>
-                    <ChannelProtocolCell item={item} locale={locale} />
+                    <ProtocolSummaryCell item={item} locale={locale} />
                   </TableCell>
                   <TableCell>
                     <LatencyCell

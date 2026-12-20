@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -66,6 +66,31 @@ def valid_site_payload(
             }
         ],
     }
+
+
+def create_members(
+    url: str, models: tuple[str, ...], create_site: Callable[..., object]
+) -> list[dict[str, object]]:
+    members: list[dict[str, object]] = []
+    for model in models:
+        site = valid_site_payload(
+            name=model,
+            base_id=f"base-{model}",
+            credential_id=f"cred-{model}",
+            protocol_config_id=f"pc-{model}",
+            model_name=model,
+        )
+        site["base_urls"][0]["url"] = url
+        create_site(site)
+        members.append(
+            {
+                "channel_id": f"pc-{model}_openai_chat",
+                "credential_id": f"cred-{model}",
+                "model_name": model,
+                "enabled": True,
+            }
+        )
+    return members
 
 
 def gateway_headers(key: dict[str, Any]) -> dict[str, str]:

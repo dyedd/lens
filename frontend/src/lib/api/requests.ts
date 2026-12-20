@@ -22,6 +22,7 @@ export type RequestLogAttempt = {
   credential_number: number;
   channel_has_multiple_credentials: boolean;
   model_name?: string | null;
+  upstream_provider?: string | null;
   status_code?: number | null;
   success: boolean;
   duration_ms: number;
@@ -41,6 +42,7 @@ export type RequestLogItem = {
   pricing_group_name?: string | null;
   pricing_model_key?: string | null;
   upstream_model_name?: string | null;
+  upstream_provider?: string | null;
   channel_id?: string | null;
   channel_name?: string | null;
   credential_id?: string | null;
@@ -162,6 +164,7 @@ function isRequestLogItem(value: unknown): value is RequestLogItem {
     isOptionalString(value.requested_group_name) &&
     isOptionalString(value.resolved_group_name) &&
     isOptionalString(value.upstream_model_name) &&
+    isOptionalString(value.upstream_provider) &&
     isOptionalString(value.channel_id) &&
     isOptionalString(value.channel_name) &&
     isOptionalString(value.credential_id) &&
@@ -187,6 +190,7 @@ function isRequestLogAttempt(value: unknown): value is RequestLogAttempt {
       typeof value.upstream_started === "boolean") &&
     isOptionalString(value.credential_id) &&
     isOptionalString(value.model_name) &&
+    isOptionalString(value.upstream_provider) &&
     isOptionalString(value.error_message) &&
     isOptionalString(value.reasoning_effort)
   );

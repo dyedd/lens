@@ -5,6 +5,7 @@ import type {
 import { RELAY_LOG_BODY_ENABLED, type SettingItem } from "@/lib/api/settings";
 import { formatCredentialDisplayName } from "@/lib/credentialLabels";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
+import { protocolLabel } from "@/lib/protocols";
 import {
   TIME_RANGE_OPTIONS,
   type TimeRange,
@@ -12,6 +13,17 @@ import {
 
 export const REQUEST_LOG_DETAIL_GC_TIME = 60_000;
 const EMPTY_FILTER_OPTION_ID = "n/a";
+
+export function formatProtocolSummary(
+  item: Pick<RequestLogItem, "protocol" | "upstream_protocol">,
+  locale: Locale,
+): string {
+  const client = protocolLabel(item.protocol, locale);
+  if (!item.upstream_protocol || item.upstream_protocol === item.protocol) {
+    return client;
+  }
+  return `${client} → ${protocolLabel(item.upstream_protocol, locale)}`;
+}
 
 export type StatusFilter =
   | "all"
@@ -237,27 +249,15 @@ export function formatInternalCredentialLabel(
   return credentialName || shortenGatewayKeyId(item.credential_id);
 }
 
-export function formatChannelCredentialLabel(
-  item: Pick<
-    RequestLogItem,
-    | "channel_id"
-    | "channel_name"
-    | "credential_id"
-    | "credential_name"
-    | "credential_number"
-    | "channel_has_multiple_credentials"
-  >,
+export function formatChannelLabel(
+  item: Pick<RequestLogItem, "channel_name" | "channel_id">,
   locale: "zh-CN" | "en-US",
 ) {
-  const channelLabel =
+  return (
     item.channel_name ||
     item.channel_id ||
-    titleForLocale(locale, "未选择渠道", "No channel");
-  if (!item.channel_has_multiple_credentials) return channelLabel;
-  const credentialLabel = formatInternalCredentialLabel(item, locale);
-  return credentialLabel
-    ? `${channelLabel} | ${credentialLabel}`
-    : channelLabel;
+    titleForLocale(locale, "未选择渠道", "No channel")
+  );
 }
 
 export function channelFilterOptionLabel(

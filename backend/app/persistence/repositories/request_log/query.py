@@ -93,7 +93,10 @@ def primary_attempt(
 ) -> dict[str, Any]:
     if channel_id:
         for attempt in reversed(attempts):
-            if str(attempt.get("channel_id") or "") == channel_id:
+            if (
+                attempt.get("channel_id") == channel_id
+                and attempt.get("upstream_started") is not False
+            ):
                 return attempt
         return {}
     return attempts[-1] if attempts else {}
@@ -169,6 +172,7 @@ def to_request_log(
         pricing_group_name=entity.pricing_group_name,
         pricing_model_key=entity.pricing_model_key,
         upstream_model_name=entity.upstream_model_name,
+        upstream_provider=primary.get("upstream_provider"),
         channel_id=entity.channel_id,
         channel_name=entity.channel_name,
         credential_id=credential_id,

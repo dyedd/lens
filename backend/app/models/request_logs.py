@@ -57,6 +57,7 @@ class RequestLogItem(StrictBaseModel):
     protocol: ProtocolKind
     upstream_protocol: ProtocolKind | None = None
     user_agent: str = ""
+    upstream_provider: str | None = None
     agent: str = "unknown"
     requested_group_name: str | None = None
     pricing_group_id: str | None = None
@@ -109,6 +110,7 @@ class RequestLogAttempt(StrictBaseModel):
     credential_number: int = Field(default=0, ge=0)
     channel_has_multiple_credentials: bool = False
     model_name: str | None = None
+    upstream_provider: str | None = None
     status_code: int | None = None
     success: bool
     duration_ms: int = 0

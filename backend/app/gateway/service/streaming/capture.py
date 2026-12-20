@@ -60,6 +60,7 @@ class StreamCapture:
     cache_write_input_tokens: int = 0
     output_tokens: int = 0
     total_tokens: int = 0
+    upstream_provider: str | None = None
     resolved_model: str | None = None
     errors: list[str] = field(default_factory=list)
     request_log_id: int | None = None
