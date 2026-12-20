@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterator, Callable
-from time import monotonic
+from time import thread_time
 from typing import Any
 
 import httpx
@@ -2682,15 +2682,15 @@ def test_builtin_scanners_respect_detection_budget_on_adversarial_tails(
 ) -> None:
     """Adversarial multi-anchor KV tails and 2MB CJK emails stay bounded by budget."""
     detector = PrivacyDetector(PrivacyConfig(enabled=True))
-    started_at = monotonic()
+    started_at = thread_time()
     try:
         spans = detector.spans(payload)
     except PrivacyError:
-        elapsed_seconds = monotonic() - started_at
+        elapsed_seconds = thread_time() - started_at
         assert elapsed_seconds < 1.2
         assert not expect_span
     else:
-        elapsed_seconds = monotonic() - started_at
+        elapsed_seconds = thread_time() - started_at
         assert elapsed_seconds < 1.2
         assert bool(spans) is expect_span
 

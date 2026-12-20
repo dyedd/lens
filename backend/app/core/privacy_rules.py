@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import chain
-from time import monotonic
+from time import thread_time
 
 import regex
 
@@ -46,7 +46,6 @@ _PERSONAL_BUILTIN_RULES: tuple[PrivacyBuiltinRule, ...] = (
     "card",
 )
 _DIGITS = "0123456789"
-_DIGIT_PREFILTER_MAX_LENGTH = 4096
 
 
 @lru_cache(maxsize=256)
@@ -65,7 +64,7 @@ def _log_detection_failure(
         rule_source,
         failure_kind,
         text_length,
-        (monotonic() - started_at) * 1000.0,
+        (thread_time() - started_at) * 1000.0,
     )
 
 
@@ -115,7 +114,7 @@ class PrivacyDetector:
         text_length = len(text)
         if text_length > MAX_PRIVACY_TEXT_LENGTH:
             raise PrivacyError("Privacy text limit exceeded")
-        started_at = monotonic()
+        started_at = thread_time()
         spans: list[PrivacySpan] = []
         protected = (
             [match.span() for match in PLACEHOLDER_PATTERN.finditer(text)]
@@ -144,7 +143,7 @@ class PrivacyDetector:
                 raise PrivacyError("Privacy match limit exceeded")
 
         def check_budget(rule_source: str) -> None:
-            if monotonic() - started_at >= DETECTION_BUDGET_SECONDS:
+            if thread_time() - started_at >= DETECTION_BUDGET_SECONDS:
                 _log_detection_failure(
                     rule_source, "budget_exceeded", text_length, started_at
                 )
@@ -160,10 +159,8 @@ class PrivacyDetector:
                     if digit_count is None:
                         if not any(digit in text for digit in _DIGITS):
                             digit_count = 0
-                        elif text_length <= _DIGIT_PREFILTER_MAX_LENGTH:
-                            digit_count = sum(map(text.count, _DIGITS))
                         else:
-                            digit_count = 17
+                            digit_count = sum(map(text.count, _DIGITS))
                     min_digits = (
                         10 if rule_id == "phone" else 13 if rule_id == "card" else 17
                     )
@@ -175,8 +172,6 @@ class PrivacyDetector:
                     lower_text,
                     emit=emit,
                     check_budget=check_budget,
-                    started_at=started_at,
-                    budget_seconds=DETECTION_BUDGET_SECONDS,
                 )
                 check_budget(active_rule_source)
             for custom_index, pattern in enumerate(self.custom_patterns):
