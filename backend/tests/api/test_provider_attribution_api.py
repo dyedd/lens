@@ -3,9 +3,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 import pytest
-from conftest import gateway_headers
+from conftest import create_members, gateway_headers
 from fastapi.testclient import TestClient
-from test_model_attribution_api import create_members
 
 
 @pytest.mark.parametrize("stream", [False, True])

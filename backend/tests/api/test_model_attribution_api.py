@@ -6,7 +6,7 @@ from threading import Thread
 from time import monotonic, sleep
 
 import pytest
-from conftest import gateway_headers, valid_site_payload
+from conftest import create_members, gateway_headers, valid_site_payload
 from fastapi.testclient import TestClient
 
 
@@ -51,31 +51,6 @@ def upstream() -> Iterator[tuple[str, list[str]]]:
         finally:
             server.shutdown()
             thread.join()
-
-
-def create_members(
-    url: str, models: tuple[str, ...], create_site: Callable[..., object]
-) -> list[dict[str, object]]:
-    members: list[dict[str, object]] = []
-    for model in models:
-        site = valid_site_payload(
-            name=model,
-            base_id=f"base-{model}",
-            credential_id=f"cred-{model}",
-            protocol_config_id=f"pc-{model}",
-            model_name=model,
-        )
-        site["base_urls"][0]["url"] = url
-        create_site(site)
-        members.append(
-            {
-                "channel_id": f"pc-{model}_openai_chat",
-                "credential_id": f"cred-{model}",
-                "model_name": model,
-                "enabled": True,
-            }
-        )
-    return members
 
 
 @pytest.mark.parametrize(
