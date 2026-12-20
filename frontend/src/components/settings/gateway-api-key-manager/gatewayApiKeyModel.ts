@@ -76,7 +76,7 @@ export function toGatewayApiKeyPayload(
   return payload;
 }
 
-export function formatGatewayAmount(locale: Locale, value: number) {
+function formatGatewayAmount(locale: Locale, value: number) {
   return new Intl.NumberFormat(locale === "zh-CN" ? "zh-CN" : "en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 4,

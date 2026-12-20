@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import json
-from datetime import (
-    UTC,
-    datetime,
-)
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import InvalidInputError
-from app.core.time_zone import load_time_zone
+from app.core.time_zone import (
+    format_utc_timestamp,
+    load_time_zone,
+    utc_now,
+)
 from app.models.backups import ConfigBackupCronjob, ConfigBackupGatewayApiKey
 from app.models.settings import SettingItem
 from app.persistence.cronjob_store import (
@@ -32,7 +32,6 @@ from app.persistence.json_columns import load_allowed_models
 from app.persistence.settings_keys import SETTING_TIME_ZONE
 
 from .serialize import (
-    format_optional_datetime,
     parse_optional_datetime,
     parse_weekdays,
 )
@@ -62,9 +61,9 @@ async def load_gateway_api_keys(
             allowed_models=load_allowed_models(row.allowed_models_json),
             max_cost_usd=max(row.max_cost_usd, 0.0),
             spent_cost_usd=max(row.spent_cost_usd, 0.0),
-            expires_at=format_optional_datetime(row.expires_at),
-            created_at=format_optional_datetime(row.created_at),
-            updated_at=format_optional_datetime(row.updated_at),
+            expires_at=format_utc_timestamp(row.expires_at),
+            created_at=format_utc_timestamp(row.created_at),
+            updated_at=format_utc_timestamp(row.updated_at),
         )
         for row in rows
     ]
@@ -113,7 +112,7 @@ async def replace_cronjobs(
     session: AsyncSession, cronjobs: list[ConfigBackupCronjob]
 ) -> None:
     task_ids: set[str] = set()
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = utc_now()
     time_zone_setting = await session.get(SettingEntity, SETTING_TIME_ZONE)
     time_zone = load_time_zone(
         time_zone_setting.value if time_zone_setting is not None else None
@@ -174,7 +173,7 @@ async def replace_gateway_api_keys(
     await session.execute(delete(GatewayApiKeyEntity))
     seen_ids: set[str] = set()
     seen_keys: set[str] = set()
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = utc_now()
 
     for item in gateway_api_keys:
         key_id = item.id.strip()

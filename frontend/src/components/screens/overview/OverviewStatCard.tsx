@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { Link } from "react-router";
 import { cn } from "@/lib/classNames";
 
-export type OverviewStatDetail = {
+type OverviewStatDetail = {
   label: string;
   value: string;
   href?: string;

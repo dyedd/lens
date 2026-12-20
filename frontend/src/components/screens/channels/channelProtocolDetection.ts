@@ -32,7 +32,7 @@ export type ProtocolDetectionProgress = {
   total: number;
 };
 
-export type ProtocolDetectionTarget = {
+type ProtocolDetectionTarget = {
   configId: string;
   baseUrlId: string;
   baseUrl: string;
@@ -42,13 +42,13 @@ export type ProtocolDetectionTarget = {
   modelNames: string[];
 };
 
-export type ChunkDetectionOutcome = {
+type ChunkDetectionOutcome = {
   detectedByModel: Map<string, ProtocolKind[]>;
   aborted: boolean;
   firstReason: string;
 };
 
-export type ProtocolDetectionToast = {
+type ProtocolDetectionToast = {
   kind: "success" | "warning";
   message: string;
   description?: string;

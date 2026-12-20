@@ -1,7 +1,7 @@
 import json
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .validation import StrictBaseModel, validate_regex_pattern
 
@@ -44,8 +44,6 @@ class CooldownDetectionRule(StrictBaseModel):
 
 
 class CooldownDetectionRulesConfig(StrictBaseModel):
-    model_config = ConfigDict(extra="forbid")
-
     rules: list[CooldownDetectionRule] = Field(default_factory=list, max_length=100)
 
 

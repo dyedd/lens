@@ -1,6 +1,21 @@
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_APP_TIME_ZONE = "Asia/Shanghai"
+
+
+def utc_now() -> datetime:
+    """Return naive UTC for timezone-free database columns."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def format_utc_timestamp(value: datetime | None) -> str | None:
+    """Format an optional datetime as an ISO timestamp in UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC).isoformat()
+    return value.astimezone(UTC).isoformat()
 
 
 def validate_time_zone_name(value: str | None) -> str:

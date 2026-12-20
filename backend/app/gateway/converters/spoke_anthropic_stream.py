@@ -15,7 +15,6 @@ from .spoke_anthropic import (
     _anthropic_usage,
     _anthropic_usage_wire,
     _citation_to_anthropic,
-    _text,
 )
 from .sse import (
     anthropic_block_delta,
@@ -40,6 +39,7 @@ from .unified_stream import (
     TextDelta,
     ToolCallArgsDelta,
 )
+from .validation import text_value
 
 
 async def parse_anthropic_stream(
@@ -75,8 +75,8 @@ class _AnthropicParseState:
         if event_type == "message_start":
             message = payload.get("message")
             if isinstance(message, Mapping):
-                self.message_id = _text(message.get("id"))
-                self.model = _text(message.get("model"))
+                self.message_id = text_value(message.get("id"))
+                self.model = text_value(message.get("model"))
                 usage = message.get("usage")
                 if isinstance(usage, Mapping):
                     self.usage = _merge_usage(self.usage, _anthropic_usage(usage))
@@ -97,7 +97,7 @@ class _AnthropicParseState:
                 events.append(BlockStart(index=unified_index, kind=BlockKind.REASONING))
             elif block_type == "redacted_thinking":
                 events.append(BlockStart(index=unified_index, kind=BlockKind.REASONING))
-                data = _text(block.get("data"))
+                data = text_value(block.get("data"))
                 if data:
                     events.append(SignatureDelta(index=unified_index, opaque=data))
             elif block_type == "tool_use":
@@ -105,8 +105,8 @@ class _AnthropicParseState:
                     BlockStart(
                         index=unified_index,
                         kind=BlockKind.TOOL_CALL,
-                        call_id=_text(block.get("id")),
-                        name=_text(block.get("name")),
+                        call_id=text_value(block.get("id")),
+                        name=text_value(block.get("name")),
                     )
                 )
             return events
@@ -121,24 +121,25 @@ class _AnthropicParseState:
             delta_type = delta.get("type")
             if delta_type == "text_delta":
                 events.append(
-                    TextDelta(index=unified_index, text=_text(delta.get("text")))
+                    TextDelta(index=unified_index, text=text_value(delta.get("text")))
                 )
             elif delta_type == "thinking_delta":
                 events.append(
                     ReasoningDelta(
-                        index=unified_index, text=_text(delta.get("thinking"))
+                        index=unified_index, text=text_value(delta.get("thinking"))
                     )
                 )
             elif delta_type == "signature_delta":
                 events.append(
                     SignatureDelta(
-                        index=unified_index, opaque=_text(delta.get("signature"))
+                        index=unified_index, opaque=text_value(delta.get("signature"))
                     )
                 )
             elif delta_type == "input_json_delta":
                 events.append(
                     ToolCallArgsDelta(
-                        index=unified_index, arguments=_text(delta.get("partial_json"))
+                        index=unified_index,
+                        arguments=text_value(delta.get("partial_json")),
                     )
                 )
             return events
@@ -152,8 +153,10 @@ class _AnthropicParseState:
             return [BlockStop(index=unified_index)]
         if event_type == "error":
             error = payload.get("error")
-            message = _text(error.get("message")) if isinstance(error, Mapping) else ""
-            detail = _text(error.get("type")) if isinstance(error, Mapping) else ""
+            message = (
+                text_value(error.get("message")) if isinstance(error, Mapping) else ""
+            )
+            detail = text_value(error.get("type")) if isinstance(error, Mapping) else ""
             label = f"{detail}: {message}" if detail and message else message or detail
             raise ValueError(f"Anthropic upstream error: {label or 'unknown error'}")
         if event_type == "message_delta":

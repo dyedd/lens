@@ -1,7 +1,7 @@
 /** Context window helpers mirroring backend/app/core/context_windows.py. */
 
-export const MIN_CONTEXT_WINDOW = 1_000;
-export const MAX_CONTEXT_WINDOW = 100_000_000;
+const MIN_CONTEXT_WINDOW = 1_000;
+const MAX_CONTEXT_WINDOW = 100_000_000;
 
 export type ContextWindowSource = "manual" | "upstream";
 const CONTEXT_INPUT_RE = /^(\d+(?:\.\d+)?)\s*([km])?$/i;

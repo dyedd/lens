@@ -1,4 +1,6 @@
-export type HeaderRuleAction = "remove" | "override" | "append";
+import { isRecord } from "./typeGuards";
+
+type HeaderRuleAction = "remove" | "override" | "append";
 
 export type HeaderRule = {
   name: string;
@@ -16,10 +18,6 @@ export type ParamOverrideRule = {
   action: "set" | "delete";
   value?: unknown;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 export function isHeaderRule(value: unknown): value is HeaderRule {
   if (!isRecord(value)) return false;
@@ -110,7 +108,7 @@ export function paramOverrideRulesToDraft(
   return drafts.length ? drafts : [{ ...EMPTY_PARAM_OVERRIDE_RULE }];
 }
 
-export function parseParamRuleValue(value: string): unknown {
+function parseParamRuleValue(value: string): unknown {
   try {
     return JSON.parse(value);
   } catch {

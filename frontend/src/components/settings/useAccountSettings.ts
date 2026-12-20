@@ -8,12 +8,7 @@ import {
   type AdminProfile,
   type AdminProfileUpdatePayload,
 } from "@/lib/api/app";
-import {
-  ApiError,
-  apiRequest,
-  getApiErrorMessage,
-  isRecord,
-} from "@/lib/api/client";
+import { ApiError, apiRequest, getApiErrorMessage } from "@/lib/api/client";
 import {
   getLoginAccessToken,
   getStoredToken,
@@ -21,6 +16,7 @@ import {
   setStoredToken,
 } from "@/lib/auth";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
+import { isRecord } from "@/lib/typeGuards";
 
 interface AccountForm {
   username: string;

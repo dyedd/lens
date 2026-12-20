@@ -16,7 +16,6 @@ export type RetentionDraft = {
 };
 
 export const REQUEST_LOG_PRUNE_TASK_ID = "request_log_prune";
-export const REQUEST_LOG_STATS_PERSIST_TASK_ID = "request_log_stats_persist";
 export const RELAY_LOG_KEEP_ENABLED = "relay_log_keep_enabled";
 export const RELAY_LOG_KEEP_PERIOD = "relay_log_keep_period";
 

@@ -114,9 +114,9 @@ def _demote_stray_results(messages: list[Message], calls: set[str]) -> list[Mess
         kept: list[ContentPart] = []
         stray: list[ToolResultPart] = []
         for part in message.parts:
-            if not isinstance(part, ToolResultPart):
-                kept.append(part)
-            elif part.call_id and part.call_id in calls:
+            if not isinstance(part, ToolResultPart) or (
+                part.call_id and part.call_id in calls
+            ):
                 kept.append(part)
             else:
                 stray.append(part)

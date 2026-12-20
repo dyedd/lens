@@ -16,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import InvalidInputError, ResourceNotFoundError
+from app.core.time_zone import format_utc_timestamp, utc_now
 from app.models.gateway_keys import (
     GatewayApiKey,
     GatewayApiKeyCreate,
@@ -66,7 +67,7 @@ class GatewayApiKeyRepository:
     async def create_gateway_api_key(
         self, payload: GatewayApiKeyCreate
     ) -> GatewayApiKey:
-        now = datetime.now(UTC).replace(tzinfo=None)
+        now = utc_now()
         async with self._session_factory() as session:
             secret = payload.api_key or await self._generate_unique_gateway_api_key(
                 session
@@ -106,7 +107,7 @@ class GatewayApiKeyRepository:
             )
             entity.max_cost_usd = max(float(payload.max_cost_usd), 0.0)
             entity.expires_at = self._parse_gateway_key_expires_at(payload.expires_at)
-            entity.updated_at = datetime.now(UTC).replace(tzinfo=None)
+            entity.updated_at = utc_now()
             await session.commit()
             await session.refresh(entity)
             return self._to_gateway_api_key(entity)
@@ -173,12 +174,6 @@ class GatewayApiKeyRepository:
             parsed = parsed.astimezone(UTC).replace(tzinfo=None)
         return parsed
 
-    @staticmethod
-    def _format_datetime(value: datetime | None) -> str | None:
-        if value is None:
-            return None
-        return value.replace(tzinfo=UTC).isoformat()
-
     async def adjust_spend(
         self, session: AsyncSession, gateway_key_id: str | None, delta: float
     ) -> None:
@@ -206,9 +201,9 @@ class GatewayApiKeyRepository:
             allowed_models=load_allowed_models(entity.allowed_models_json),
             max_cost_usd=max(float(entity.max_cost_usd), 0.0),
             spent_cost_usd=max(float(entity.spent_cost_usd), 0.0),
-            expires_at=cls._format_datetime(entity.expires_at),
-            created_at=cls._format_datetime(entity.created_at),
-            updated_at=cls._format_datetime(entity.updated_at),
+            expires_at=format_utc_timestamp(entity.expires_at),
+            created_at=format_utc_timestamp(entity.created_at),
+            updated_at=format_utc_timestamp(entity.updated_at),
         )
 
     @staticmethod

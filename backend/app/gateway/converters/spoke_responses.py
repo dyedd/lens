@@ -50,7 +50,7 @@ from .unified_response import (
     UnifiedResponse,
     Usage,
 )
-from .validation import required_string
+from .validation import optional_float, optional_int, required_string, text_value
 
 _ORIGIN = ProtocolKind.OPENAI_RESPONSES
 
@@ -98,12 +98,12 @@ _SERVER_TOOL_NAMES: dict[ServerToolKind, str] = {
 
 def parse_responses_request(body: Mapping[str, Any]) -> UnifiedRequest:
     body = lift_additional_tools(body)
-    request = UnifiedRequest(model=_text(body.get("model")))
+    request = UnifiedRequest(model=text_value(body.get("model")))
     request.stream = body.get("stream") is True
-    request.generation.max_output_tokens = _optional_int(body.get("max_output_tokens"))
-    request.generation.temperature = _optional_float(body.get("temperature"))
-    request.generation.top_p = _optional_float(body.get("top_p"))
-    request.generation.top_k = _optional_int(body.get("top_k"))
+    request.generation.max_output_tokens = optional_int(body.get("max_output_tokens"))
+    request.generation.temperature = optional_float(body.get("temperature"))
+    request.generation.top_p = optional_float(body.get("top_p"))
+    request.generation.top_k = optional_int(body.get("top_k"))
     stop = body.get("stop")
     if isinstance(stop, str):
         request.generation.stop = (stop,)
@@ -111,7 +111,9 @@ def parse_responses_request(body: Mapping[str, Any]) -> UnifiedRequest:
         request.generation.stop = tuple(item for item in stop if isinstance(item, str))
     request.reasoning = _responses_reasoning_intent(body.get("reasoning"))
     request.response_format = _responses_response_format(body.get("text"))
-    request.user_id = _text(body.get("user")) or _text(body.get("safety_identifier"))
+    request.user_id = text_value(body.get("user")) or text_value(
+        body.get("safety_identifier")
+    )
     request.continuation = _responses_continuation(body)
     store = body.get("store")
     if isinstance(store, bool):
@@ -141,13 +143,13 @@ def _responses_continuation(body: Mapping[str, Any]) -> Continuation:
     if isinstance(conversation, str):
         conversation_id = conversation
     elif isinstance(conversation, Mapping):
-        conversation_id = _text(conversation.get("id"))
+        conversation_id = text_value(conversation.get("id"))
     return Continuation(
-        previous_response_id=_text(body.get("previous_response_id")),
+        previous_response_id=text_value(body.get("previous_response_id")),
         conversation_id=conversation_id,
-        prompt_cache_key=_text(body.get("prompt_cache_key")),
-        safety_identifier=_text(body.get("safety_identifier")),
-        service_tier=_text(body.get("service_tier")),
+        prompt_cache_key=text_value(body.get("prompt_cache_key")),
+        safety_identifier=text_value(body.get("safety_identifier")),
+        service_tier=text_value(body.get("service_tier")),
     )
 
 
@@ -252,8 +254,8 @@ def parse_responses_response(body: Mapping[str, Any]) -> UnifiedResponse:
     output = validate_terminal_response(body)
     usage = body.get("usage")
     return UnifiedResponse(
-        id=_text(body.get("id")),
-        model=_text(body.get("model")),
+        id=text_value(body.get("id")),
+        model=text_value(body.get("model")),
         parts=_responses_output_parts(output),
         finish=_responses_finish_reason(body, output),
         usage=_responses_usage(usage if isinstance(usage, Mapping) else {}),
@@ -461,10 +463,10 @@ def _responses_call_to_unified(item: Mapping[str, Any], item_type: str) -> ToolC
             name=required_string(
                 item.get("name"), "Responses custom_tool_call must contain name"
             ),
-            arguments=_text(item.get("input")),
+            arguments=text_value(item.get("input")),
             origin=_ORIGIN,
             kind=ToolKind.CUSTOM,
-            namespace=_text(item.get("namespace")),
+            namespace=text_value(item.get("namespace")),
         )
     return ToolCallPart(
         call_id=required_string(
@@ -479,7 +481,7 @@ def _responses_call_to_unified(item: Mapping[str, Any], item_type: str) -> ToolC
             allow_empty=True,
         ),
         origin=_ORIGIN,
-        namespace=_text(item.get("namespace")),
+        namespace=text_value(item.get("namespace")),
     )
 
 
@@ -516,12 +518,12 @@ def _responses_server_item(
     kind = _SERVER_TOOL_ITEM_KINDS.get(item_type)
     if kind is None:
         return None
-    status = _text(item.get("status"))
+    status = text_value(item.get("status"))
     return ServerToolPart(
         kind=kind,
         # note (Codex): Anthropic uses the tool name in result types such as web_search_tool_result.
         name=_SERVER_TOOL_NAMES.get(kind, ""),
-        call_id=_text(item.get("id")) or _text(item.get("call_id")),
+        call_id=text_value(item.get("id")) or text_value(item.get("call_id")),
         status=status,
         arguments=json.dumps(item.get("action") or {}, ensure_ascii=False)
         if isinstance(item.get("action"), Mapping)
@@ -540,12 +542,14 @@ def _server_item_output(item: Mapping[str, Any]) -> list[ContentPart]:
         for source in sources:
             if not isinstance(source, Mapping):
                 continue
-            url = _text(source.get("url"))
+            url = text_value(source.get("url"))
             if url:
                 results.append(
                     TextPart(
-                        text=f"{_text(source.get('title')) or url}\n{url}",
-                        citations=[Citation(url=url, title=_text(source.get("title")))],
+                        text=f"{text_value(source.get('title')) or url}\n{url}",
+                        citations=[
+                            Citation(url=url, title=text_value(source.get("title")))
+                        ],
                     )
                 )
     return results
@@ -632,15 +636,15 @@ def _responses_annotations(value: Any) -> list[Citation]:
     for block in value:
         if not isinstance(block, Mapping):
             continue
-        url = _text(block.get("url"))
+        url = text_value(block.get("url"))
         if not url:
             continue
         citations.append(
             Citation(
                 url=url,
-                title=_text(block.get("title")),
-                start_index=_optional_int(block.get("start_index")),
-                end_index=_optional_int(block.get("end_index")),
+                title=text_value(block.get("title")),
+                start_index=optional_int(block.get("start_index")),
+                end_index=optional_int(block.get("end_index")),
                 raw=dict(block),
             )
         )
@@ -651,23 +655,23 @@ def _responses_audio_to_unified(block: Mapping[str, Any]) -> AudioPart:
     audio = block.get("input_audio")
     if not isinstance(audio, Mapping):
         raise ValueError("Responses input_audio parts must contain an object")
-    data = _text(audio.get("data"))
-    url = _text(audio.get("url"))
+    data = text_value(audio.get("data"))
+    url = text_value(audio.get("url"))
     if not data and not url:
         raise ValueError("Responses input_audio parts must contain data or a url")
     return AudioPart(
         data=data,
         url=url,
-        format=_text(audio.get("format")),
-        media_type=_text(audio.get("mime_type")),
+        format=text_value(audio.get("format")),
+        media_type=text_value(audio.get("mime_type")),
     )
 
 
 def _responses_image_to_unified(block: Mapping[str, Any]) -> ImagePart:
     image_url = block.get("image_url")
-    detail = _text(block.get("detail"))
+    detail = text_value(block.get("detail"))
     if isinstance(image_url, Mapping):
-        detail = _text(image_url.get("detail")) or detail
+        detail = text_value(image_url.get("detail")) or detail
         image_url = image_url.get("url")
     url = required_string(
         image_url, "Responses input_image parts must contain image_url"
@@ -682,11 +686,11 @@ def _responses_image_to_unified(block: Mapping[str, Any]) -> ImagePart:
 
 def _responses_file_to_unified(block: Mapping[str, Any]) -> FilePart:
     part = FilePart(
-        file_id=_text(block.get("file_id")),
-        url=_text(block.get("file_url")),
-        filename=_text(block.get("filename")),
+        file_id=text_value(block.get("file_id")),
+        url=text_value(block.get("file_url")),
+        filename=text_value(block.get("filename")),
     )
-    data = _text(block.get("file_data"))
+    data = text_value(block.get("file_data"))
     if data.startswith("data:") and ";base64," in data:
         header, _, payload = data.partition(",")
         part.media_type = header[len("data:") :].split(";")[0]
@@ -770,7 +774,7 @@ def _responses_tools(
                     name=required_string(
                         tool.get("name"), "Responses custom tools must contain name"
                     ),
-                    description=_text(tool.get("description")),
+                    description=text_value(tool.get("description")),
                     kind=ToolKind.CUSTOM,
                     format=dict(tool["format"])
                     if isinstance(tool.get("format"), Mapping)
@@ -789,7 +793,7 @@ def _responses_tools(
                 name=required_string(
                     tool.get("name"), "Responses function tools must contain name"
                 ),
-                description=_text(tool.get("description")),
+                description=text_value(tool.get("description")),
                 parameters=dict(parameters)
                 if isinstance(parameters, Mapping)
                 else None,
@@ -835,13 +839,13 @@ def _responses_tool_choice(value: Any) -> ToolChoice | None:
 def _responses_reasoning_intent(value: Any) -> ReasoningIntent | None:
     if not isinstance(value, Mapping):
         return None
-    effort = _text(value.get("effort"))
+    effort = text_value(value.get("effort"))
     if not effort:
         return None
     return ReasoningIntent(
         enabled=effort != "none",
         effort=effort,
-        summarized=_text(value.get("summary")) not in {"", "none"},
+        summarized=text_value(value.get("summary")) not in {"", "none"},
     )
 
 
@@ -851,7 +855,7 @@ def _responses_response_format(value: Any) -> ResponseFormat | None:
     format_value = value.get("format")
     if not isinstance(format_value, Mapping):
         return None
-    format_type = _text(format_value.get("type"))
+    format_type = text_value(format_value.get("type"))
     if format_type in {"text", "json_object"}:
         return ResponseFormat(kind=format_type)
     if format_type != "json_schema":
@@ -861,7 +865,7 @@ def _responses_response_format(value: Any) -> ResponseFormat | None:
         raise ValueError("Responses json_schema format must contain schema")
     return ResponseFormat(
         kind="json_schema",
-        name=_text(format_value.get("name")),
+        name=text_value(format_value.get("name")),
         schema=dict(schema),
         strict=format_value.get("strict")
         if isinstance(format_value.get("strict"), bool)
@@ -1152,7 +1156,7 @@ def _responses_output_parts(output: list[Any]) -> list[ContentPart]:
                     opaque=encode_reasoning_item(item),
                     origin=_ORIGIN,
                     kind=ReasoningKind.ENCRYPTED,
-                    item_id=_text(item.get("id")),
+                    item_id=text_value(item.get("id")),
                     summary=tuple(_reasoning_summary_parts(item)),
                     sealed=dict(item),
                 )
@@ -1200,7 +1204,7 @@ def _responses_incomplete_reason(body: Mapping[str, Any]) -> str:
     details = body.get("incomplete_details")
     if not isinstance(details, Mapping):
         return ""
-    return _text(details.get("reason"))
+    return text_value(details.get("reason"))
 
 
 def _responses_usage(value: Mapping[str, Any]) -> Usage:
@@ -1236,19 +1240,3 @@ def _responses_usage_wire(usage: Usage) -> dict[str, Any]:
         "output_tokens_details": {"reasoning_tokens": usage.reasoning_tokens},
         "total_tokens": usage.input_tokens + usage.output_tokens,
     }
-
-
-def _text(value: Any) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def _optional_int(value: Any) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    return value
-
-
-def _optional_float(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    return float(value) if isinstance(value, int | float) else None

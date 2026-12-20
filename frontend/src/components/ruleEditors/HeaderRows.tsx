@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -11,8 +11,9 @@ import {
 } from "@/components/ui/Select";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 import type { HeaderRuleDraft } from "@/lib/upstreamRules";
+import { RuleListSection } from "./RuleListSection";
 
-export type HeaderRowsProps = {
+type HeaderRowsProps = {
   title: string;
   headers: HeaderRuleDraft[];
   locale: Locale;
@@ -30,20 +31,11 @@ export function HeaderRows({
   onRemove,
 }: HeaderRowsProps) {
   return (
-    <div className="space-y-control">
-      <div className="flex h-9 items-center justify-between gap-field">
-        <h4 className="text-sm font-semibold">{title}</h4>
-        <Button
-          type="button"
-          variant="ghost"
-          size="default"
-          className="gap-control px-control text-sm text-muted-foreground shadow-none"
-          onClick={onAdd}
-        >
-          <Plus className="size-3.5" />
-          {titleForLocale(locale, "添加请求头", "Add header")}
-        </Button>
-      </div>
+    <RuleListSection
+      title={title}
+      addLabel={titleForLocale(locale, "添加请求头", "Add header")}
+      onAdd={onAdd}
+    >
       {headers.length ? (
         <div className="space-y-field sm:space-y-control">
           {headers.map((header, index) => (
@@ -118,6 +110,6 @@ export function HeaderRows({
           ))}
         </div>
       ) : null}
-    </div>
+    </RuleListSection>
   );
 }

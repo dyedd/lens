@@ -319,14 +319,14 @@ async def _check_gateway_model_access(
 def _retry_after_headers(seconds: float | None) -> dict[str, str] | None:
     if seconds is None or seconds <= 0:
         return None
-    return {"Retry-After": str(max(int(ceil(seconds)), 1))}
+    return {"Retry-After": str(max(ceil(seconds), 1))}
 
 
 def _all_cooled_failure(failures: FailureLedger) -> tuple[int, str, str]:
     message = f"All {len(failures.cooled_waits)} matching route targets are in cooldown"
     remaining = min(failures.cooled_waits.values(), default=0.0)
     if remaining > 0:
-        message = f"{message} (retry in {max(int(ceil(remaining)), 1)}s)"
+        message = f"{message} (retry in {max(ceil(remaining), 1)}s)"
     return 503, "routing_error", message
 
 

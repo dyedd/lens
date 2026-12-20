@@ -39,19 +39,6 @@ export function protocolConfigSelectedCredentialIds(
   return canonicalizeCredentialIds(protocolConfig.credential_ids);
 }
 
-export function activeSelectedCredentialIds(
-  form: FormState,
-  config: FormProtocolConfig,
-) {
-  const credentials = new Map(
-    form.credentials.map((credential) => [credential.id, credential]),
-  );
-  return protocolConfigSelectedCredentialIds(config).filter((id) => {
-    const credential = credentials.get(id);
-    return Boolean(credential?.api_key.trim());
-  });
-}
-
 export function createLocalId(prefix: string) {
   if (
     typeof crypto !== "undefined" &&

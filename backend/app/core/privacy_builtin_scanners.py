@@ -223,7 +223,7 @@ def _valid_personal(kind: str, value: str) -> bool:
             number = int(character) * (2 if index % 2 else 1)
             total += number - 9 if number > 9 else number
         return total % 10 == 0
-    return True
+    raise ValueError(f"Unknown personal scan kind: {kind}")
 
 
 def _scan_private_keys(

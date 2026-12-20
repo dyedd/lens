@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/classNames";
 
-export type FilterPillOption<T extends string> = {
+type FilterPillOption<T extends string> = {
   value: T;
   label: ReactNode;
   count?: number;

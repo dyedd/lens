@@ -1,24 +1,12 @@
-import {
-  ArrowDownUp,
-  Check,
-  History,
-  Plus,
-  RefreshCw,
-  Shuffle,
-} from "lucide-react";
+import { History, Plus, Shuffle } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { AppDialogContent, Dialog } from "@/components/ui/Dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
 import { TablePagination } from "@/components/ui/Pagination";
+import { RefreshButton } from "@/components/ui/RefreshButton";
 import {
   Select,
   SelectContent,
@@ -27,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/Select";
 import { SelectionActionBar } from "@/components/ui/SelectionActionBar";
+import { SortMenu } from "@/components/ui/SortMenu";
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { useRowSelection } from "@/hooks/useRowSelection";
@@ -35,7 +24,6 @@ import type {
   RoutingStrategy,
   UnplacedModel,
 } from "@/lib/api/groups";
-import { cn } from "@/lib/classNames";
 import { titleForLocale } from "@/lib/I18nContext";
 import type { ModelPrefixOption, SelectedModelPrefix } from "@/lib/modelPrefix";
 import { GroupsTable } from "./GroupsTable";
@@ -168,20 +156,11 @@ export function GroupsOverview({
         title={locale === "zh-CN" ? "模型组" : "Model Groups"}
         actions={
           <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground hover:text-foreground"
-              onClick={onRefresh}
-              disabled={isLoading}
-              aria-label={locale === "zh-CN" ? "刷新" : "Refresh"}
-            >
-              <RefreshCw
-                className={cn("size-3.5", isLoading && "animate-spin")}
-              />
-              {locale === "zh-CN" ? "刷新" : "Refresh"}
-            </Button>
+            <RefreshButton
+              locale={locale}
+              loading={isLoading}
+              onRefresh={onRefresh}
+            />
             <Button
               type="button"
               variant="ghost"
@@ -264,37 +243,12 @@ export function GroupsOverview({
             </Select>
           ) : null}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label={locale === "zh-CN" ? "排序" : "Sort"}
-                className="h-8 px-control text-[13px] font-medium text-muted-foreground hover:text-foreground"
-              >
-                <ArrowDownUp className="size-3.5" />
-                <span>
-                  {sortOptions.find((o) => o.value === sortBy)?.label ??
-                    (locale === "zh-CN" ? "排序" : "Sort")}
-                </span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-40 p-control">
-              {sortOptions.map((option) => (
-                <DropdownMenuItem
-                  key={option.value}
-                  className="h-7 gap-control px-control py-0 text-xs"
-                  onSelect={() => onSortChange(option.value)}
-                >
-                  <span className="flex-1 truncate">{option.label}</span>
-                  {sortBy === option.value ? (
-                    <Check className="size-3.5 text-muted-foreground" />
-                  ) : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <SortMenu
+            locale={locale}
+            value={sortBy}
+            options={sortOptions}
+            onChange={onSortChange}
+          />
 
           {activeFilterCount > 0 ? (
             <Button

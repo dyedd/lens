@@ -1,5 +1,6 @@
 import { ApiError, apiRequest } from "./client";
 
+export const RELAY_LOG_BODY_ENABLED = "relay_log_body_enabled";
 export type SettingItem = { key: string; value: string };
 
 function isSettingItem(value: unknown): value is SettingItem {

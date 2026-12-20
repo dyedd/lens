@@ -12,7 +12,7 @@ import {
 import { TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
-export interface SettingsTabDefinition {
+interface SettingsTabDefinition {
   value:
     | "general"
     | "gateway"

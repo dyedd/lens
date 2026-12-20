@@ -234,7 +234,6 @@ class RoutePlanner:
         ]
         return RouteState(
             protocol=protocol,
-            next_index=0,
             next_channel_id=next_channel_id,
             channel_ids=[target.channel.id for target in ordered_targets],
             available_channel_ids=[
@@ -251,7 +250,6 @@ class RoutePlanner:
                 )
                 if not is_available
             ],
-            requested_model=None,
         )
 
     def _build_active_pool(

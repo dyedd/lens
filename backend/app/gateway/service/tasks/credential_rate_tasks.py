@@ -127,9 +127,7 @@ def _parse_newapi_rate(
     )
 
 
-def _rate_channel(
-    state: AppState, site: SiteConfig, credential: SiteCredential
-) -> ChannelConfig:
+def _rate_channel(site: SiteConfig, credential: SiteCredential) -> ChannelConfig:
     protocol_config_id = credential.rate_protocol_config_id
     protocol_config = next(
         (item for item in site.protocols if item.id == protocol_config_id), None
@@ -212,7 +210,7 @@ async def _sync_credential_rate_target(
 ) -> bool:
     try:
         multiplier, observed_at = await _fetch_credential_rate(
-            state, _rate_channel(state, site, credential), credential
+            state, _rate_channel(site, credential), credential
         )
     except CredentialRateSyncError as exc:
         recorded = await state.site_credential_rate_repo.record_failure(

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 from types import FrameType
 
@@ -53,10 +54,8 @@ def _write_private_text(path: Path, value: str) -> None:
     finally:
         if descriptor >= 0:
             os.close(descriptor)
-        try:
+        with suppress(FileNotFoundError):
             temporary_path.unlink()
-        except FileNotFoundError:
-            pass
 
 
 def _selector_event_loop_factory() -> asyncio.AbstractEventLoop:

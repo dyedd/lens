@@ -20,7 +20,6 @@ from .spoke_responses import (
     _responses_finish_reason,
     _responses_usage,
     _responses_usage_wire,
-    _text,
 )
 from .sse import format_sse_event, parse_sse_json_stream
 from .unified import ToolKind
@@ -40,6 +39,7 @@ from .unified_stream import (
     TextDelta,
     ToolCallArgsDelta,
 )
+from .validation import text_value
 
 
 async def parse_responses_stream(
@@ -64,8 +64,8 @@ async def parse_responses_stream(
         event_type = payload.get("type")
         if isinstance(response, Mapping) and not started:
             started = True
-            message_id = _text(response.get("id"))
-            yield StreamStart(id=message_id, model=_text(response.get("model")))
+            message_id = text_value(response.get("id"))
+            yield StreamStart(id=message_id, model=text_value(response.get("model")))
         if event_type == "response.reasoning_summary_text.delta":
             output_index = _event_int(payload, "output_index")
             index = item_blocks.get(output_index)
@@ -73,7 +73,7 @@ async def parse_responses_stream(
                 index = allocate()
                 item_blocks[output_index] = index
                 yield BlockStart(index=index, kind=BlockKind.REASONING)
-            yield ReasoningDelta(index=index, text=_text(payload.get("delta")))
+            yield ReasoningDelta(index=index, text=text_value(payload.get("delta")))
         elif event_type in {"response.output_text.delta", "response.refusal.delta"}:
             is_refusal = event_type == "response.refusal.delta"
             key = (
@@ -88,7 +88,7 @@ async def parse_responses_stream(
                     index=index,
                     kind=BlockKind.REFUSAL if is_refusal else BlockKind.TEXT,
                 )
-            text = _text(payload.get("delta"))
+            text = text_value(payload.get("delta"))
             if is_refusal:
                 yield RefusalDelta(index=index, text=text)
             else:
@@ -101,14 +101,16 @@ async def parse_responses_stream(
                 yield BlockStart(
                     index=index,
                     kind=BlockKind.TOOL_CALL,
-                    call_id=_text(item.get("call_id")),
-                    name=_text(item.get("name")),
+                    call_id=text_value(item.get("call_id")),
+                    name=text_value(item.get("name")),
                 )
         elif event_type == "response.function_call_arguments.delta":
             index = item_blocks.get(_event_int(payload, "output_index"))
             if index is None:
                 raise ValueError("Responses arguments arrived before function_call")
-            yield ToolCallArgsDelta(index=index, arguments=_text(payload.get("delta")))
+            yield ToolCallArgsDelta(
+                index=index, arguments=text_value(payload.get("delta"))
+            )
         elif event_type == "response.output_item.done":
             item = payload.get("item")
             if isinstance(item, Mapping) and item.get("type") == "reasoning":
@@ -135,10 +137,10 @@ async def parse_responses_stream(
             return
         elif event_type in {"response.failed", "error"}:
             raise_for_failed_response(response if isinstance(response, Mapping) else {})
-            message = _text(payload.get("message"))
+            message = text_value(payload.get("message"))
             error = payload.get("error")
             if not message and isinstance(error, Mapping):
-                message = _text(error.get("message"))
+                message = text_value(error.get("message"))
             raise ValueError(message or "Responses stream failed")
     raise ValueError("Responses stream ended before terminal event")
 

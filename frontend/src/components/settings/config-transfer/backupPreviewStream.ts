@@ -1,9 +1,6 @@
 import { JSONParser, TokenType } from "@streamparser/json";
+import { isRecord } from "@/lib/typeGuards";
 import type { ConfigBackupPreview } from "./backupPreview";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export async function parseBackupPreviewFile(
   file: File,

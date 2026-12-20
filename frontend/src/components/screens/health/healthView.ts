@@ -1,13 +1,10 @@
 import type { HealthTier } from "@/lib/api/sites";
-import { titleForLocale } from "@/lib/I18nContext";
+import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
-export const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 export const SEARCH_DEBOUNCE_MS = 300;
 
 export type HealthMode = "model" | "channel";
 export type HealthHours = "1" | "6" | "24";
-
-import type { Locale } from "@/lib/I18nContext";
 
 export type { Locale };
 
@@ -46,10 +43,4 @@ export function bucketTone(tier: HealthTier) {
 export function formatSuccessRate(successCount: number, totalCount: number) {
   if (!totalCount) return "-";
   return `${((successCount / totalCount) * 100).toFixed(2)}%`;
-}
-
-export function hoursLabel(hours: HealthHours, locale: Locale) {
-  const option = HEALTH_HOURS.find((item) => item.value === hours);
-  if (!option) return hours;
-  return locale === "zh-CN" ? option.zh : option.en;
 }

@@ -2,7 +2,7 @@ import json
 import re
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .headers import validate_header_name, validate_header_value
 from .validation import StrictBaseModel, validate_regex_pattern
@@ -62,8 +62,6 @@ class ParamOverrideRule(StrictBaseModel):
             raise ValueError("Invalid parameter override path")
         if parts[0] == "model":
             raise ValueError("model cannot be overridden")
-        if any(char in value for char in "\r\n\x00"):
-            raise ValueError("Parameter override path must not contain CR, LF, or NUL")
         return value
 
     @model_validator(mode="after")
@@ -74,26 +72,26 @@ class ParamOverrideRule(StrictBaseModel):
 
 
 class UpstreamHeadersConfig(StrictBaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-
     rules: list[HeaderRule] = Field(default_factory=list, max_length=100)
 
 
-def serialize_upstream_headers_config_json(value: str) -> str:
+class UpstreamParamOverrideConfig(StrictBaseModel):
+    rules: list[ParamOverrideRule] = Field(default_factory=list, max_length=100)
+
+
+def _serialize_rules_config_json(
+    value: str,
+    config_type: type[UpstreamHeadersConfig | UpstreamParamOverrideConfig],
+) -> str:
     raw_value = value.strip()
     payload: Any = json.loads(raw_value) if raw_value else {}
-    config = UpstreamHeadersConfig.model_validate(payload)
+    config = config_type.model_validate(payload)
     return json.dumps(config.model_dump(mode="json"), ensure_ascii=True)
+
+
+def serialize_upstream_headers_config_json(value: str) -> str:
+    return _serialize_rules_config_json(value, UpstreamHeadersConfig)
 
 
 def serialize_upstream_param_override_config_json(value: str) -> str:
-    raw_value = value.strip()
-    payload: Any = json.loads(raw_value) if raw_value else {}
-    config = UpstreamParamOverrideConfig.model_validate(payload)
-    return json.dumps(config.model_dump(mode="json"), ensure_ascii=True)
-
-
-class UpstreamParamOverrideConfig(StrictBaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    rules: list[ParamOverrideRule] = Field(default_factory=list, max_length=100)
+    return _serialize_rules_config_json(value, UpstreamParamOverrideConfig)

@@ -35,7 +35,7 @@ import type { Locale } from "@/lib/I18nContext";
 import { formatJson } from "@/lib/jsonFormatting";
 import { protocolLabel } from "@/lib/protocols";
 
-export type ModelProbeItem = {
+type ModelProbeItem = {
   target: ModelTestDialogTarget;
   result: SiteModelTestResult | null;
   protocol: ProtocolKind | null;

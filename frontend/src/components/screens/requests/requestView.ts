@@ -2,7 +2,7 @@ import type {
   RequestLogFilterOption,
   RequestLogItem,
 } from "@/lib/api/requests";
-import type { SettingItem } from "@/lib/api/settings";
+import { RELAY_LOG_BODY_ENABLED, type SettingItem } from "@/lib/api/settings";
 import { formatCredentialDisplayName } from "@/lib/credentialLabels";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 import {
@@ -10,10 +10,8 @@ import {
   type TimeRange,
 } from "../overview/overviewMetrics";
 
-export const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 export const REQUEST_LOG_DETAIL_GC_TIME = 60_000;
-export const RELAY_LOG_BODY_ENABLED = "relay_log_body_enabled";
-export const EMPTY_FILTER_OPTION_ID = "n/a";
+const EMPTY_FILTER_OPTION_ID = "n/a";
 
 export type StatusFilter =
   | "all"
@@ -204,7 +202,7 @@ export function formatCacheHitRate(
   return `${Math.round((item.cache_read_input_tokens / item.input_tokens) * 100)}%`;
 }
 
-export function shortenGatewayKeyId(value?: string | null) {
+function shortenGatewayKeyId(value?: string | null) {
   if (!value) return "";
   if (value.length <= 10) return value;
   return `${value.slice(0, 4)}...${value.slice(-4)}`;

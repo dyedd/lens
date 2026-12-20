@@ -70,11 +70,6 @@ class SiteBaseUrl(StrictBaseModel):
 
     _canonicalize_url = field_validator("url", mode="before")(canonicalize_base_url)
 
-    @field_validator("kind", mode="before")
-    @classmethod
-    def _normalize_legacy_kind(cls, value: object) -> object:
-        return "default" if value == "openai" else value
-
 
 class SiteBaseUrlInput(StrictBaseModel):
     id: str | None = None
@@ -82,11 +77,6 @@ class SiteBaseUrlInput(StrictBaseModel):
     kind: SiteBaseUrlKind = "default"
 
     _canonicalize_url = field_validator("url", mode="before")(canonicalize_base_url)
-
-    @field_validator("kind", mode="before")
-    @classmethod
-    def _normalize_legacy_kind(cls, value: object) -> object:
-        return "default" if value == "openai" else value
 
 
 class SiteCredential(StrictBaseModel):
@@ -191,7 +181,7 @@ class SiteConfig(StrictBaseModel):
     protocols: list[SiteProtocolConfig] = Field(default_factory=list)
 
 
-class SiteCreate(StrictBaseModel):
+class _SitePayload(StrictBaseModel):
     _parse_legacy_scopes = model_validator(mode="before")(
         parse_legacy_credential_scopes
     )
@@ -208,21 +198,12 @@ class SiteCreate(StrictBaseModel):
     protocols: list[SiteProtocolConfigInput] = Field(default_factory=list)
 
 
-class SiteUpdate(StrictBaseModel):
-    _parse_legacy_scopes = model_validator(mode="before")(
-        parse_legacy_credential_scopes
-    )
+class SiteCreate(_SitePayload):
+    pass
 
-    name: str
-    supports_model_listing: bool = True
-    tags: SiteTags = Field(default_factory=list)
-    proxy_mode: ChannelProxyMode = ChannelProxyMode.INHERIT
-    channel_proxy: str = ""
-    headers: list[HeaderRule] = Field(default_factory=list)
-    param_override: list[ParamOverrideRule] = Field(default_factory=list)
-    base_urls: list[SiteBaseUrlInput] = Field(default_factory=list)
-    credentials: list[SiteCredentialInput] = Field(default_factory=list)
-    protocols: list[SiteProtocolConfigInput] = Field(default_factory=list)
+
+class SiteUpdate(_SitePayload):
+    pass
 
 
 class SiteEnabledUpdate(StrictBaseModel):

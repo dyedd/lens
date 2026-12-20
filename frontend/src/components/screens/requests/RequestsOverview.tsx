@@ -1,21 +1,16 @@
-import { ArrowDownUp, Check, Funnel, RefreshCw, Trash2, X } from "lucide-react";
+import { Funnel, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
-import { TablePagination } from "@/components/ui/Pagination";
+import { PAGE_SIZE_OPTIONS, TablePagination } from "@/components/ui/Pagination";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/Popover";
+import { RefreshButton } from "@/components/ui/RefreshButton";
 import {
   Select,
   SelectContent,
@@ -23,13 +18,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/Select";
+import { SortMenu } from "@/components/ui/SortMenu";
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import type { ProtocolKind } from "@/lib/api/protocols";
 import type {
   RequestLogFilterOption,
   RequestLogItem,
 } from "@/lib/api/requests";
-import { cn } from "@/lib/classNames";
 import type { Locale } from "@/lib/I18nContext";
 import { titleForLocale } from "@/lib/I18nContext";
 import type { ModelPrefixOption, SelectedModelPrefix } from "@/lib/modelPrefix";
@@ -44,7 +39,6 @@ import {
   gatewayKeyFilterOptionLabel,
   isPrivacyFilter,
   isRequestLogAgent,
-  PAGE_SIZE_OPTIONS,
   type PrivacyFilter,
   type RequestLogAgent,
   type SortMode,
@@ -240,20 +234,11 @@ export function RequestsOverview({
         title={titleForLocale(locale, "请求日志", "Request Logs")}
         actions={
           <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground hover:text-foreground"
-              onClick={onRefresh}
-              disabled={fetching}
-              aria-label={titleForLocale(locale, "刷新", "Refresh")}
-            >
-              <RefreshCw
-                className={cn("size-3.5", fetching && "animate-spin")}
-              />
-              {titleForLocale(locale, "刷新", "Refresh")}
-            </Button>
+            <RefreshButton
+              locale={locale}
+              loading={fetching}
+              onRefresh={onRefresh}
+            />
             <Button
               type="button"
               size="sm"
@@ -536,37 +521,12 @@ export function RequestsOverview({
             </PopoverContent>
           </Popover>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 px-control text-[13px] font-medium text-muted-foreground hover:text-foreground"
-                aria-label={titleForLocale(locale, "排序", "Sort")}
-              >
-                <ArrowDownUp className="size-3.5" />
-                <span>
-                  {sortOptions.find((o) => o.value === sortMode)?.label ??
-                    titleForLocale(locale, "排序", "Sort")}
-                </span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-40 p-control">
-              {sortOptions.map((option) => (
-                <DropdownMenuItem
-                  key={option.value}
-                  className="h-7 gap-control px-control py-0 text-xs"
-                  onSelect={() => onSortChange(option.value)}
-                >
-                  <span className="flex-1 truncate">{option.label}</span>
-                  {sortMode === option.value ? (
-                    <Check className="size-3.5 text-muted-foreground" />
-                  ) : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <SortMenu
+            locale={locale}
+            value={sortMode}
+            options={sortOptions}
+            onChange={onSortChange}
+          />
 
           {activeFilterCount > 0 ? (
             <Button

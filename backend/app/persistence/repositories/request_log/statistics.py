@@ -109,7 +109,7 @@ class RequestLogStatistics:
             await self._merge_archive_rows(session, rows, time_zone)
             await self._set_archive_flag(session, rows, is_archived=True)
         await self._archive_attribution_rows(
-            session, time_zone=time_zone, before=before, last_log_id=last_log_id
+            session, before=before, last_log_id=last_log_id
         )
 
     @staticmethod
@@ -152,7 +152,6 @@ class RequestLogStatistics:
         self,
         session: AsyncSession,
         *,
-        time_zone: ZoneInfo,
         before: datetime | None,
         last_log_id: int,
     ) -> None:
@@ -183,7 +182,7 @@ class RequestLogStatistics:
         if before is not None:
             stmt = stmt.where(RequestLogEntity.created_at < before)
         async for rows in _log_batches(session, stmt):
-            buckets = self.attribution_stats_by_hour(rows, time_zone)
+            buckets = self.attribution_stats_by_hour(rows)
             await self._merge_attribution_buckets(session, buckets)
             for ids in batched((row["id"] for row in rows), 400, strict=False):
                 await session.execute(
@@ -464,7 +463,7 @@ class RequestLogStatistics:
 
     @classmethod
     def attribution_stats_by_hour(
-        cls, rows: Sequence[Mapping[str, Any]], time_zone: ZoneInfo
+        cls, rows: Sequence[Mapping[str, Any]]
     ) -> list[tuple[datetime, str, str, str, dict[str, int | float | str]]]:
         buckets: dict[tuple[datetime, str, str, str], dict[str, int | float | str]] = {}
         for row in rows:

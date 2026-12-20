@@ -46,13 +46,13 @@ const endpointProtocolByKind: Partial<
   rerank: "rerank",
 };
 
-export function protocolForEndpointKind(
+function protocolForEndpointKind(
   kind: FormBaseUrl["kind"] | undefined,
 ): ProtocolKind {
   return (kind && endpointProtocolByKind[kind]) ?? "openai_responses";
 }
 
-export function credentialIdsForUrl(
+function credentialIdsForUrl(
   form: Pick<FormState, "credentials">,
   urlId: string,
 ) {
@@ -187,7 +187,7 @@ export function toForm(site: Site): FormState {
   };
 }
 
-export function formBaseUrlsForPayload(form: FormState) {
+function formBaseUrlsForPayload(form: FormState) {
   return form.base_urls
     .map((item) => ({
       id: item.id,

@@ -15,7 +15,6 @@ from fastapi import HTTPException, Request
 from ....core.errors import LensError
 from ....core.protocol_reachability import CHAT_PROTOCOLS
 from ....core.upstream_rules import (
-    RuleEvaluationError,
     apply_param_rules,
     param_rule_layers,
 )
@@ -45,7 +44,6 @@ from ..request_support import elapsed_ms, gateway_timeout_scope
 from ..runtime_types import GatewayTimeoutError, RequestDeadline
 from ..upstream_support import (
     default_lens_user_agent,
-    format_channel_error,
     format_http_response_error,
     format_transport_error,
     resolve_http_client,
@@ -489,24 +487,14 @@ def _apply_site_model_probe_param_override(
     *,
     model_group_param_override: Sequence[ParamOverrideRule] = (),
 ) -> dict[str, Any] | SiteModelTestResult:
-    try:
-        prepared_body = apply_param_rules(
-            body,
-            param_rule_layers(
-                global_config,
-                channel_rules=channel.param_override,
-                model_group_rules=model_group_param_override,
-            ),
-        )
-    except RuleEvaluationError as exc:
-        return SiteModelTestResult(
-            success=False,
-            status_code=400,
-            latency_ms=0,
-            model_name=payload.model_name,
-            credential_id=payload.credential.id,
-            error_message=format_channel_error(str(exc)),
-        )
+    prepared_body = apply_param_rules(
+        body,
+        param_rule_layers(
+            global_config,
+            channel_rules=channel.param_override,
+            model_group_rules=model_group_param_override,
+        ),
+    )
     if payload.protocol in {
         ProtocolKind.OPENAI_EMBEDDING,
         ProtocolKind.OPENAI_IMAGE,

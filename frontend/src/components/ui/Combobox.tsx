@@ -279,4 +279,4 @@ function textFromNode(node: React.ReactNode): string {
   return "";
 }
 
-export { Combobox, ComboboxOptGroup, ComboboxOption };
+export { Combobox, ComboboxOption };

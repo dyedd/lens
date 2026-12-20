@@ -39,7 +39,7 @@ from .unified import (
     UnifiedRequest,
 )
 from .unified_response import UnifiedResponse
-from .validation import required_string
+from .validation import optional_float, required_string
 
 _ORIGIN = ProtocolKind.OPENAI_CHAT
 _MAX_TOKEN_KEYS = ("max_completion_tokens", "max_tokens")
@@ -232,15 +232,15 @@ def _chat_generation_config(body: Mapping[str, Any]) -> GenerationConfig:
         if isinstance(value, int) and not isinstance(value, bool):
             config.max_output_tokens = value
             break
-    config.temperature = _optional_float(body.get("temperature"))
-    config.top_p = _optional_float(body.get("top_p"))
+    config.temperature = optional_float(body.get("temperature"))
+    config.top_p = optional_float(body.get("top_p"))
     top_k = body.get("top_k")
     config.top_k = (
         top_k if isinstance(top_k, int) and not isinstance(top_k, bool) else None
     )
     config.seed = body.get("seed") if isinstance(body.get("seed"), int) else None
-    config.presence_penalty = _optional_float(body.get("presence_penalty"))
-    config.frequency_penalty = _optional_float(body.get("frequency_penalty"))
+    config.presence_penalty = optional_float(body.get("presence_penalty"))
+    config.frequency_penalty = optional_float(body.get("frequency_penalty"))
     stop = body.get("stop")
     if isinstance(stop, str):
         config.stop = (stop,)
@@ -839,11 +839,3 @@ def _optional_string(value: Any) -> str | None:
 
 def _optional_bool(value: Any) -> bool | None:
     return value if isinstance(value, bool) else None
-
-
-def _optional_float(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int | float):
-        return float(value)
-    return None

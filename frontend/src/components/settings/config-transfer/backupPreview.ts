@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/I18nContext";
+import { isRecord } from "@/lib/typeGuards";
 
 export type ConfigBackupPreview = {
   exported_at: string;
@@ -17,10 +18,6 @@ export type ConfigBackupPreview = {
     number
   >;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function arrayLength(value: unknown): number {
   return Array.isArray(value) ? value.length : 0;

@@ -104,11 +104,17 @@ def matching_groups_by_model(
             for group_id in groups.get(folded[start : start + length], ())
         }
         for group_id, (patterns, operator) in patterns_by_id.items():
-            if operator == "and" and group_id in matches:
-                if not any(pattern.search(model) for pattern in patterns):
-                    matches.remove(group_id)
-            elif operator == "or" and group_id not in matches:
-                if any(pattern.search(model) for pattern in patterns):
-                    matches.add(group_id)
+            if (
+                operator == "and"
+                and group_id in matches
+                and not any(pattern.search(model) for pattern in patterns)
+            ):
+                matches.remove(group_id)
+            elif (
+                operator == "or"
+                and group_id not in matches
+                and any(pattern.search(model) for pattern in patterns)
+            ):
+                matches.add(group_id)
         result[model] = matches
     return result

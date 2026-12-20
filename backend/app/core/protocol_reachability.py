@@ -13,20 +13,13 @@ CHAT_PROTOCOLS: frozenset[ProtocolKind] = frozenset(
     }
 )
 
-SUPPORTED_CONVERSIONS: frozenset[tuple[ProtocolKind, ProtocolKind]] = frozenset(
-    (upstream, client)
-    for upstream in CHAT_PROTOCOLS
-    for client in CHAT_PROTOCOLS
-    if upstream != client
-)
-
 
 def can_reach_protocol(
     upstream_protocol: ProtocolKind, client_protocol: ProtocolKind
 ) -> bool:
     if upstream_protocol == client_protocol:
         return True
-    return (upstream_protocol, client_protocol) in SUPPORTED_CONVERSIONS
+    return upstream_protocol in CHAT_PROTOCOLS and client_protocol in CHAT_PROTOCOLS
 
 
 def infer_client_protocols(
