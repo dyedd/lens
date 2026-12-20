@@ -22,20 +22,10 @@ import {
 } from "@/components/ui/Table";
 import { Textarea } from "@/components/ui/Textarea";
 import { useForeignImport } from "@/hooks/useForeignImport";
-import type { ForeignSiteFormat } from "@/lib/api/foreignImports";
 import type { SiteBatchImportResult } from "@/lib/api/sites";
+import { foreignSiteFormatLabel } from "@/lib/foreignSiteFormats";
 import { importReasonLabel, importStatusLabel } from "./channelBatchImport";
 import type { Locale } from "./channelTypes";
-
-const FORMAT_LABELS: Record<ForeignSiteFormat, [string, string]> = {
-  lens: ["Lens 备份", "Lens backup"],
-  metapi: ["Metapi", "Metapi"],
-  sub2api: ["Sub2API", "Sub2API"],
-  ccload: ["ccLoad", "ccLoad"],
-  all_api_hub: ["All API Hub", "All API Hub"],
-  octopus: ["Octopus", "Octopus"],
-  cli_proxy_api: ["CLIProxyAPI", "CLIProxyAPI"],
-};
 
 export function BatchImportDialog({
   open,
@@ -367,9 +357,10 @@ export function BatchImportDialog({
                     <div className="flex flex-wrap items-center justify-between gap-control rounded-md bg-muted/35 p-field">
                       <div className="flex min-w-0 flex-1 items-center gap-control">
                         <Badge variant="secondary" className="shrink-0">
-                          {FORMAT_LABELS[foreign.preview.format]?.[
-                            isZh ? 0 : 1
-                          ] ?? foreign.preview.format}
+                          {foreignSiteFormatLabel(
+                            foreign.preview.format,
+                            locale,
+                          )}
                         </Badge>
                         <span className="min-w-0 truncate text-xs font-medium text-foreground">
                           {foreign.file?.name}
@@ -498,7 +489,7 @@ export function BatchImportDialog({
   );
 }
 
-export function ImportSummaryMetric({
+function ImportSummaryMetric({
   label,
   value,
 }: {

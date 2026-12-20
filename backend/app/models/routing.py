@@ -45,12 +45,10 @@ class ChannelHealth(StrictBaseModel):
 
 class RouteState(StrictBaseModel):
     protocol: ProtocolKind
-    next_index: int = 0
     next_channel_id: str | None = None
     channel_ids: list[str] = Field(default_factory=list)
     available_channel_ids: list[str] = Field(default_factory=list)
     cooldown_channel_ids: list[str] = Field(default_factory=list)
-    requested_model: str | None = None
 
 
 class RouterSnapshot(StrictBaseModel):

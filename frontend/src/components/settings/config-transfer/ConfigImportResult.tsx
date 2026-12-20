@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/Item";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
-export type ConfigImportResultRow = {
+type ConfigImportResultRow = {
   key: string;
   label: string;
   value: number;

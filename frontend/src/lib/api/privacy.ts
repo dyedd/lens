@@ -1,4 +1,5 @@
-import { ApiError, apiRequest, isRecord } from "./client";
+import { isRecord } from "../typeGuards";
+import { ApiError, apiRequest } from "./client";
 
 export type PrivacyAction = "mask" | "warn" | "block";
 export type PrivacyCategory = "secrets" | "personal" | "custom";
@@ -76,7 +77,7 @@ export function isPrivacyAction(value: unknown): value is PrivacyAction {
   return value === "mask" || value === "warn" || value === "block";
 }
 
-export function isPrivacyHitItem(value: unknown): value is PrivacyHitItem {
+function isPrivacyHitItem(value: unknown): value is PrivacyHitItem {
   return (
     isRecord(value) &&
     typeof value.placeholder === "string" &&

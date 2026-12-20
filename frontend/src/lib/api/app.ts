@@ -20,9 +20,3 @@ export type AdminProfileUpdatePayload = {
   current_password: string;
   new_password: string;
 };
-export type AdminProfileUpdateResponse = {
-  access_token: string;
-  token_type: string;
-  expires_in: number;
-  profile: AdminProfile;
-};

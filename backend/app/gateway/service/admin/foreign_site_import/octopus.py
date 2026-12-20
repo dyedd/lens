@@ -12,7 +12,7 @@ from .....models.site_import import (
     SiteImportProtocolInput,
 )
 from .....models.upstream_rules import HeaderRule, ParamOverrideRule
-from .parsed import ParsedForeignSites
+from .parsed import ParsedForeignSites, as_rows, group_rows
 
 # 协议位与 octopus 的 Protocol 位掩码一致, 落库且不可再变更。
 _PROTOCOL_BITS: dict[int, ProtocolKind] = {
@@ -25,15 +25,15 @@ _PROTOCOL_BITS: dict[int, ProtocolKind] = {
 def parse_octopus_sites(payload: dict[str, Any]) -> ParsedForeignSites:
     """Convert an octopus DB dump (version 5 channel/grant tables) into Lens sites."""
     parsed = ParsedForeignSites()
-    channels = _rows(payload.get("channels"))
+    channels = as_rows(payload.get("channels"))
     if not channels:
         parsed.warn("octopus backup has no channels")
         return parsed
 
-    keys_by_channel = _group_by(_rows(payload.get("channel_keys")), "channel_id")
-    models_by_channel = _group_by(_rows(payload.get("channel_models")), "channel_id")
-    grants_by_model = _group_by(
-        _rows(payload.get("channel_grants")), "channel_model_id"
+    keys_by_channel = group_rows(as_rows(payload.get("channel_keys")), "channel_id")
+    models_by_channel = group_rows(as_rows(payload.get("channel_models")), "channel_id")
+    grants_by_model = group_rows(
+        as_rows(payload.get("channel_grants")), "channel_model_id"
     )
 
     for channel in channels:
@@ -99,22 +99,6 @@ def parse_octopus_sites(payload: dict[str, Any]) -> ParsedForeignSites:
         except ValueError as exc:
             parsed.skip(name, f"invalid channel data ({exc})")
     return parsed
-
-
-def _rows(section: Any) -> list[dict[str, Any]]:
-    if not isinstance(section, list):
-        return []
-    return [row for row in section if isinstance(row, dict)]
-
-
-def _group_by(
-    rows: list[dict[str, Any]],
-    key: str,
-) -> dict[Any, list[dict[str, Any]]]:
-    grouped: dict[Any, list[dict[str, Any]]] = {}
-    for row in rows:
-        grouped.setdefault(row.get(key), []).append(row)
-    return grouped
 
 
 def _build_credentials(keys: list[dict[str, Any]]) -> list[SiteImportCredentialInput]:

@@ -9,6 +9,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...core.errors import ResourceNotFoundError
+from ...core.time_zone import format_utc_timestamp, utc_now
 from ...models.cronjobs import CronjobItem
 from ...models.protocols import CronjobStatus
 from ..entities import CronjobEntity
@@ -227,19 +228,11 @@ def _build_cronjob_item(
         run_at_time=record.run_at_time,
         weekdays=list(record.weekdays),
         status=status,
-        last_started_at=_format_datetime(record.last_started_at),
-        last_finished_at=_format_datetime(record.last_finished_at),
+        last_started_at=format_utc_timestamp(record.last_started_at),
+        last_finished_at=format_utc_timestamp(record.last_finished_at),
         last_error=record.last_error or None,
-        next_run_at=_format_datetime(next_run_at),
+        next_run_at=format_utc_timestamp(next_run_at),
     )
-
-
-def _format_datetime(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC).isoformat()
-    return value.astimezone(UTC).isoformat()
 
 
 class CronjobStore:
@@ -502,4 +495,4 @@ class CronjobStore:
 
     @staticmethod
     def _utc_now() -> datetime:
-        return datetime.now(UTC).replace(tzinfo=None)
+        return utc_now()

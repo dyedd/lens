@@ -17,7 +17,7 @@ class Base(DeclarativeBase):
 def to_async_database_url(database_url: str) -> str:
     """Convert a database URL for the asynchronous SQLAlchemy engine."""
     trimmed_url = database_url.strip()
-    if trimmed_url.startswith("sqlite://") and not trimmed_url.startswith("sqlite+"):
+    if trimmed_url.startswith("sqlite://"):
         return trimmed_url.replace("sqlite://", "sqlite+aiosqlite://", 1)
     if trimmed_url.startswith("postgresql://"):
         return trimmed_url.replace("postgresql://", "postgresql+psycopg://", 1)

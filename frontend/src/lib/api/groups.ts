@@ -1,4 +1,4 @@
-import { ApiError, apiRequest, isRecord } from "@/lib/api/client";
+import { ApiError, apiRequest } from "@/lib/api/client";
 import type { ContextWindowSource } from "@/lib/contextWindow";
 import {
   type HeaderRule,
@@ -6,6 +6,7 @@ import {
   isParamOverrideRule,
   type ParamOverrideRule,
 } from "@/lib/upstreamRules";
+import { isRecord, isStringArray } from "../typeGuards";
 import { isProtocolKind, type ProtocolKind } from "./protocols";
 
 export type ModelTestMode = "direct" | "codex" | "claude" | "agy";
@@ -184,12 +185,6 @@ export type UnplacedModelRemovalResponse = {
   deleted: number;
 };
 export type ModelGroupMergeRequest = { target_group_id: string };
-
-function isStringArray(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((item) => typeof item === "string")
-  );
-}
 
 function isModelGroupItem(value: unknown): value is ModelGroupItem {
   if (!isRecord(value)) return false;

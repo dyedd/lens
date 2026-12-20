@@ -3,8 +3,9 @@ import type {
   SiteBatchImportPayload,
 } from "@/lib/api/sites";
 import type { Locale } from "@/lib/I18nContext";
+import { isRecord } from "@/lib/typeGuards";
 
-export const BATCH_IMPORT_TEMPLATE: SiteBatchImportPayload = {
+const BATCH_IMPORT_TEMPLATE: SiteBatchImportPayload = {
   sites: [
     {
       name: "OpenAI",
@@ -43,10 +44,6 @@ export const BATCH_IMPORT_TEMPLATE: SiteBatchImportPayload = {
 
 export function batchImportTemplateText(): string {
   return JSON.stringify(BATCH_IMPORT_TEMPLATE, null, 2);
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 export function parseBatchImportPayload(

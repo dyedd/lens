@@ -65,7 +65,6 @@ def flatten_site(site: SiteConfig) -> list[ChannelConfig]:
                 ChannelConfig(
                     id=compose_runtime_channel_id(protocol_config.id, protocol),
                     site_id=site.id,
-                    site_tags=list(site.tags),
                     name=site.name,
                     protocol=protocol,
                     base_url=bound_base_url.url,
@@ -79,10 +78,7 @@ def flatten_site(site: SiteConfig) -> list[ChannelConfig]:
                     headers=site.headers,
                     model_patterns=[m.model_name for m in protocol_models if m.enabled],
                     keys=keys,
-                    models=_build_channel_models(
-                        protocol_models,
-                        credentials_by_id,
-                    ),
+                    models=_build_channel_models(protocol_models),
                     proxy_mode=site.proxy_mode,
                     channel_proxy=site.channel_proxy,
                     param_override=site.param_override,
@@ -124,27 +120,17 @@ def _build_channel_keys(
 
 def _build_channel_models(
     models: list[SiteModel],
-    credentials_by_id: dict[str, SiteCredential],
 ) -> list[ChannelDiscoveredModel]:
-    items: list[ChannelDiscoveredModel] = []
-    for model in models:
-        credential = credentials_by_id.get(model.credential_id)
-        items.append(
-            ChannelDiscoveredModel(
-                id=model.id,
-                credential_id=model.credential_id,
-                credential_name=(
-                    model.credential_name
-                    or (credential.name if credential is not None else "")
-                ),
-                model_name=model.model_name,
-                enabled=model.enabled,
-                sort_order=model.sort_order,
-                context_window=model.context_window,
-                upstream_context_window=model.upstream_context_window,
-            )
+    return [
+        ChannelDiscoveredModel(
+            credential_id=model.credential_id,
+            model_name=model.model_name,
+            enabled=model.enabled,
+            context_window=model.context_window,
+            upstream_context_window=model.upstream_context_window,
         )
-    return items
+        for model in models
+    ]
 
 
 def build_credentials(

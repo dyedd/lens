@@ -2,7 +2,7 @@ import { type Locale, titleForLocale } from "@/lib/I18nContext";
 
 import type { SettingsDraft } from "./settingsDraft";
 
-export type NumericSettingKey =
+type NumericSettingKey =
   | "authAccessTokenMinutes"
   | "firstTokenTimeoutSeconds"
   | "streamIdleTimeoutSeconds"

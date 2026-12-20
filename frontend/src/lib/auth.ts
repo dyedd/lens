@@ -33,7 +33,7 @@ export function getLoginAccessToken(value: unknown): string | null {
   return typeof token === "string" && token.trim() ? token.trim() : null;
 }
 
-export function clearStoredToken() {
+function clearStoredToken() {
   window.localStorage.removeItem(ADMIN_TOKEN_KEY);
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }

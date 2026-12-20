@@ -88,6 +88,17 @@ class SiteModelTestCredential(StrictBaseModel):
     base_url_ids: list[str] | None = None
 
 
+def _validate_credential_binding(
+    credential: SiteModelTestCredential,
+    base_url_id: str,
+    *,
+    purpose: str,
+) -> None:
+    scope = credential.base_url_ids
+    if scope is not None and base_url_id not in scope:
+        raise ValueError(f"Credential is not allowed for {purpose}")
+
+
 class SiteModelTestRequest(StrictBaseModel):
     protocol: ProtocolKind
     base_url_id: str = Field(default="preview", min_length=1)
@@ -107,9 +118,9 @@ class SiteModelTestRequest(StrictBaseModel):
 
     @model_validator(mode="after")
     def validate_credential_address(self) -> "SiteModelTestRequest":
-        scope = self.credential.base_url_ids
-        if scope is not None and self.base_url_id not in scope:
-            raise ValueError("Credential is not allowed for model testing")
+        _validate_credential_binding(
+            self.credential, self.base_url_id, purpose="model testing"
+        )
         return self
 
 
@@ -140,9 +151,9 @@ class SiteModelProtocolDetectionRequest(StrictBaseModel):
 
     @model_validator(mode="after")
     def validate_credential_address(self) -> "SiteModelProtocolDetectionRequest":
-        scope = self.credential.base_url_ids
-        if scope is not None and self.base_url_id not in scope:
-            raise ValueError("Credential is not allowed for protocol detection")
+        _validate_credential_binding(
+            self.credential, self.base_url_id, purpose="protocol detection"
+        )
         return self
 
 

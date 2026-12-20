@@ -54,9 +54,9 @@ def _migrate_legacy_group_fields(data: object) -> object:
                 raise InvalidInputError("Backup regex rule references must be strings")
             if not group.get("match_regex"):
                 patterns = [
-                    rules_by_id[rule_id]
+                    pattern
                     for rule_id in rule_ids
-                    if rule_id in rules_by_id and rules_by_id[rule_id]
+                    if (pattern := rules_by_id.get(rule_id))
                 ]
                 if patterns:
                     group["match_regex"] = combine_model_group_patterns(patterns)

@@ -12,7 +12,7 @@ from .....models.site_import import (
     SiteImportProtocolInput,
 )
 from .....models.upstream_rules import HeaderRule
-from .parsed import ParsedForeignSites
+from .parsed import ParsedForeignSites, as_rows, group_rows
 
 _PLATFORM_PROTOCOLS: dict[str, ProtocolKind] = {
     "openai": ProtocolKind.OPENAI_CHAT,
@@ -41,10 +41,10 @@ def parse_metapi_sites(payload: dict[str, Any]) -> ParsedForeignSites:
         parsed.warn("metapi backup has no accounts section")
         return parsed
 
-    rows = {key: _as_rows(accounts_section.get(key)) for key in _METAPI_ROW_SECTIONS}
-    endpoints_by_site = _group_by(rows["siteApiEndpoints"], "siteId")
-    accounts_by_site = _group_by(rows["accounts"], "siteId")
-    tokens_by_account = _group_by(rows["accountTokens"], "accountId")
+    rows = {key: as_rows(accounts_section.get(key)) for key in _METAPI_ROW_SECTIONS}
+    endpoints_by_site = group_rows(rows["siteApiEndpoints"], "siteId")
+    accounts_by_site = group_rows(rows["accounts"], "siteId")
+    tokens_by_account = group_rows(rows["accountTokens"], "accountId")
     models_by_site = _collect_site_models(rows["accounts"], rows)
 
     for site in rows["sites"]:
@@ -114,22 +114,6 @@ def _site_platform(site: dict[str, Any]) -> str:
 
 def _site_protocol(site: dict[str, Any]) -> ProtocolKind:
     return _PLATFORM_PROTOCOLS.get(_site_platform(site), _DEFAULT_PROTOCOL)
-
-
-def _as_rows(value: Any) -> list[dict[str, Any]]:
-    if not isinstance(value, list):
-        return []
-    return [row for row in value if isinstance(row, dict)]
-
-
-def _group_by(
-    rows: list[dict[str, Any]],
-    key: str,
-) -> dict[Any, list[dict[str, Any]]]:
-    grouped: dict[Any, list[dict[str, Any]]] = {}
-    for row in rows:
-        grouped.setdefault(row.get(key), []).append(row)
-    return grouped
 
 
 def _collect_site_models(

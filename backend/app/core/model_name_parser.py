@@ -27,8 +27,6 @@ def parse_model_name(value: str) -> ParsedModelName:
     suffix that is not one of the supported effort names or a positive integer
     is rejected instead of being sent to an upstream provider.
     """
-    if not isinstance(value, str):
-        raise ValueError("Model name must be a string")
     model_name = value.strip()
     if not model_name:
         raise ValueError("Model name must not be empty")
@@ -87,13 +85,10 @@ def saved_reasoning_effort(content: str | None) -> str | None:
 
 
 def extract_request_reasoning_effort(
-    *bodies: Mapping[str, Any] | None,
+    *bodies: Mapping[str, Any],
 ) -> str | None:
     """按请求体顺序读取首个有效的思考强度。"""
     for body in bodies:
-        if body is None:
-            continue
-
         generation = body.get("generationConfig")
         thinking_config = (
             generation.get("thinkingConfig")

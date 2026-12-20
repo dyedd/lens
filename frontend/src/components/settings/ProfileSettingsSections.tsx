@@ -42,7 +42,7 @@ export function GeneralSettingsSection({
   );
 }
 
-export function AccountSettingsSection({
+function AccountSettingsSection({
   account,
   locale,
   embedded = false,

@@ -10,7 +10,7 @@ from .....models.site_import import (
     SiteImportItem,
     SiteImportProtocolInput,
 )
-from .parsed import ParsedForeignSites
+from .parsed import ParsedForeignSites, as_rows
 
 _PLATFORM_PROTOCOLS: dict[str, ProtocolKind] = {
     "anthropic": ProtocolKind.ANTHROPIC,
@@ -43,7 +43,7 @@ def parse_sub2api_sites(payload: dict[str, Any]) -> ParsedForeignSites:
     parsed = ParsedForeignSites()
     proxies = _build_proxy_urls(payload.get("proxies"))
 
-    for account in _as_rows(payload.get("accounts")):
+    for account in as_rows(payload.get("accounts")):
         name = str(account.get("name") or "").strip()
         if not name:
             parsed.skip("unnamed account", "missing name")
@@ -104,12 +104,6 @@ def parse_sub2api_sites(payload: dict[str, Any]) -> ParsedForeignSites:
     return parsed
 
 
-def _as_rows(value: Any) -> list[dict[str, Any]]:
-    if not isinstance(value, list):
-        return []
-    return [row for row in value if isinstance(row, dict)]
-
-
 def _credential_text(value: Any) -> str:
     return str(value).strip() if value is not None else ""
 
@@ -136,7 +130,7 @@ def _protocol_config(protocol: ProtocolKind) -> SiteImportProtocolInput:
 
 def _build_proxy_urls(proxies: Any) -> dict[str, str]:
     urls: dict[str, str] = {}
-    for proxy in _as_rows(proxies):
+    for proxy in as_rows(proxies):
         host = _credential_text(proxy.get("host"))
         port = proxy.get("port")
         scheme = _credential_text(proxy.get("protocol")) or "http"

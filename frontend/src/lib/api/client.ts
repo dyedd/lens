@@ -1,4 +1,5 @@
 import { getStoredToken, signOut } from "@/lib/auth";
+import { isRecord } from "@/lib/typeGuards";
 
 export class ApiError extends Error {
   status: number;
@@ -18,10 +19,6 @@ export class ApiError extends Error {
 
 export function getApiErrorMessage(error: unknown, fallback: string) {
   return error instanceof ApiError ? error.message : fallback;
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJsonResponse<T>(

@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.model_endpoints import credential_ids_for_url
+from app.core.time_zone import format_utc_timestamp
 from app.models.protocols import ChannelProxyMode, ProtocolKind
 from app.models.sites import (
     SiteBaseUrl,
@@ -39,14 +39,6 @@ class SiteRows:
     credential_rates: list[SiteCredentialRateEntity]
     protocol_configs: list[SiteProtocolConfigEntity]
     discovered_models: list[SiteDiscoveredModelEntity]
-
-
-def format_site_updated_at(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC).isoformat()
-    return value.astimezone(UTC).isoformat()
 
 
 def protocols_from_bindings(
@@ -161,7 +153,7 @@ def build_site_configs(rows: SiteRows) -> list[SiteConfig]:
             enabled=bool(row.enabled),
             supports_model_listing=bool(row.supports_model_listing),
             tags=load_json_column(row.tags_json, STRING_LIST, "tags_json"),
-            updated_at=format_site_updated_at(row.updated_at),
+            updated_at=format_utc_timestamp(row.updated_at),
             proxy_mode=ChannelProxyMode(row.proxy_mode),
             channel_proxy=row.channel_proxy,
             headers=parse_headers(row.headers_json or "[]"),

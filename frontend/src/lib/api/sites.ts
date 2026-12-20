@@ -1,5 +1,6 @@
 import type { HeaderRule, ParamOverrideRule } from "@/lib/upstreamRules";
-import { ApiError, apiRequest, isRecord } from "./client";
+import { isRecord } from "../typeGuards";
+import { ApiError, apiRequest } from "./client";
 import type { ModelGroupReconcileReport, ModelTestMode } from "./groups";
 import type { ProtocolKind } from "./protocols";
 

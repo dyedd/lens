@@ -16,7 +16,7 @@ import { type Locale, titleForLocale } from "@/lib/I18nContext";
 import type { ConfigBackupPreview } from "./backupPreview";
 import { formatExportedAt } from "./backupPreview";
 
-export type ConfigPreviewSection = {
+type ConfigPreviewSection = {
   key: string;
   label: string;
   count: number;

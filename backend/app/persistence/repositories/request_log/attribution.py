@@ -107,16 +107,15 @@ class RequestLogAttribution:
             stmt = stmt.where(log.created_at >= start, log.created_at < end)
         stmt = stmt.group_by(bucket, model, channel, agent)
         # 一条查询读取归档和明细，避免归档事务提交时漏计或重复。
-        buckets = []
-        for row in (await session.execute(union_all(archived, stmt))).mappings():
-            buckets.append(
-                {
-                    **dict(row),
-                    "hour_start": datetime.fromtimestamp(
-                        float(row["bucket"]) * 900, UTC
-                    ).replace(tzinfo=None),
-                }
-            )
+        buckets = [
+            {
+                **dict(row),
+                "hour_start": datetime.fromtimestamp(
+                    float(row["bucket"]) * 900, UTC
+                ).replace(tzinfo=None),
+            }
+            for row in (await session.execute(union_all(archived, stmt))).mappings()
+        ]
         return sorted(buckets, key=lambda row: row["hour_start"])
 
     async def get_analytics(

@@ -23,7 +23,6 @@ CooldownScope = Literal["key", "model", "channel"]
 
 @dataclass(frozen=True, slots=True)
 class CompiledCooldownDetectionRule:
-    name: str
     status_code: int | None
     body_pattern: Pattern[str] | None
     scope: CooldownScope
@@ -42,7 +41,6 @@ def compile_detection_rules(
         body_regex = rule.body_regex
         compiled.append(
             CompiledCooldownDetectionRule(
-                name=rule.name,
                 status_code=rule.status_code,
                 body_pattern=re.compile(body_regex) if body_regex else None,
                 scope=rule.scope,

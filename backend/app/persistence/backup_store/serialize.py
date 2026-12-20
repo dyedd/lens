@@ -34,13 +34,6 @@ def parse_optional_datetime(value: str | None) -> datetime | None:
     return parse_backup_datetime(value)
 
 
-def format_optional_datetime(value: datetime | None) -> str | None:
-    """Format an optional datetime as a UTC timestamp."""
-    if value is None:
-        return None
-    return value.replace(tzinfo=UTC).isoformat()
-
-
 def parse_weekdays(raw_value: str | None) -> list[int]:
     """Load canonical/sorted cron job weekdays from stored JSON."""
     return list(decode_weekdays(raw_value))

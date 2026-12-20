@@ -68,7 +68,8 @@ def matches_model_pattern(pattern: str, value: str) -> bool:
         # A broken filter must not silently stop matching stored names.
         return True
     compiled = _compile_model_pattern(pattern)
-    return compiled is not None and compiled.match(value) is not None
+    assert compiled is not None
+    return compiled.match(value) is not None
 
 
 def filter_model_names(names: set[str], pattern: str) -> set[str]:
@@ -86,6 +87,5 @@ def filter_model_names(names: set[str], pattern: str) -> set[str]:
         folded = pattern.strip().casefold()
         return {name for name in names if name.casefold() == folded}
     compiled = _compile_model_pattern(pattern)
-    if compiled is None:
-        return set(names)
+    assert compiled is not None
     return {name for name in names if compiled.match(name) is not None}

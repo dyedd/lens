@@ -1,4 +1,5 @@
-import { ApiError, apiRequest, isRecord } from "./client";
+import { isRecord } from "../typeGuards";
+import { ApiError, apiRequest } from "./client";
 import {
   isPrivacyAction,
   isPrivacyHit,

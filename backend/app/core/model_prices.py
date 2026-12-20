@@ -51,9 +51,7 @@ def _price_value(cost_payload: dict[str, Any], field: str) -> float:
 def _litellm_price(
     payload: dict[str, Any], field: str, fallback_field: str | None = None
 ) -> float:
-    if (
-        field not in payload or payload.get(field) is None
-    ) and fallback_field is not None:
+    if payload.get(field) is None and fallback_field is not None:
         field = fallback_field
     if payload.get(field) is None:
         return 0.0

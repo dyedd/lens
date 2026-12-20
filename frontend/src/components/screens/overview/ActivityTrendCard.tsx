@@ -16,7 +16,7 @@ import {
 } from "./overviewMetrics";
 import { RequestHeatmap } from "./RequestHeatmap";
 
-export type ActivityPoint = {
+type ActivityPoint = {
   date: string;
   requests: number;
   successful: number;

@@ -48,7 +48,7 @@ from .unified_stream import (
     TextDelta,
     ToolCallArgsDelta,
 )
-from .validation import required_string
+from .validation import optional_float, optional_int, required_string, text_value
 
 _ORIGIN = ProtocolKind.GEMINI
 DUMMY_THOUGHT_SIGNATURE = "skip_thought_signature_validator"
@@ -86,17 +86,17 @@ _FINISH_TO_GEMINI = {
 
 
 def parse_gemini_request(body: Mapping[str, Any]) -> UnifiedRequest:
-    request = UnifiedRequest(model=_text(body.get("model")), origin=_ORIGIN)
+    request = UnifiedRequest(model=text_value(body.get("model")), origin=_ORIGIN)
     request.stream = body.get("stream") is True
     generation = body.get("generationConfig")
     request.generation = _gemini_generation_config(generation)
     if isinstance(generation, Mapping):
         thinking = generation.get("thinkingConfig")
         if isinstance(thinking, Mapping):
-            budget = _optional_int(thinking.get("thinkingBudget"))
+            budget = optional_int(thinking.get("thinkingBudget"))
             request.reasoning = ReasoningIntent(
                 enabled=budget != 0,
-                effort=_text(thinking.get("thinkingLevel")).lower() or None,
+                effort=text_value(thinking.get("thinkingLevel")).lower() or None,
                 budget_tokens=budget,
                 summarized=thinking.get("includeThoughts") is True,
             )
@@ -110,9 +110,7 @@ def parse_gemini_request(body: Mapping[str, Any]) -> UnifiedRequest:
             )
     system = body.get("systemInstruction")
     if isinstance(system, Mapping):
-        request.system = _gemini_parts_to_unified(
-            system.get("parts"), role=MessageRole.USER
-        )
+        request.system = _gemini_parts_to_unified(system.get("parts"))
     contents = body.get("contents")
     if not isinstance(contents, list):
         raise ValueError("Gemini contents must be an array")
@@ -214,11 +212,11 @@ def parse_gemini_response(body: Mapping[str, Any]) -> UnifiedResponse:
     usage = body.get("usageMetadata")
     if not candidates and isinstance(feedback, Mapping) and feedback.get("blockReason"):
         return UnifiedResponse(
-            model=_text(body.get("modelVersion")),
+            model=text_value(body.get("modelVersion")),
             parts=[
                 Refusal(
-                    text=_text(feedback.get("blockReasonMessage"))
-                    or _text(feedback.get("blockReason"))
+                    text=text_value(feedback.get("blockReasonMessage"))
+                    or text_value(feedback.get("blockReason"))
                 )
             ],
             finish=FinishReason.CONTENT_FILTER,
@@ -235,7 +233,7 @@ def parse_gemini_response(body: Mapping[str, Any]) -> UnifiedResponse:
     candidate = candidates[0]
     content = candidate.get("content")
     parts = (
-        _gemini_parts_to_unified(content.get("parts"), role=MessageRole.ASSISTANT)
+        _gemini_parts_to_unified(content.get("parts"))
         if isinstance(content, Mapping)
         else []
     )
@@ -245,8 +243,8 @@ def parse_gemini_response(body: Mapping[str, Any]) -> UnifiedResponse:
     ):
         finish = FinishReason.TOOL_USE
     return UnifiedResponse(
-        id=_text(body.get("responseId")) or f"gemini_{uuid.uuid4().hex[:24]}",
-        model=_text(body.get("modelVersion")),
+        id=text_value(body.get("responseId")) or f"gemini_{uuid.uuid4().hex[:24]}",
+        model=text_value(body.get("modelVersion")),
         parts=parts,
         finish=finish,
         usage=_gemini_usage(usage if isinstance(usage, Mapping) else {}),
@@ -303,13 +301,13 @@ def _gemini_contents_to_messages(contents: list[Any]) -> list[Message]:
         for wire_part in wire_parts:
             if not isinstance(wire_part, Mapping):
                 raise ValueError("Gemini parts must contain objects")
-            parsed = _gemini_part_to_unified(wire_part, role=message_role)
+            parsed = _gemini_part_to_unified(wire_part)
             for part in parsed:
                 if isinstance(part, ToolCallPart):
                     pending.setdefault(part.name, []).append(part.call_id)
                 elif isinstance(part, ToolResultPart):
                     response = wire_part["functionResponse"]
-                    calls = pending.get(_text(response.get("name")), [])
+                    calls = pending.get(text_value(response.get("name")), [])
                     if not response.get("id") and calls:
                         part.call_id = calls.pop(0)
                     elif part.call_id in calls:
@@ -325,7 +323,7 @@ def _gemini_contents_to_messages(contents: list[Any]) -> list[Message]:
     return messages
 
 
-def _gemini_parts_to_unified(value: Any, *, role: MessageRole) -> list[ContentPart]:
+def _gemini_parts_to_unified(value: Any) -> list[ContentPart]:
     if value is None:
         return []
     if not isinstance(value, list):
@@ -334,14 +332,12 @@ def _gemini_parts_to_unified(value: Any, *, role: MessageRole) -> list[ContentPa
     for part in value:
         if not isinstance(part, Mapping):
             raise ValueError("Gemini parts must contain objects")
-        parts.extend(_gemini_part_to_unified(part, role=role))
+        parts.extend(_gemini_part_to_unified(part))
     return parts
 
 
-def _gemini_part_to_unified(
-    part: Mapping[str, Any], *, role: MessageRole
-) -> list[ContentPart]:
-    signature = _text(part.get("thoughtSignature"))
+def _gemini_part_to_unified(part: Mapping[str, Any]) -> list[ContentPart]:
+    signature = text_value(part.get("thoughtSignature"))
     if "functionCall" in part:
         call = part.get("functionCall")
         if not isinstance(call, Mapping):
@@ -351,7 +347,7 @@ def _gemini_part_to_unified(
             raise ValueError("Gemini functionCall args must be an object")
         return [
             ToolCallPart(
-                call_id=_text(call.get("id")) or f"call_{uuid.uuid4().hex[:24]}",
+                call_id=text_value(call.get("id")) or f"call_{uuid.uuid4().hex[:24]}",
                 name=required_string(
                     call.get("name"), "Gemini functionCall must contain name"
                 ),
@@ -370,14 +366,13 @@ def _gemini_part_to_unified(
         payload = response.get("response")
         return [
             ToolResultPart(
-                call_id=_text(response.get("id")) or _text(response.get("name")),
+                call_id=text_value(response.get("id"))
+                or text_value(response.get("name")),
                 content=json.dumps(
                     payload if isinstance(payload, Mapping) else {}, ensure_ascii=False
                 ),
                 is_error=isinstance(payload, Mapping) and "error" in payload,
-                parts=_gemini_parts_to_unified(
-                    response.get("parts"), role=MessageRole.USER
-                ),
+                parts=_gemini_parts_to_unified(response.get("parts")),
             )
         ]
     if "inlineData" in part or "fileData" in part:
@@ -396,7 +391,7 @@ def _gemini_part_to_unified(
     for field in ("executableCode", "codeExecutionResult"):
         value = part.get(field)
         if isinstance(value, Mapping):
-            text = _text(value.get("code") or value.get("output"))
+            text = text_value(value.get("code") or value.get("output"))
             return [
                 ServerToolPart(
                     kind=ServerToolKind.CODE_INTERPRETER,
@@ -412,8 +407,8 @@ def _gemini_part_to_unified(
 def _gemini_media_to_unified(part: Mapping[str, Any]) -> ContentPart:
     inline = part.get("inlineData")
     if isinstance(inline, Mapping):
-        media_type = _text(inline.get("mimeType"))
-        data = _text(inline.get("data"))
+        media_type = text_value(inline.get("mimeType"))
+        data = text_value(inline.get("data"))
         if media_type.startswith("image/"):
             return ImagePart(media_type=media_type, data=data)
         if media_type.startswith("audio/"):
@@ -421,8 +416,8 @@ def _gemini_media_to_unified(part: Mapping[str, Any]) -> ContentPart:
         return FilePart(media_type=media_type, data=data)
     file_data = part.get("fileData")
     if isinstance(file_data, Mapping):
-        media_type = _text(file_data.get("mimeType"))
-        url = _text(file_data.get("fileUri"))
+        media_type = text_value(file_data.get("mimeType"))
+        url = text_value(file_data.get("fileUri"))
         if media_type.startswith("image/"):
             return ImagePart(media_type=media_type, url=url)
         if media_type.startswith("audio/"):
@@ -610,19 +605,19 @@ def _gemini_generation_config(value: Any) -> GenerationConfig:
     config = GenerationConfig()
     if not isinstance(value, Mapping):
         return config
-    config.max_output_tokens = _optional_int(value.get("maxOutputTokens"))
-    config.temperature = _optional_float(value.get("temperature"))
-    config.top_p = _optional_float(value.get("topP"))
-    config.top_k = _optional_int(value.get("topK"))
-    config.seed = _optional_int(value.get("seed"))
-    config.n = _optional_int(value.get("candidateCount"))
+    config.max_output_tokens = optional_int(value.get("maxOutputTokens"))
+    config.temperature = optional_float(value.get("temperature"))
+    config.top_p = optional_float(value.get("topP"))
+    config.top_k = optional_int(value.get("topK"))
+    config.seed = optional_int(value.get("seed"))
+    config.n = optional_int(value.get("candidateCount"))
     modalities = value.get("responseModalities")
     if isinstance(modalities, list):
         config.modalities = tuple(
             item.lower() for item in modalities if isinstance(item, str)
         )
-    config.presence_penalty = _optional_float(value.get("presencePenalty"))
-    config.frequency_penalty = _optional_float(value.get("frequencyPenalty"))
+    config.presence_penalty = optional_float(value.get("presencePenalty"))
+    config.frequency_penalty = optional_float(value.get("frequencyPenalty"))
     stop = value.get("stopSequences")
     if isinstance(stop, list):
         config.stop = tuple(item for item in stop if isinstance(item, str))
@@ -676,7 +671,7 @@ def _gemini_tools(value: list[Any]) -> list[ToolDefinition]:
                         declaration.get("name"),
                         "Gemini functionDeclarations must contain name",
                     ),
-                    description=_text(declaration.get("description")),
+                    description=text_value(declaration.get("description")),
                     parameters=dict(parameters)
                     if isinstance(parameters, Mapping)
                     else None,
@@ -708,7 +703,7 @@ def _gemini_tool_choice(tool_config: Mapping[str, Any]) -> ToolChoice | None:
     config = tool_config.get("functionCallingConfig")
     if not isinstance(config, Mapping):
         return None
-    mode = _text(config.get("mode")).upper()
+    mode = text_value(config.get("mode")).upper()
     allowed = config.get("allowedFunctionNames")
     names = (
         tuple(item for item in allowed if isinstance(item, str))
@@ -727,18 +722,17 @@ def _gemini_tool_choice(tool_config: Mapping[str, Any]) -> ToolChoice | None:
 
 
 def _gemini_finish_reason(value: Any) -> FinishReason:
-    return _GEMINI_FINISH.get(_text(value).upper(), FinishReason.END_TURN)
+    return _GEMINI_FINISH.get(text_value(value).upper(), FinishReason.END_TURN)
 
 
 def _gemini_usage(value: Mapping[str, Any]) -> Usage:
-    prompt = _optional_int(value.get("promptTokenCount")) or 0
-    thoughts = _optional_int(value.get("thoughtsTokenCount")) or 0
+    prompt = optional_int(value.get("promptTokenCount")) or 0
+    thoughts = optional_int(value.get("thoughtsTokenCount")) or 0
     return Usage(
         input_tokens=prompt,
-        output_tokens=(_optional_int(value.get("candidatesTokenCount")) or 0)
-        + thoughts,
+        output_tokens=(optional_int(value.get("candidatesTokenCount")) or 0) + thoughts,
         cached_input_tokens=min(
-            _optional_int(value.get("cachedContentTokenCount")) or 0, prompt
+            optional_int(value.get("cachedContentTokenCount")) or 0, prompt
         ),
         reasoning_tokens=thoughts,
     )
@@ -778,22 +772,6 @@ def gemini_thinking_config(intent: ReasoningIntent, model: str) -> dict[str, Any
     return result
 
 
-def _text(value: Any) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def _optional_int(value: Any) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    return value
-
-
-def _optional_float(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    return float(value) if isinstance(value, int | float) else None
-
-
 async def parse_gemini_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator[Any]:
     started = False
     finished = False
@@ -806,7 +784,7 @@ async def parse_gemini_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterat
         if "error" in payload:
             error = payload["error"]
             raise ValueError(
-                _text(error.get("message"))
+                text_value(error.get("message"))
                 if isinstance(error, Mapping)
                 else str(error)
             )
@@ -820,12 +798,12 @@ async def parse_gemini_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterat
             if blocked:
                 if not started:
                     started = True
-                    yield StreamStart(model=_text(payload.get("modelVersion")))
+                    yield StreamStart(model=text_value(payload.get("modelVersion")))
                 yield BlockStart(index=next_index, kind=BlockKind.REFUSAL)
                 yield RefusalDelta(
                     index=next_index,
-                    text=_text(feedback.get("blockReasonMessage"))
-                    or _text(feedback.get("blockReason")),
+                    text=text_value(feedback.get("blockReasonMessage"))
+                    or text_value(feedback.get("blockReason")),
                 )
                 yield BlockStop(index=next_index)
                 next_index += 1
@@ -835,8 +813,8 @@ async def parse_gemini_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterat
         if not started:
             started = True
             yield StreamStart(
-                id=_text(payload.get("responseId")),
-                model=_text(payload.get("modelVersion")),
+                id=text_value(payload.get("responseId")),
+                model=text_value(payload.get("modelVersion")),
             )
         candidate = candidates[0]
         if not isinstance(candidate, Mapping):
@@ -847,9 +825,7 @@ async def parse_gemini_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterat
         content = candidate.get("content")
         if not isinstance(content, Mapping):
             continue
-        for part in _gemini_parts_to_unified(
-            content.get("parts"), role=MessageRole.ASSISTANT
-        ):
+        for part in _gemini_parts_to_unified(content.get("parts")):
             if isinstance(part, ToolCallPart):
                 if active is not None:
                     yield BlockStop(index=active[0])

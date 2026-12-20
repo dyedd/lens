@@ -184,7 +184,6 @@ async def _fetch_target_catalogs(
             channel = ChannelConfig(
                 id=compose_runtime_channel_id(target.config.id, listing_protocol),
                 site_id=target.site.id,
-                site_tags=list(target.site.tags),
                 name=target.site.name,
                 protocol=listing_protocol,
                 base_url=target.source.url,

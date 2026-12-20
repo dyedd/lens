@@ -37,7 +37,7 @@ from .unified import (
     UnifiedRequest,
 )
 from .unified_response import FinishReason, UnifiedResponse, Usage
-from .validation import required_string
+from .validation import optional_float, optional_int, required_string, text_value
 
 _ORIGIN = ProtocolKind.ANTHROPIC
 DEFAULT_MAX_TOKENS = 4096
@@ -140,12 +140,12 @@ def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
 
 
 def parse_anthropic_request(body: Mapping[str, Any]) -> UnifiedRequest:
-    request = UnifiedRequest(model=_text(body.get("model")))
+    request = UnifiedRequest(model=text_value(body.get("model")))
     request.stream = body.get("stream") is True
-    request.generation.max_output_tokens = _optional_int(body.get("max_tokens"))
-    request.generation.temperature = _optional_float(body.get("temperature"))
-    request.generation.top_p = _optional_float(body.get("top_p"))
-    request.generation.top_k = _optional_int(body.get("top_k"))
+    request.generation.max_output_tokens = optional_int(body.get("max_tokens"))
+    request.generation.temperature = optional_float(body.get("temperature"))
+    request.generation.top_p = optional_float(body.get("top_p"))
+    request.generation.top_k = optional_int(body.get("top_k"))
     stop = body.get("stop_sequences")
     if isinstance(stop, list):
         request.generation.stop = tuple(
@@ -168,7 +168,7 @@ def parse_anthropic_request(body: Mapping[str, Any]) -> UnifiedRequest:
         )
     metadata = body.get("metadata")
     if isinstance(metadata, Mapping):
-        request.user_id = _text(metadata.get("user_id"))
+        request.user_id = text_value(metadata.get("user_id"))
     request.system = _anthropic_system_parts(body.get("system"))
 
     messages = body.get("messages")
@@ -258,7 +258,7 @@ def _anthropic_message(value: Any) -> list[Message]:
                         "Anthropic thinking blocks must contain thinking",
                         allow_empty=True,
                     ),
-                    opaque=_text(block.get("signature")),
+                    opaque=text_value(block.get("signature")),
                     origin=_ORIGIN,
                     kind=ReasoningKind.SIGNATURE,
                 )
@@ -348,7 +348,7 @@ def _anthropic_message(value: Any) -> list[Message]:
 def _attach_server_result(
     parts: list[ServerToolPart], block: Mapping[str, Any], block_type: str
 ) -> None:
-    call_id = _text(block.get("tool_use_id"))
+    call_id = text_value(block.get("tool_use_id"))
     output: list[ContentPart] = []
     content = block.get("content")
     if isinstance(content, str):
@@ -359,9 +359,9 @@ def _attach_server_result(
                 continue
             item_type = item.get("type")
             if item_type in {"web_search_result", "text"}:
-                title = _text(item.get("title"))
-                url = _text(item.get("url"))
-                text = _text(item.get("text")) or _text(item.get("content"))
+                title = text_value(item.get("title"))
+                url = text_value(item.get("url"))
+                text = text_value(item.get("text")) or text_value(item.get("content"))
                 if url:
                     output.append(
                         TextPart(
@@ -528,7 +528,7 @@ def _anthropic_tools(
             server_tools.append(
                 ServerToolDefinition(
                     kind=_anthropic_server_tool_kind(tool_type),
-                    name=_text(tool.get("name")) or tool_type,
+                    name=text_value(tool.get("name")) or tool_type,
                     options={
                         key: item
                         for key, item in tool.items()
@@ -548,7 +548,7 @@ def _anthropic_tools(
                 name=required_string(
                     tool.get("name"), "Anthropic tools must contain name"
                 ),
-                description=_text(tool.get("description")),
+                description=text_value(tool.get("description")),
                 parameters=dict(input_schema),
                 cache_control=hint,
             )
@@ -557,7 +557,7 @@ def _anthropic_tools(
 
 
 def _is_anthropic_server_tool(tool_type: str) -> bool:
-    return "_20" in tool_type and tool_type not in {"custom"}
+    return "_20" in tool_type and tool_type != "custom"
 
 
 def _anthropic_server_tool_kind(tool_type: str) -> ServerToolKind:
@@ -657,8 +657,8 @@ def parse_anthropic_response(body: Mapping[str, Any]) -> UnifiedResponse:
         raise ValueError("Anthropic response must contain content")
     usage = body.get("usage")
     return UnifiedResponse(
-        id=_text(body.get("id")),
-        model=_text(body.get("model")),
+        id=text_value(body.get("id")),
+        model=text_value(body.get("model")),
         parts=_anthropic_content_parts(content),
         finish=_anthropic_finish_reason(body.get("stop_reason")),
         usage=_anthropic_usage(usage if isinstance(usage, Mapping) else {}),
@@ -1029,7 +1029,7 @@ def _anthropic_content_parts(content: list[Any]) -> list[ContentPart]:
                         "Anthropic thinking blocks must contain thinking",
                         allow_empty=True,
                     ),
-                    opaque=_text(block.get("signature")),
+                    opaque=text_value(block.get("signature")),
                     origin=_ORIGIN,
                     kind=ReasoningKind.SIGNATURE,
                 )
@@ -1094,41 +1094,37 @@ def _anthropic_citations(value: Any) -> list[Citation]:
     for block in value:
         if not isinstance(block, Mapping):
             continue
-        url = _text(block.get("url"))
+        url = text_value(block.get("url"))
         if not url:
             continue
         citations.append(
             Citation(
                 url=url,
-                title=_text(block.get("title")),
-                start_index=_optional_index(block.get("start_char_index")),
-                end_index=_optional_index(block.get("end_char_index")),
+                title=text_value(block.get("title")),
+                start_index=optional_int(block.get("start_char_index")),
+                end_index=optional_int(block.get("end_char_index")),
                 raw=dict(block),
             )
         )
     return citations
 
 
-def _optional_index(value: Any) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
 def _anthropic_usage(value: Mapping[str, Any]) -> Usage:
     """Read Anthropic usage, whose input_tokens excludes cached and written tokens."""
-    cached = _optional_int(value.get("cache_read_input_tokens")) or 0
-    cache_write = _optional_int(value.get("cache_creation_input_tokens")) or 0
+    cached = optional_int(value.get("cache_read_input_tokens")) or 0
+    cache_write = optional_int(value.get("cache_creation_input_tokens")) or 0
     usage = Usage(
-        input_tokens=(_optional_int(value.get("input_tokens")) or 0)
+        input_tokens=(optional_int(value.get("input_tokens")) or 0)
         + cached
         + cache_write,
-        output_tokens=_optional_int(value.get("output_tokens")) or 0,
+        output_tokens=optional_int(value.get("output_tokens")) or 0,
         cached_input_tokens=cached,
         cache_creation_input_tokens=cache_write,
     )
     output_details = value.get("output_tokens_details")
     if isinstance(output_details, Mapping):
         usage.reasoning_tokens = (
-            _optional_int(output_details.get("thinking_tokens")) or 0
+            optional_int(output_details.get("thinking_tokens")) or 0
         )
     return usage
 
@@ -1186,7 +1182,7 @@ def _anthropic_reasoning_intent(body: Mapping[str, Any]) -> ReasoningIntent | No
             return ReasoningIntent(enabled=False, effort="none")
         if thinking_type == "enabled":
             intent.enabled = True
-            intent.budget_tokens = _optional_int(thinking.get("budget_tokens"))
+            intent.budget_tokens = optional_int(thinking.get("budget_tokens"))
             intent.summarized = True
         elif thinking_type == "adaptive":
             intent.enabled = True
@@ -1197,19 +1193,3 @@ def _anthropic_reasoning_intent(body: Mapping[str, Any]) -> ReasoningIntent | No
     if intent.effort is None and intent.enabled is None:
         return None
     return intent
-
-
-def _text(value: Any) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def _optional_int(value: Any) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    return value
-
-
-def _optional_float(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    return float(value) if isinstance(value, int | float) else None

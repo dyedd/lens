@@ -3,7 +3,7 @@ import {
   type PrivacyConfig,
   parsePrivacyConfig,
 } from "@/lib/api/privacy";
-import type { SettingItem } from "@/lib/api/settings";
+import { RELAY_LOG_BODY_ENABLED, type SettingItem } from "@/lib/api/settings";
 import type {
   UpstreamHeadersDraft,
   UpstreamParamOverrideDraft,
@@ -48,7 +48,6 @@ const HEALTH_SCORING_ENABLED = "health_scoring_enabled";
 const HEALTH_WINDOW_SECONDS = "health_window_seconds";
 const HEALTH_PENALTY_WEIGHT = "health_penalty_weight";
 const HEALTH_MIN_SAMPLES = "health_min_samples";
-const RELAY_LOG_BODY_ENABLED = "relay_log_body_enabled";
 const UPSTREAM_HEADERS_CONFIG = "upstream_headers_config";
 const UPSTREAM_PARAM_OVERRIDE_CONFIG = "upstream_param_override_config";
 const SITE_NAME = "site_name";

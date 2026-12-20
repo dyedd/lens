@@ -3,7 +3,7 @@ export type Point = {
   y: number;
 };
 
-export type RectLike = {
+type RectLike = {
   left: number;
   right: number;
   top: number;
@@ -14,12 +14,7 @@ function crossProductSign(p1: Point, p2: Point, p3: Point) {
   return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
 }
 
-export function isPointInTriangle(
-  point: Point,
-  v1: Point,
-  v2: Point,
-  v3: Point,
-) {
+function isPointInTriangle(point: Point, v1: Point, v2: Point, v3: Point) {
   const area = Math.abs(crossProductSign(v1, v2, v3));
   if (area < 0.001) return false;
   const d1 = crossProductSign(point, v1, v2);
@@ -34,7 +29,7 @@ export function isPointInTriangle(
  * Build the safe-aim triangle connecting the cursor origin on the parent item
  * to the top and bottom corners of the submenu's facing edge.
  */
-export function getSubmenuTriangle(
+function getSubmenuTriangle(
   origin: Point,
   submenuRect: RectLike,
   triggerRect?: RectLike | null,

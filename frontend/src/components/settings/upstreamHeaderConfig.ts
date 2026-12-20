@@ -1,4 +1,5 @@
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
+import { isRecord } from "@/lib/typeGuards";
 import {
   EMPTY_HEADER_RULE,
   type HeaderRuleDraft,
@@ -7,11 +8,6 @@ import {
   isHeaderRule,
   type UpstreamHeadersDraft,
 } from "@/lib/upstreamRules";
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
 /** Parse a JSON object, returning null for invalid or non-object values. */
 export function parseJsonObject(
   rawValue: string,
@@ -29,7 +25,7 @@ export type { UpstreamHeadersDraft };
 
 const EMPTY_HEADERS: HeaderItem[] = [EMPTY_HEADER_RULE];
 
-export function parseHeaderRows(value: unknown): HeaderItem[] {
+function parseHeaderRows(value: unknown): HeaderItem[] {
   if (!Array.isArray(value)) return [...EMPTY_HEADERS];
   return headerRulesToDraft(value.filter(isHeaderRule));
 }

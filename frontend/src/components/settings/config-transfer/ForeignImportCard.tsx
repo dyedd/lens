@@ -6,31 +6,16 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { SettingsSection } from "@/components/ui/SettingsLayout";
 import { Spinner } from "@/components/ui/Spinner";
 import { useForeignImport } from "@/hooks/useForeignImport";
-import type { ForeignSiteFormat } from "@/lib/api/foreignImports";
 import type { SiteBatchImportResult } from "@/lib/api/sites";
 import { formatErrorSummary } from "@/lib/errorFormatting";
+import { foreignSiteFormatLabel } from "@/lib/foreignSiteFormats";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
-
-const FORMAT_LABELS: Record<ForeignSiteFormat, [string, string]> = {
-  lens: ["Lens 备份", "Lens backup"],
-  metapi: ["Metapi", "Metapi"],
-  sub2api: ["Sub2API", "Sub2API"],
-  ccload: ["ccLoad", "ccLoad"],
-  all_api_hub: ["All API Hub", "All API Hub"],
-  octopus: ["Octopus", "Octopus"],
-  cli_proxy_api: ["CLIProxyAPI", "CLIProxyAPI"],
-};
 
 const SKIP_REASON_LABELS: Record<string, [string, string]> = {
   duplicate_name: ["名称已存在", "Name already exists"],
   duplicate_in_file: ["文件内重名", "Duplicate in file"],
   batch_validation_failed: ["批次校验未通过", "Batch validation failed"],
 };
-
-function formatLabel(locale: Locale, format: ForeignSiteFormat) {
-  const [zh, en] = FORMAT_LABELS[format];
-  return titleForLocale(locale, zh, en);
-}
 
 export function ForeignImportCard({ locale }: { locale: Locale }) {
   const {
@@ -141,7 +126,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-control">
               <Badge variant="secondary" className="shrink-0">
-                {formatLabel(locale, preview.format)}
+                {foreignSiteFormatLabel(preview.format, locale)}
               </Badge>
               <span className="min-w-0 max-w-full truncate text-sm text-foreground">
                 {file?.name}

@@ -8,7 +8,7 @@ import {
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
-
+import type { PAGE_SIZE_OPTIONS } from "@/components/ui/Pagination";
 import { useAppTimeZone } from "@/hooks/useAppTimeZone";
 import { apiFetch, getApiErrorMessage } from "@/lib/api/client";
 import { OVERVIEW_DAILY_QUERY_KEY } from "@/lib/api/overview";
@@ -31,7 +31,6 @@ import {
   filterOptionsWithSelected,
   isRequestLogAgent,
   isTimeRange,
-  type PAGE_SIZE_OPTIONS,
   type PrivacyFilter,
   parseRelayLogBodyEnabled,
   REQUEST_LOG_DETAIL_GC_TIME,

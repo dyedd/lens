@@ -1,11 +1,10 @@
-import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
-import { TablePagination } from "@/components/ui/Pagination";
+import { PAGE_SIZE_OPTIONS, TablePagination } from "@/components/ui/Pagination";
+import { RefreshButton } from "@/components/ui/RefreshButton";
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import type { HealthItem } from "@/lib/api/sites";
-import { cn } from "@/lib/classNames";
 import { titleForLocale } from "@/lib/I18nContext";
 import { HealthTable } from "./HealthTable";
 import {
@@ -13,7 +12,6 @@ import {
   type HealthHours,
   type HealthMode,
   type Locale,
-  PAGE_SIZE_OPTIONS,
 } from "./healthView";
 
 type Props = {
@@ -95,20 +93,11 @@ export function HealthOverview({
                 label: locale === "zh-CN" ? option.zh : option.en,
               }))}
             />
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground hover:text-foreground"
-              onClick={onRefresh}
-              disabled={fetching}
-              aria-label={titleForLocale(locale, "刷新", "Refresh")}
-            >
-              <RefreshCw
-                className={cn("size-3.5", fetching && "animate-spin")}
-              />
-              {titleForLocale(locale, "刷新", "Refresh")}
-            </Button>
+            <RefreshButton
+              locale={locale}
+              loading={fetching}
+              onRefresh={onRefresh}
+            />
           </>
         }
       />

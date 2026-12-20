@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import (
     CheckConstraint,
@@ -14,11 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from ..core.db import Base
 from ..core.model_name_parser import saved_reasoning_effort
-
-
-def _utc_now() -> datetime:
-    """Return naive UTC for timezone-free database columns."""
-    return datetime.now(UTC).replace(tzinfo=None)
+from ..core.time_zone import utc_now
 
 
 def enabled_column() -> Mapped[int]:
@@ -30,18 +26,18 @@ def sort_order_column() -> Mapped[int]:
 
 
 def timestamp_column() -> Mapped[datetime]:
-    return mapped_column(default=_utc_now, nullable=False)
+    return mapped_column(default=utc_now, nullable=False)
 
 
 def auto_timestamp_column() -> Mapped[datetime]:
-    return mapped_column(default=_utc_now, onupdate=_utc_now, nullable=False)
+    return mapped_column(default=utc_now, onupdate=utc_now, nullable=False)
 
 
 def site_updated_at_column() -> Mapped[datetime]:
     """Timestamp column matching the sites migration's database default."""
     return mapped_column(
-        default=_utc_now,
-        onupdate=_utc_now,
+        default=utc_now,
+        onupdate=utc_now,
         nullable=False,
         server_default=text("(CURRENT_TIMESTAMP)"),
     )
@@ -251,19 +247,6 @@ class ModelSyncRunEntity(Base):
     report_json: Mapped[str] = mapped_column(Text, nullable=False)
 
 
-class RegexRuleEntity(Base):
-    __tablename__ = "regex_rules"
-
-    id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    name: Mapped[str] = mapped_column(
-        String(60), nullable=False, unique=True, index=True
-    )
-    pattern: Mapped[str] = mapped_column(Text, nullable=False)
-    description: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", server_default=text("''")
-    )
-
-
 class SettingEntity(Base):
     __tablename__ = "settings"
 
@@ -360,11 +343,11 @@ class RequestLogEntity(Base):
         Integer, nullable=False, default=0
     )
     created_at: Mapped[datetime] = mapped_column(
-        default=_utc_now, nullable=False, index=True
+        default=utc_now, nullable=False, index=True
     )
 
     @validates("request_content")
-    def _index_request_content(self, key: str, content: str | None) -> str | None:
+    def _index_request_content(self, _key: str, content: str | None) -> str | None:
         self.reasoning_effort = saved_reasoning_effort(content)
         return content
 

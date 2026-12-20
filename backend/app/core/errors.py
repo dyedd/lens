@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 
 class LensError(Exception):
     """An expected application failure with a stable public error contract."""
@@ -12,13 +10,11 @@ class LensError(Exception):
         *,
         status_code: int = 500,
         error_type: str = "server_error",
-        details: Any | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.error_type = error_type
         self.public_message = message
-        self.details = details
 
 
 class InvalidInputError(LensError, ValueError):

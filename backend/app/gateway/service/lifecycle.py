@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 
 from fastapi import FastAPI
 
@@ -31,11 +31,9 @@ async def _managed_lifespan(state: AppState) -> AsyncIterator[None]:
         await _startup_app_state(state)
         cleanup.push_async_callback(state.cronjob_runner.stop)
         await state.cronjob_runner.start()
-        try:
+        # Windows 上的 Uvicorn 用取消 lifespan 接收循环处理 Ctrl+C。
+        with suppress(asyncio.CancelledError):
             yield
-        except asyncio.CancelledError:
-            # Windows 上的 Uvicorn 用取消 lifespan 接收循环处理 Ctrl+C。
-            pass
 
 
 @asynccontextmanager

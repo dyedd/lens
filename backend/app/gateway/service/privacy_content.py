@@ -211,9 +211,7 @@ def transform_content(
             elif (
                 name in {"documents", "results", "document"}
                 and protocol == ProtocolKind.RERANK
-            ):
-                result[name] = visit(child)
-            elif name == "data" and protocol == ProtocolKind.OPENAI_IMAGE:
+            ) or (name == "data" and protocol == ProtocolKind.OPENAI_IMAGE):
                 result[name] = visit(child)
         return result
 

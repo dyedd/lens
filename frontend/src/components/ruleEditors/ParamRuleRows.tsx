@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/Select";
 import { type Locale, titleForLocale } from "@/lib/I18nContext";
 import type { ParamOverrideRuleDraft } from "@/lib/upstreamRules";
+import { RuleListSection } from "./RuleListSection";
 
 type Props = {
   title: string;
@@ -40,20 +41,11 @@ export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
   }
 
   return (
-    <div className="space-y-control">
-      <div className="flex h-9 items-center justify-between gap-field">
-        <h4 className="text-sm font-semibold">{title}</h4>
-        <Button
-          type="button"
-          variant="ghost"
-          size="default"
-          className="gap-control px-control text-sm text-muted-foreground shadow-none"
-          onClick={() => onChange([...rules, { ...EMPTY_RULE }])}
-        >
-          <Plus className="size-3.5" />
-          {titleForLocale(locale, "添加参数", "Add parameter")}
-        </Button>
-      </div>
+    <RuleListSection
+      title={title}
+      addLabel={titleForLocale(locale, "添加参数", "Add parameter")}
+      onAdd={() => onChange([...rules, { ...EMPTY_RULE }])}
+    >
       {rules.length ? (
         <div className="space-y-field sm:space-y-control">
           {rules.map((rule, index) => (
@@ -117,6 +109,6 @@ export function ParamRuleRows({ title, rules, locale, onChange }: Props) {
           ))}
         </div>
       ) : null}
-    </div>
+    </RuleListSection>
   );
 }

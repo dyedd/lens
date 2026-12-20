@@ -1,4 +1,5 @@
-import { ApiError, apiRequest, isRecord } from "./client";
+import { isRecord, isStringArray } from "../typeGuards";
+import { ApiError, apiRequest } from "./client";
 
 const FOREIGN_SITE_FORMATS = [
   "lens",
@@ -42,12 +43,6 @@ export async function previewForeignSiteImport(
     throw new ApiError("Invalid channel import preview response from API", 200);
   }
   return value;
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((item) => typeof item === "string")
-  );
 }
 
 function isForeignSiteImportPreview(

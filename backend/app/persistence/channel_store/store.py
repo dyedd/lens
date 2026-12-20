@@ -220,34 +220,28 @@ class ChannelStore:
             snapshot_revision = await session.scalar(revision_query)
         if self._channels is not None and snapshot_revision == self._channels_revision:
             return self._channels
-        async with self._channels_lock:
-            async with self._session_factory() as session:
-                snapshot_revision = await session.scalar(revision_query)
-                while (
-                    self._channels is None
-                    or snapshot_revision != self._channels_revision
-                ):
-                    sites = await load_sites(session)
-                    latest_snapshot_revision = await session.scalar(revision_query)
-                    if snapshot_revision != latest_snapshot_revision:
-                        session.expunge_all()
-                        snapshot_revision = latest_snapshot_revision
-                        continue
-                    channels = tuple(
-                        sorted(
-                            (
-                                channel
-                                for site in sites
-                                for channel in flatten_site(site)
-                            ),
-                            key=lambda item: (item.name.lower(), item.id),
-                        )
+        async with self._channels_lock, self._session_factory() as session:
+            snapshot_revision = await session.scalar(revision_query)
+            while (
+                self._channels is None or snapshot_revision != self._channels_revision
+            ):
+                sites = await load_sites(session)
+                latest_snapshot_revision = await session.scalar(revision_query)
+                if snapshot_revision != latest_snapshot_revision:
+                    session.expunge_all()
+                    snapshot_revision = latest_snapshot_revision
+                    continue
+                channels = tuple(
+                    sorted(
+                        (channel for site in sites for channel in flatten_site(site)),
+                        key=lambda item: (item.name.lower(), item.id),
                     )
-                    self._channels = ChannelSnapshot(
-                        channels,
-                        MappingProxyType(build_model_group_channel_lookups(channels)),
-                    )
-                    self._channels_revision = snapshot_revision
+                )
+                self._channels = ChannelSnapshot(
+                    channels,
+                    MappingProxyType(build_model_group_channel_lookups(channels)),
+                )
+                self._channels_revision = snapshot_revision
         return self._channels
 
     async def list_sites(self, tag: str | None = None) -> list[SiteConfig]:

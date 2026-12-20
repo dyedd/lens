@@ -44,10 +44,7 @@ function privacyBuiltinRuleLabel(locale: Locale, rule: PrivacyBuiltinRule) {
   }[rule];
 }
 
-export function privacyCategoryLabel(
-  locale: Locale,
-  category: PrivacyCategory,
-) {
+function privacyCategoryLabel(locale: Locale, category: PrivacyCategory) {
   return {
     secrets: titleForLocale(locale, "密钥与密码", "Secrets"),
     personal: titleForLocale(locale, "个人信息", "Personal data"),

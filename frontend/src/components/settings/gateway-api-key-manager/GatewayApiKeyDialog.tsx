@@ -127,7 +127,7 @@ function GatewayApiKeyBasicFields({
   );
 }
 
-export type GatewayApiKeyDialogProps = {
+type GatewayApiKeyDialogProps = {
   locale: Locale;
   open: boolean;
   editingKey: GatewayApiKey | null;

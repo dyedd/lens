@@ -29,14 +29,6 @@ class RuleLayer:
     params: Sequence[ParamOverrideRule] = ()
 
 
-class RuleEvaluationError(ValueError):
-    """Raised when a valid rule cannot be applied to a request."""
-
-    def __init__(self, message: str, *, source: str) -> None:
-        super().__init__(f"Invalid upstream rule for {source}: {message}")
-        self.source = source
-
-
 def request_rule_context(
     url: str, *, model_name: str, protocol: ProtocolKind
 ) -> RuleContext:
@@ -54,10 +46,6 @@ def apply_param_rules(
     merged = deepcopy(dict(body))
     for layer in layers:
         for rule in layer.params:
-            if rule.path == "model":
-                raise RuleEvaluationError(
-                    "model cannot be overridden", source=layer.name
-                )
             _apply_param_rule(merged, rule)
     return merged
 

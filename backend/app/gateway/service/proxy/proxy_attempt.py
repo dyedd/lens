@@ -14,7 +14,6 @@ from app.persistence.repositories.model_price_repository import BillingSource
 
 from ....core.errors import RequestCancelledError
 from ....core.upstream_rules import (
-    RuleEvaluationError,
     apply_param_rules,
     param_rule_layers,
 )
@@ -263,16 +262,6 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
         )
         upstream_body = apply_reasoning_intent(
             channel, upstream_body, plan.parsed_model
-        )
-    except RuleEvaluationError as exc:
-        return await _record_target_failure(
-            run,
-            UpstreamRequestError(
-                status_code=400,
-                detail=str(exc),
-                router_status_code=None,
-            ),
-            upstream_body=upstream_body,
         )
     except UpstreamRequestError as exc:
         return await _record_target_failure(run, exc, upstream_body=upstream_body)

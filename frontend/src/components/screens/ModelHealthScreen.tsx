@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import type { PAGE_SIZE_OPTIONS } from "@/components/ui/Pagination";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import { useAppTimeZone } from "@/hooks/useAppTimeZone";
 import { apiFetch, apiRequest, getApiErrorMessage } from "@/lib/api/client";
@@ -15,7 +16,6 @@ import { HealthOverview } from "./health/HealthOverview";
 import {
   type HealthHours,
   type HealthMode,
-  type PAGE_SIZE_OPTIONS,
   SEARCH_DEBOUNCE_MS,
 } from "./health/healthView";
 

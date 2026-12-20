@@ -89,4 +89,5 @@ export async function runCronjob(id: string): Promise<CronjobItem> {
   return value.cronjob;
 }
 
-import { ApiError, apiRequest, isRecord } from "./client";
+import { isRecord } from "../typeGuards";
+import { ApiError, apiRequest } from "./client";

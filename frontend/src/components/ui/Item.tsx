@@ -1,7 +1,6 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import type * as React from "react";
-import { Separator } from "@/components/ui/Separator";
 import { cn } from "@/lib/classNames";
 
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
@@ -13,20 +12,6 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
         "group/item-group flex w-full flex-col gap-section has-data-[size=sm]:gap-field has-data-[size=xs]:gap-control",
         className,
       )}
-      {...props}
-    />
-  );
-}
-
-function ItemSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof Separator>) {
-  return (
-    <Separator
-      data-slot="item-separator"
-      orientation="horizontal"
-      className={cn("my-control", className)}
       {...props}
     />
   );
@@ -145,16 +130,6 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
   );
 }
 
-function ItemActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-actions"
-      className={cn("flex min-w-0 items-center gap-control", className)}
-      {...props}
-    />
-  );
-}
-
 function ItemHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -168,28 +143,12 @@ function ItemHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-footer"
-      className={cn(
-        "flex min-w-0 basis-full flex-wrap items-center justify-between gap-control",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export {
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
-  ItemFooter,
   ItemGroup,
   ItemHeader,
   ItemMedia,
-  ItemSeparator,
   ItemTitle,
 };

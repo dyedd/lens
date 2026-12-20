@@ -2,6 +2,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import suppress
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import OperationalError
@@ -48,10 +49,8 @@ class CronjobRunner:
         if self._task is None:
             return
         self._task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await self._task
-        except asyncio.CancelledError:
-            pass
         self._task = None
         for task in self._running_tasks.values():
             task.cancel()

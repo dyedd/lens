@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .validation import text_value
+
 
 @dataclass(slots=True)
 class ChatToolCall:
@@ -143,9 +145,9 @@ class ChatToolCalls:
         previous: ChatToolCall | None = None,
     ) -> ChatToolCall:
         function = _function(value)
-        incoming_id = _text(value.get("id"))
-        incoming_type = _text(value.get("type"))
-        incoming_name = _text(function.get("name"))
+        incoming_id = text_value(value.get("id"))
+        incoming_type = text_value(value.get("type"))
+        incoming_name = text_value(function.get("name"))
         if previous is None:
             call_id = incoming_id
             call_type = incoming_type
@@ -319,10 +321,6 @@ def _arguments(value: Mapping[str, Any]) -> str:
     return arguments
 
 
-def _text(value: Any) -> str:
-    return value if isinstance(value, str) and value else ""
-
-
 def _remember_identity(state: ChatToolCall, value: Mapping[str, Any]) -> None:
     call_id = value.get("id")
     if call_id is not None and not isinstance(call_id, str):
@@ -350,8 +348,8 @@ def _remember_identity(state: ChatToolCall, value: Mapping[str, Any]) -> None:
 
 
 def _is_new_call(state: ChatToolCall, value: Mapping[str, Any]) -> bool:
-    incoming_id = _text(value.get("id"))
-    incoming_name = _text(_function(value).get("name"))
+    incoming_id = text_value(value.get("id"))
+    incoming_name = text_value(_function(value).get("name"))
     return bool(
         (state.call_id and incoming_id and state.call_id != incoming_id)
         or (state.name and incoming_name and state.name != incoming_name)

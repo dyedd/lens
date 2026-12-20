@@ -10,6 +10,7 @@ from .protocols import (
     ChannelStatus,
     ProtocolKind,
 )
+from .sites import SiteBaseUrlKind
 from .upstream_rules import HeaderRule, ParamOverrideRule
 from .validation import ContextWindow, StrictBaseModel
 
@@ -24,12 +25,9 @@ class ChannelKeyItem(StrictBaseModel):
 
 
 class ChannelDiscoveredModel(StrictBaseModel):
-    id: str = ""
     credential_id: str = ""
-    credential_name: str = ""
     model_name: str
     enabled: bool = True
-    sort_order: int = Field(default=0, ge=0)
     context_window: ContextWindow | None = None
     upstream_context_window: ContextWindow | None = None
 
@@ -37,23 +35,10 @@ class ChannelDiscoveredModel(StrictBaseModel):
 class ChannelConfig(StrictBaseModel):
     id: str
     site_id: str = ""
-    site_tags: list[str] = Field(default_factory=list)
     name: str
     protocol: ProtocolKind
     base_url: HttpUrl
-    endpoint_kind: Literal[
-        "default",
-        "openai_chat",
-        "openai_responses",
-        "openai_embedding",
-        "openai_image",
-        "anthropic",
-        "gemini",
-        "rerank",
-        "models",
-        "china",
-        "protocol",
-    ] = "default"
+    endpoint_kind: SiteBaseUrlKind = "default"
     model_list_url: HttpUrl | None = None
     api_key: str = Field(min_length=1)
     status: ChannelStatus = ChannelStatus.ENABLED

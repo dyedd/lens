@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
 
 from sqlalchemy import (
     delete,
@@ -17,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import InvalidInputError
 from app.core.model_endpoints import credential_ids_for_url
 from app.core.model_protocols import ENDPOINT_KIND_PROTOCOLS
+from app.core.time_zone import utc_now
 from app.models.sites import (
     SiteBaseUrl,
     SiteCreate,
@@ -56,10 +56,6 @@ async def bump_channel_config_revision(session: AsyncSession) -> None:
             index_elements=[SettingEntity.key], set_={"value": revision}
         )
     )
-
-
-def _naive_utc_now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _dump_rules(rules: Sequence[HeaderRule | ParamOverrideRule]) -> str:
@@ -240,7 +236,7 @@ async def upsert_site_payload(
         ).all()
     }
     previous_credential_ids = set(previous_credentials_by_id)
-    now = _naive_utc_now()
+    now = utc_now()
     site = await session.get(SiteEntity, site_id)
     if site is None:
         session.add(

@@ -118,12 +118,6 @@ class ModelGroup(StrictBaseModel):
     items: list["ModelGroupItem"] = Field(default_factory=list)
     excluded_items: list["ModelGroupItem"] = Field(default_factory=list)
 
-    _validate_param_override = field_validator("param_override")(
-        lambda value: [ParamOverrideRule.model_validate(item) for item in value]
-    )
-    _canonicalize_headers = field_validator("headers")(
-        lambda value: [HeaderRule.model_validate(item) for item in value]
-    )
     _validate_fallback_group_ids = field_validator("fallback_group_ids")(
         lambda value: _canonicalize_fallback_group_ids(value)
     )
@@ -198,12 +192,6 @@ class ModelGroupCreate(StrictBaseModel):
     items: list[ModelGroupItemInput] = Field(default_factory=list)
     excluded_items: list[ModelGroupItemInput] = Field(default_factory=list)
 
-    _validate_param_override = field_validator("param_override")(
-        lambda value: [ParamOverrideRule.model_validate(item) for item in value]
-    )
-    _canonicalize_headers = field_validator("headers")(
-        lambda value: [HeaderRule.model_validate(item) for item in value]
-    )
     _validate_fallback_group_ids = field_validator("fallback_group_ids")(
         lambda value: _canonicalize_fallback_group_ids(value)
     )
@@ -239,20 +227,6 @@ class ModelGroupUpdate(StrictBaseModel):
     )
     _canonicalize_match_regex = field_validator("match_regex")(
         _canonicalize_match_regex
-    )
-    _validate_param_override = field_validator("param_override")(
-        lambda value: (
-            [ParamOverrideRule.model_validate(item) for item in value]
-            if value is not None
-            else None
-        )
-    )
-    _canonicalize_headers = field_validator("headers")(
-        lambda value: (
-            [HeaderRule.model_validate(item) for item in value]
-            if value is not None
-            else None
-        )
     )
 
 

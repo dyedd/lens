@@ -99,7 +99,6 @@ async def handle_lens_error(request: Request, exc: LensError) -> JSONResponse:
         status_code=exc.status_code,
         error_type=exc.error_type,
         message=exc.public_message,
-        details=exc.details,
         request=request,
     )
 
@@ -115,7 +114,7 @@ async def handle_json_decode_error(
     )
 
 
-async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
     logger.exception("Unhandled API error")
     return build_error_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

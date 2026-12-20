@@ -1,12 +1,4 @@
-import {
-  ArrowDownUp,
-  Cable,
-  Check,
-  CloudDownload,
-  Plus,
-  Wand2,
-  X,
-} from "lucide-react";
+import { Cable, CloudDownload, Plus, Wand2, X } from "lucide-react";
 import {
   type FormEventHandler,
   type ReactNode,
@@ -22,14 +14,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/Dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
 import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
 import { SelectionActionBar } from "@/components/ui/SelectionActionBar";
+import { SortMenu } from "@/components/ui/SortMenu";
 import { ToolbarSearchInput } from "@/components/ui/ToolbarSearchInput";
 import { useRowSelection } from "@/hooks/useRowSelection";
 import type { ProtocolKind } from "@/lib/api/protocols";
@@ -237,40 +224,13 @@ function ChannelModelsBody({
                   },
                 ]}
               />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 px-control text-[13px] font-medium text-muted-foreground hover:text-foreground"
-                    aria-label={locale === "zh-CN" ? "排序" : "Sort"}
-                  >
-                    <ArrowDownUp className="size-3.5" />
-                    <span>
-                      {sortOptions.find((o) => o.value === sortBy)?.label ??
-                        (locale === "zh-CN" ? "排序" : "Sort")}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  className="z-[100] w-40 p-control"
-                >
-                  {sortOptions.map((option) => (
-                    <DropdownMenuItem
-                      key={option.value}
-                      className="h-7 gap-control px-control py-0 text-xs"
-                      onSelect={() => setSortBy(option.value)}
-                    >
-                      <span className="flex-1 truncate">{option.label}</span>
-                      {sortBy === option.value ? (
-                        <Check className="size-3.5 text-muted-foreground" />
-                      ) : null}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <SortMenu
+                locale={locale}
+                value={sortBy}
+                options={sortOptions}
+                onChange={setSortBy}
+                contentClassName="z-[100]"
+              />
             </div>
             <div className="flex flex-1 flex-wrap items-center justify-end gap-control">
               <ToolbarSearchInput
