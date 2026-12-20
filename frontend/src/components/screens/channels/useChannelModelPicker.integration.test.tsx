@@ -330,7 +330,7 @@ describe("channel model discovery workflow", () => {
     await clickButton("Add selected 1");
 
     expect(fetchModels).not.toHaveBeenCalled();
-    expect(findButton("OpenAI Responses")?.getAttribute("disabled")).toBe(null);
+    expect(findButton("OpenAI Chat")?.disabled).toBe(false);
     expect(findButton("Save")?.disabled).toBe(false);
     expect(screenText("model-protocols")).toBe(
       "protocol-1/credential-primary/model-from-primary:openai_chat|protocol-2/credential-primary/model-from-primary:openai_chat",

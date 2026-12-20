@@ -2,6 +2,7 @@ import {
   type Dispatch,
   type SetStateAction,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -22,9 +23,8 @@ import {
   endpointSupportsProtocol,
   rebuildProtocolConfigs,
 } from "./channelFormConversion";
-import { modelSourceKey } from "./channelModels";
+import { modelSourceKey, protocolConfigModelKey } from "./channelModels";
 import {
-  aggregateModelGroupKey,
   applyDetectedProtocols,
   buildProtocolDetectionTargets,
   captureOriginalModelProtocols,
@@ -66,9 +66,6 @@ export function useChannelModelPicker({
   const [detectionProgress, setDetectionProgress] =
     useState<ProtocolDetectionProgress | null>(null);
   const protocolController = useRef<AbortController | null>(null);
-  const detectModelProtocolsRef = useRef<(keys: string[]) => Promise<void>>(
-    async () => {},
-  );
   const [pendingAutoDetection, setPendingAutoDetection] =
     useState<ReadonlySet<string> | null>(null);
 
@@ -280,9 +277,18 @@ export function useChannelModelPicker({
       ...new Map(items.map((item) => [modelSourceKey(item), item])).values(),
     ];
     if (autoDetect) {
-      setPendingAutoDetection(
-        new Set(items.map((item) => aggregateModelGroupKey(item.model_name))),
-      );
+      const existing = captureOriginalModelProtocols(form);
+      const pending = new Set<string>();
+      for (const item of items) {
+        if (item.protocol_source && item.protocol_source !== "default")
+          continue;
+        const key = protocolConfigModelKey(
+          { id: item.protocol_config_id },
+          item,
+        );
+        if (!existing.has(key)) pending.add(key);
+      }
+      if (pending.size) setPendingAutoDetection(pending);
     }
     setForm((current) => {
       const configs = rebuildProtocolConfigs(current);
@@ -330,6 +336,7 @@ export function useChannelModelPicker({
                 enabledByCredential
                   .get(item.credential_id)
                   ?.get(item.model_name) ?? true,
+              protocolSource: item.protocol_source ?? "default",
               protocols: [item.protocol],
               modelIdsByProtocol: {},
               context_window: item.context_window,
@@ -365,7 +372,7 @@ export function useChannelModelPicker({
     return true;
   }
 
-  async function detectModelProtocols(keys: string[]) {
+  async function detectModelProtocols(keys: string[], automatic = false) {
     if (protocolController.current || !keys.length) return;
     const selected = new Set(keys);
     const { hasSelectedModel, targets } = buildProtocolDetectionTargets(
@@ -382,7 +389,9 @@ export function useChannelModelPicker({
       return;
     }
 
-    const buildPayload = createProtocolDetectionPayloadBuilder(form);
+    const buildPayload = createProtocolDetectionPayloadBuilder(
+      automatic ? { ...form, supports_model_listing: false } : form,
+    );
     const originals = captureOriginalModelProtocols(form);
     const totalProbes = targets.reduce(
       (total, target) => total + target.modelNames.length,
@@ -443,7 +452,7 @@ export function useChannelModelPicker({
                 ? current
                 : applyDetectedProtocols(
                     current,
-                    target.configId,
+                    target,
                     selected,
                     originals,
                     outcome.detectedByModel,
@@ -483,12 +492,14 @@ export function useChannelModelPicker({
     }
   }
 
-  detectModelProtocolsRef.current = detectModelProtocols;
+  const detectImported = useEffectEvent((keys: string[]) =>
+    detectModelProtocols(keys, true),
+  );
   useEffect(() => {
     if (!pendingAutoDetection?.size) return;
     const keys = [...pendingAutoDetection];
     setPendingAutoDetection(null);
-    void detectModelProtocolsRef.current(keys);
+    void detectImported(keys);
   }, [pendingAutoDetection]);
 
   return {

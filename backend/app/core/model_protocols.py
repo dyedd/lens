@@ -138,24 +138,3 @@ def chat_probe_order(
             candidates.append(hint)
     candidates.extend(_DEFAULT_CHAT_ORDER)
     return tuple(dict.fromkeys(candidates))
-
-
-def resolve_declared_protocols(
-    model_name: str,
-    *,
-    pinned: ProtocolKind | None = None,
-    declared: Iterable[ProtocolKind] = (),
-) -> tuple[ProtocolKind, ...]:
-    """Resolve protocols from explicit metadata without chat model-name assumptions."""
-    if pinned is not None:
-        return (pinned,)
-    unique_declared = tuple(dict.fromkeys(declared))
-    non_chat_declared = tuple(
-        protocol for protocol in NON_CHAT_PROTOCOL_ORDER if protocol in unique_declared
-    )
-    if non_chat_declared:
-        return non_chat_declared
-    non_chat_protocol = non_chat_model_protocol(model_name)
-    if non_chat_protocol is not None:
-        return (non_chat_protocol,)
-    return tuple(protocol for protocol in unique_declared if protocol in CHAT_PROTOCOLS)

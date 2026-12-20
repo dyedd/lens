@@ -15,12 +15,14 @@ from ....core.model_names import (
 )
 from ....core.model_protocols import (
     ENDPOINT_KIND_PROTOCOLS,
+    NON_CHAT_PROTOCOL_ORDER,
+    non_chat_model_protocol,
     parse_declared_protocols,
-    resolve_declared_protocols,
 )
 from ....core.upstream_rules import request_rule_context
 from ....models.channels import ChannelConfig
 from ....models.protocols import ProtocolKind
+from ....models.site_model_test import ProtocolSource
 from ....models.sites import SiteBaseUrlKind
 from ....models.upstream_rules import UpstreamHeadersConfig
 from ...upstream_request import (
@@ -64,15 +66,22 @@ def model_list_protocols(
     model: UpstreamModel,
     listing_protocol: ProtocolKind,
     endpoint_kind: SiteBaseUrlKind,
-) -> tuple[ProtocolKind, ...]:
-    declared = model.protocols or (
-        (listing_protocol,) if listing_protocol in NATIVE_LISTING_PROTOCOLS else ()
+) -> tuple[tuple[ProtocolKind, ...], ProtocolSource]:
+    pinned = ENDPOINT_KIND_PROTOCOLS.get(endpoint_kind)
+    if pinned is not None:
+        return (pinned,), "endpoint"
+    specialized = tuple(
+        protocol for protocol in NON_CHAT_PROTOCOL_ORDER if protocol in model.protocols
     )
-    return resolve_declared_protocols(
-        model.name,
-        pinned=ENDPOINT_KIND_PROTOCOLS.get(endpoint_kind),
-        declared=declared,
-    ) or (ProtocolKind.OPENAI_RESPONSES,)
+    if specialized:
+        return specialized, "catalog"
+    if inferred := non_chat_model_protocol(model.name):
+        return (inferred,), "name"
+    if model.protocols:
+        return model.protocols, "catalog"
+    if listing_protocol in NATIVE_LISTING_PROTOCOLS:
+        return (listing_protocol,), "catalog"
+    return (ProtocolKind.OPENAI_RESPONSES,), "default"
 
 
 async def fetch_upstream_model_list(

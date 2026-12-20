@@ -5,6 +5,7 @@ import type {
   Site,
   SiteBaseUrlKind,
   SiteCredential,
+  SiteModelFetchItem,
   SiteModelInput,
 } from "@/lib/api/sites";
 import type { Locale } from "@/lib/I18nContext";
@@ -17,8 +18,16 @@ export type FormBaseUrl = {
 };
 export type { Locale };
 
+export type ProtocolSource =
+  | SiteModelFetchItem["protocol_source"]
+  | "manual"
+  | "probe"
+  | "saved"
+  | "specialized";
+
 export type FormModel = Omit<SiteModelInput, "id" | "protocol"> & {
   protocols: ProtocolKind[];
+  protocolSource?: ProtocolSource;
   modelIdsByProtocol: Partial<Record<ProtocolKind, string>>;
 };
 
@@ -45,6 +54,7 @@ export type FormState = {
 };
 
 export type PickerModelItem = {
+  protocol_source?: SiteModelFetchItem["protocol_source"];
   protocol_config_id: string;
   credential_id: string;
   model_name: string;
@@ -74,6 +84,7 @@ export type AggregatedModelMember = {
   credentialName: string;
   credentialTitle: string;
   baseUrl: string;
+  protocolSource: ProtocolSource;
   protocols: ProtocolKind[];
 };
 

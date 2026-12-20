@@ -49,7 +49,7 @@ const endpointProtocolByKind: Partial<
 export function protocolForEndpointKind(
   kind: FormBaseUrl["kind"] | undefined,
 ): ProtocolKind {
-  return (kind && endpointProtocolByKind[kind]) ?? "openai_chat";
+  return (kind && endpointProtocolByKind[kind]) ?? "openai_responses";
 }
 
 export function credentialIdsForUrl(

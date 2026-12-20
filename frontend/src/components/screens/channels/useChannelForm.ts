@@ -177,7 +177,9 @@ export function useChannelForm(locale: Locale) {
               [protocol],
             ),
           );
-          return protocols.length ? [{ ...model, protocols }] : [];
+          return protocols.length
+            ? [{ ...model, protocols, protocolSource: "manual" as const }]
+            : [];
         }),
       })),
     }));

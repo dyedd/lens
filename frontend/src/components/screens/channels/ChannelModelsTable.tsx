@@ -24,8 +24,22 @@ import type { ProtocolKind } from "@/lib/api/protocols";
 import { parseContextWindowInput } from "@/lib/contextWindow";
 import { CredentialBadges } from "./CredentialBadges";
 import { formatBaseUrlLabel } from "./channelDisplay";
-import type { AggregatedModel, Locale } from "./channelTypes";
+import type { AggregatedModel, Locale, ProtocolSource } from "./channelTypes";
 import { ProtocolDropdown } from "./ProtocolDropdown";
+
+function sourceLabel(source: ProtocolSource, locale: Locale) {
+  const labels = {
+    default: ["默认", "Default"],
+    catalog: ["上游目录", "Catalog"],
+    endpoint: ["专用地址", "Endpoint"],
+    name: ["模型名推断", "Model name"],
+    manual: ["手动指定", "Manual"],
+    probe: ["探测成功", "Verified"],
+    saved: ["已保存", "Saved"],
+    specialized: ["目录或模型名", "Catalog or name"],
+  };
+  return labels[source][locale === "zh-CN" ? 0 : 1];
+}
 
 type Props = {
   locale: Locale;
@@ -210,6 +224,15 @@ export function ChannelModelsTable({
                       {locale === "zh-CN" ? "探测协议" : "Probe protocol"}
                     </TooltipContent>
                   </Tooltip>
+                </div>
+                <div className="mt-relationship text-xs text-muted-foreground">
+                  {Array.from(
+                    new Set(
+                      model.members.map((member) =>
+                        sourceLabel(member.protocolSource, locale),
+                      ),
+                    ),
+                  ).join(" · ")}
                 </div>
               </TableCell>
               <TableCell className="w-[128px] min-w-[128px] py-control">
@@ -420,6 +443,7 @@ function ModelKeyBadges({
           member.credentialTitle,
           showBaseUrl ? formatBaseUrlLabel(member.baseUrl) : "",
           member.protocols.join(", "),
+          sourceLabel(member.protocolSource, locale),
         ]
           .filter(Boolean)
           .join(" · "),
