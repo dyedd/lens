@@ -134,7 +134,7 @@ export function ChannelsDialogs({
             loading={picker.fetching}
             onOpenChange={onRemoteModelsOpenChange}
             onLoad={picker.discoverRemoteCatalog}
-            onImport={picker.importRemoteModels}
+            onImport={(items) => picker.importRemoteModels(items, true)}
           />
         </ChannelModelsDialog>
       ) : null}

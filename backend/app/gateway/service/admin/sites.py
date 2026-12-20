@@ -256,18 +256,18 @@ async def fetch_site_models(
             if key in seen:
                 continue
             seen.add(key)
+            protocols, source = model_list_protocols(
+                upstream_model, model_list.protocol, payload.endpoint_kind
+            )
             items.extend(
                 SiteModelFetchItem(
+                    protocol_source=source,
                     credential_id=preview["credential_id"],
                     credential_name=preview["credential_name"],
                     model_name=upstream_model.name,
                     protocol=protocol,
                 )
-                for protocol in model_list_protocols(
-                    upstream_model,
-                    model_list.protocol,
-                    payload.endpoint_kind,
-                )
+                for protocol in protocols
             )
     if not items and errors:
         raise HTTPException(

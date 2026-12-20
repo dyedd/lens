@@ -254,6 +254,7 @@ export type SiteModelFetchPayload = {
   credential_ids: string[];
 };
 export type SiteModelFetchItem = {
+  protocol_source: "endpoint" | "catalog" | "name" | "default";
   credential_id: string;
   credential_name: string;
   model_name: string;

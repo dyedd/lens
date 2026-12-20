@@ -118,12 +118,12 @@ def test_fetch_site_models_uses_selected_credentials(
         ),
     }
     assert {item["model_name"]: item["protocol"] for item in response.json()} == {
-        "shared-model": "openai_chat",
-        "only-test-a": "openai_chat",
-        "only-test-b": "openai_chat",
+        "shared-model": "openai_responses",
+        "only-test-a": "openai_responses",
+        "only-test-b": "openai_responses",
         "gpt-5-codex": "openai_chat",
-        "claude-sonnet-4-5": "openai_chat",
-        "gemini-2.5-pro": "openai_chat",
+        "claude-sonnet-4-5": "openai_responses",
+        "gemini-2.5-pro": "openai_responses",
     }
 
 
@@ -485,12 +485,12 @@ def test_fetch_site_models_protocol_baseline(
             "gpt-5-codex": ["openai_chat"],
             "deepseek-v4.1-flash": ["openai_chat"],
             "dual-model": ["openai_chat", "anthropic"],
-            "claude-sonnet-4-5": ["openai_chat"],
-            "deepseek-chat": ["openai_chat"],
-            "glm-5.3-flash": ["openai_chat"],
-            "qwen3": ["openai_chat"],
-            "kimi-k2": ["openai_chat"],
-            "gemini-2.5-pro": ["openai_chat"],
+            "claude-sonnet-4-5": ["openai_responses"],
+            "deepseek-chat": ["openai_responses"],
+            "glm-5.3-flash": ["openai_responses"],
+            "qwen3": ["openai_responses"],
+            "kimi-k2": ["openai_responses"],
+            "gemini-2.5-pro": ["openai_responses"],
             "text-embedding-3-small": ["openai_embedding"],
             "bge-reranker-v2-m3": ["rerank"],
             "gpt-image-1": ["openai_image"],
@@ -617,6 +617,7 @@ def test_detect_site_model_protocols_caches_unsupported_endpoints_on_openai_rela
     assert calls == [
         ("GET", "/v1/models", None),
         ("POST", "/v1/messages", "claude-sonnet-4-5"),
+        ("POST", "/v1/responses", "claude-sonnet-4-5"),
         ("POST", "/v1/chat/completions", "claude-sonnet-4-5"),
         ("POST", "/v1/chat/completions", "claude-opus-4-6"),
     ]
@@ -765,7 +766,7 @@ def test_detect_site_model_protocols_circuit_breakers_and_verdicts(
     assert "Too many requests" in limited_items[0]["reason"]
     assert limited_items[1]["status"] == "aborted"
     assert limited_items[1]["protocols"] == []
-    assert rate_limit_calls == ["/v1/chat/completions"]
+    assert rate_limit_calls == ["/v1/responses"]
 
     # 2. All-protocol 401 aborts the triggering and remaining models.
     auth_calls: list[str] = []
@@ -803,7 +804,7 @@ def test_detect_site_model_protocols_circuit_breakers_and_verdicts(
     )
     assert disconnected.status_code == 200, disconnected.text
     assert [item["status"] for item in disconnected.json()] == ["aborted", "aborted"]
-    assert transport_calls == ["/v1/chat/completions"]
+    assert transport_calls == ["/v1/responses"]
 
     # 4. First 504 stays inconclusive; second consecutive 504 aborts it and remaining models.
     timeout_calls: list[str] = []
@@ -948,6 +949,7 @@ def test_detect_site_model_protocols_native_404_variants_do_not_poison_endpoints
     ]
     assert echo_paths == [
         "/v1beta/models/gemini-2.5-pro:generateContent",
+        "/v1/responses",
         "/v1/chat/completions",
         "/v1/chat/completions",
     ]
@@ -1111,7 +1113,7 @@ def test_detect_site_model_protocols_multi_protocol_breaker_aborts_without_parti
     assert timeout_probe_models == [
         "dual-timeout:openai_chat",
         "dual-timeout:anthropic",
-        "slow-2:openai_chat",
+        "slow-2:openai_responses",
     ]
 
 
@@ -2859,8 +2861,8 @@ def test_model_rules_preview_save_and_sync_explicit_names(
         response = preview()
         assert response.status_code == 200, response.text
         assert {(item["model_name"], item["protocol"]) for item in response.json()} == {
-            ("private.v1", "openai_chat"),
-            ("claude-private", "openai_chat"),
+            ("private.v1", "openai_responses"),
+            ("claude-private", "openai_responses"),
         }
         assert _stored_models(client, admin_headers) == {("cred-b", "other-key")}
         save_models(response.json())
@@ -3321,6 +3323,7 @@ def test_credential_address_scopes_keep_sources_and_restrict_requests(
         ("cred-a", ["main"]),
         ("cred-b", ["claude"]),
     ]
+
     response = client.post(
         "/api/admin/backups/import",
         headers=admin_headers,
@@ -3344,6 +3347,52 @@ def test_credential_address_scopes_keep_sources_and_restrict_requests(
     assert response.json()["protocols"][0]["credential_ids"] == ["cred-a"]
     group = client.get("/api/admin/model-groups", headers=admin_headers).json()[0]
     assert {item["credential_id"] for item in group["items"]} == {"cred-a"}
+
+
+def test_detect_site_model_protocols_stops_after_first_successful_responses_probe(
+    client, admin_headers, monkeypatch
+) -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path == "/v1/responses":
+            return httpx.Response(
+                200,
+                json={
+                    "id": "resp_test",
+                    "object": "response",
+                    "status": "completed",
+                    "output": [
+                        {
+                            "id": "msg_test",
+                            "type": "message",
+                            "status": "completed",
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": "ok",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            )
+        return _json_error(500, "Unexpected fallback probe")
+
+    response = _post_protocol_detection(
+        client,
+        admin_headers,
+        monkeypatch,
+        handler,
+        ["generic-model"],
+        supports_model_listing=False,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == [_detected_entry("generic-model", "openai_responses")]
+    assert calls == ["/v1/responses"]
 
 
 @pytest.mark.parametrize("use_catalog", [False, True])

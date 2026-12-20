@@ -232,6 +232,7 @@ async def _probe_chat_model(
     tried_count = 0
     auth_failure_count = 0
     model_unavailable_reason = ""
+    auth_reason = ""
     primary_reason = ""
     fallback_reason = ""
 
@@ -296,7 +297,9 @@ async def _probe_chat_model(
                 and not any(marker in normalized_error for marker in ACL_DENIED_MARKERS)
             ):
                 auth_failure_count += 1
-            primary_reason = primary_reason or error_message
+                auth_reason = auth_reason or error_message
+            else:
+                primary_reason = primary_reason or error_message
 
     batch_state.consecutive_timeouts = 0
     if detected_protocols:
@@ -306,7 +309,7 @@ async def _probe_chat_model(
         and auth_failure_count == tried_count
         and not batch_state.has_verified_auth
     ):
-        reason = primary_reason or "Upstream rejected credentials"
+        reason = auth_reason or "Upstream rejected credentials"
         batch_state.abort_reason = reason
         return _detection_result(model_name, status="aborted", reason=reason)
 
@@ -316,6 +319,7 @@ async def _probe_chat_model(
         reason=(
             model_unavailable_reason
             or primary_reason
+            or auth_reason
             or fallback_reason
             or (
                 "All candidate protocol endpoints are unsupported on this address"

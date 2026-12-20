@@ -11,6 +11,11 @@ import { cn } from "@/lib/classNames";
 import { PROTOCOL_LIST, protocolLabel } from "@/lib/protocols";
 import type { Locale } from "./channelTypes";
 
+const upstreamProtocols: ProtocolKind[] = [
+  "openai_responses",
+  ...PROTOCOL_LIST.filter((protocol) => protocol !== "openai_responses"),
+];
+
 type Props = {
   value: ProtocolKind[];
   locale: Locale;
@@ -27,9 +32,8 @@ export function ProtocolDropdown({
   onChange,
 }: Props) {
   const selected = new Set(value);
-  const selectedLabel = PROTOCOL_LIST.filter((protocol) =>
-    selected.has(protocol),
-  )
+  const selectedLabel = upstreamProtocols
+    .filter((protocol) => selected.has(protocol))
     .map((protocol) => protocolLabel(protocol, locale))
     .join(", ");
 
@@ -79,7 +83,7 @@ export function ProtocolDropdown({
         align="start"
         className="z-[100] w-72 gap-0 p-relationship"
       >
-        {PROTOCOL_LIST.map((protocol) => (
+        {upstreamProtocols.map((protocol) => (
           <Button
             key={protocol}
             type="button"

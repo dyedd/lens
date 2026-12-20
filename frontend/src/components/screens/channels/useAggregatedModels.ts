@@ -91,6 +91,7 @@ export function useAggregatedModels(
           credentialTitle: names.title,
           baseUrl,
           protocols: model.protocols,
+          protocolSource: model.protocolSource ?? "saved",
         });
         group.testKey ??= memberKey;
       }

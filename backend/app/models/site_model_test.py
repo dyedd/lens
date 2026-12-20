@@ -63,7 +63,11 @@ class SiteModelFetchRequest(StrictBaseModel):
         return {key: value for key, value in converted.items() if key != "base_urls"}
 
 
+ProtocolSource = Literal["endpoint", "catalog", "name", "default"]
+
+
 class SiteModelFetchItem(StrictBaseModel):
+    protocol_source: ProtocolSource
     credential_id: str
     credential_name: str = ""
     model_name: str

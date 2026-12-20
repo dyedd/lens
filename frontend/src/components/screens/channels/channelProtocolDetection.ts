@@ -17,7 +17,13 @@ import {
   aggregateModelGroupKey,
   protocolConfigModelKey,
 } from "./channelModels";
-import type { FormState, Locale } from "./channelTypes";
+import type {
+  FormModel,
+  FormProtocolConfig,
+  FormState,
+  Locale,
+  ProtocolSource,
+} from "./channelTypes";
 
 export const PROTOCOL_DETECTION_CHUNK_SIZE = 10;
 
@@ -48,6 +54,17 @@ export type ProtocolDetectionToast = {
   description?: string;
 };
 
+function isSelected(
+  selected: ReadonlySet<string>,
+  config: FormProtocolConfig,
+  model: FormModel,
+) {
+  return (
+    selected.has(aggregateModelGroupKey(model.model_name)) ||
+    selected.has(protocolConfigModelKey(config, model))
+  );
+}
+
 export function buildProtocolDetectionTargets(
   form: FormState,
   selectedKeys: ReadonlySet<string>,
@@ -70,7 +87,7 @@ export function buildProtocolDetectionTargets(
     const targetByCredential = new Map<string, ProtocolDetectionTarget>();
 
     for (const model of config.models) {
-      if (!selectedKeys.has(aggregateModelGroupKey(model.model_name))) {
+      if (!isSelected(selectedKeys, config, model)) {
         continue;
       }
       hasSelectedModel = true;
@@ -84,9 +101,10 @@ export function buildProtocolDetectionTargets(
       ) {
         continue;
       }
-      // Probe each (base_url, model_name) once even when bound to multiple credentials.
-      if (seenModels.has(modelName)) continue;
-      seenModels.add(modelName);
+      if (selectedKeys.has(aggregateModelGroupKey(model.model_name))) {
+        if (seenModels.has(modelName)) continue;
+        seenModels.add(modelName);
+      }
 
       let target = targetByCredential.get(entry.credential.id);
       if (!target) {
@@ -193,7 +211,7 @@ export function parseProtocolDetectionChunk(
 
 export function applyDetectedProtocols(
   current: FormState,
-  configId: string,
+  target: ProtocolDetectionTarget,
   selectedKeys: ReadonlySet<string>,
   originalProtocols: ReadonlyMap<string, ProtocolKind[]>,
   detectedByModel: ReadonlyMap<string, ProtocolKind[]>,
@@ -201,11 +219,15 @@ export function applyDetectedProtocols(
   const next: FormState = {
     ...current,
     protocolConfigs: current.protocolConfigs.map((config) => {
-      if (config.id !== configId) return config;
+      if (config.id !== target.configId) return config;
       return {
         ...config,
         models: config.models.map((model) => {
-          if (!selectedKeys.has(aggregateModelGroupKey(model.model_name))) {
+          if (
+            !selectedKeys.has(aggregateModelGroupKey(model.model_name)) &&
+            (model.credential_id !== target.credential.id ||
+              !selectedKeys.has(protocolConfigModelKey(config, model)))
+          ) {
             return model;
           }
           const original = originalProtocols.get(
@@ -220,7 +242,20 @@ export function applyDetectedProtocols(
           ) {
             return model;
           }
-          return { ...model, protocols };
+          const source: ProtocolSource = ![
+            "default",
+            "china",
+            "protocol",
+          ].includes(target.endpointKind)
+            ? "endpoint"
+            : protocols.some((protocol) =>
+                  ["openai_embedding", "openai_image", "rerank"].includes(
+                    protocol,
+                  ),
+                )
+              ? "specialized"
+              : "probe";
+          return { ...model, protocols, protocolSource: source };
         }),
       };
     }),
