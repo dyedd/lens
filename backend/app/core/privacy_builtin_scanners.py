@@ -53,6 +53,7 @@ _KV_VALUE_DELIMITERS = tuple(
     dict.fromkeys((*_KV_REGEX_WHITESPACE_CHARS, *_KV_PRINTABLE_VALUE_DELIMITERS))
 )
 _KV_VALUE_DELIMITER_CHARS = frozenset(_KV_VALUE_DELIMITERS)
+_KV_REGEX_WHITESPACE_PATTERN = regex.compile(r"\s", regex.VERSION1)
 _KV_PLAIN_REJECT_KEYWORDS = (
     "true",
     "false",
@@ -215,19 +216,25 @@ def _match_quoted_value(text: str, quote_index: int) -> tuple[int, int] | None:
     text_length = len(text)
     cursor = content_start
     while cursor < text_length:
-        character = text[cursor]
-        if character == "\\":
-            if cursor + 1 >= text_length or text[cursor + 1] == "\n":
-                return None
-            cursor += 2
-            continue
-        if character == quote:
-            if cursor == content_start:
-                return None
-            return (content_start, cursor)
-        if character in "\r\n":
+        special_positions = [
+            position
+            for character in (quote, "\\", "\r", "\n")
+            if (position := text.find(character, cursor)) >= 0
+        ]
+        if not special_positions:
             return None
-        cursor += 1
+        special_index = min(special_positions)
+        character = text[special_index]
+        if character == quote:
+            if special_index == content_start:
+                return None
+            return (content_start, special_index)
+        if character == "\\":
+            if special_index + 1 >= text_length or text[special_index + 1] == "\n":
+                return None
+            cursor = special_index + 2
+            continue
+        return None
     return None
 
 
@@ -239,14 +246,10 @@ def _is_rejected_plain_value(text: str, position: int) -> bool:
     if first_character == "$":
         return True
     if first_character == "<":
-        cursor = position + 1
-        while (
-            cursor < text_length
-            and text[cursor] not in _KV_REGEX_WHITESPACE_CHARS
-            and text[cursor] != ">"
-        ):
-            cursor += 1
-        return cursor > position + 1 and cursor < text_length and text[cursor] == ">"
+        closing = text.find(">", position + 1)
+        if closing <= position + 1:
+            return False
+        return _KV_REGEX_WHITESPACE_PATTERN.search(text, position + 1, closing) is None
     for keyword in _KV_PLAIN_REJECT_KEYWORDS:
         keyword_end = position + len(keyword)
         if text[position:keyword_end].casefold() == keyword and (
@@ -322,6 +325,13 @@ def _valid_personal(kind: str, value: str) -> bool:
     raise ValueError(f"Unknown personal scan kind: {kind}")
 
 
+def _check_iteration_budget(
+    iteration: int, rule_source: str, check_budget: CheckBudget
+) -> None:
+    if iteration % _KV_ITERATION_BUDGET_STEP == 0:
+        check_budget(rule_source)
+
+
 def _scan_private_keys(
     text: str,
     emit: EmitSpan,
@@ -335,7 +345,10 @@ def _scan_private_keys(
         return
     position = 0
     text_length = len(text)
+    iterations = 0
     while position < text_length:
+        iterations += 1
+        _check_iteration_budget(iterations, "builtin:private_keys", check_budget)
         begin_match = _PRIVATE_KEY_BEGIN_PATTERN.search(text, position)
         if begin_match is None:
             return
@@ -355,7 +368,8 @@ def _scan_prefixed_keys(
 ) -> None:
     if prefix not in text:
         return
-    for match in pattern.finditer(text):
+    for iteration, match in enumerate(pattern.finditer(text), start=1):
+        _check_iteration_budget(iteration, "builtin:api_keys", check_budget)
         emit(match.start(), match.end(), "secrets", "key")
 
 
@@ -379,7 +393,10 @@ def _scan_api_keys(
         for prefix, pattern in _API_KEY_UNDERSCORE_PATTERNS:
             _scan_prefixed_keys(text, prefix, pattern, emit, check_budget)
         if any(prefix in text for prefix in _API_KEY_GH_PREFIXES):
-            for match in _API_KEY_GH_PATTERN.finditer(text):
+            for iteration, match in enumerate(
+                _API_KEY_GH_PATTERN.finditer(text), start=1
+            ):
+                _check_iteration_budget(iteration, "builtin:api_keys", check_budget)
                 emit(match.start(), match.end(), "secrets", "key")
     if "A" in text:
         for prefix, pattern in _API_KEY_UPPER_A_PATTERNS:
@@ -456,7 +473,10 @@ def _scan_connection_urls(
 ) -> None:
     if "://" not in text or "@" not in text:
         return
-    for match in _CONNECTION_URL_BODY_PATTERN.finditer(text):
+    for iteration, match in enumerate(
+        _CONNECTION_URL_BODY_PATTERN.finditer(text), start=1
+    ):
+        _check_iteration_budget(iteration, "builtin:connection_urls", check_budget)
         if not _has_valid_url_scheme(text, match.start()):
             continue
         secret_start, secret_end = match.span("secret")
@@ -568,7 +588,8 @@ def _scan_emails(
 ) -> None:
     if "@" not in text or "." not in text:
         return
-    for match in _EMAIL_DOMAIN_PATTERN.finditer(text):
+    for iteration, match in enumerate(_EMAIL_DOMAIN_PATTERN.finditer(text), start=1):
+        _check_iteration_budget(iteration, "builtin:email", check_budget)
         at_position = match.start()
         if at_position == 0:
             continue
@@ -587,12 +608,14 @@ def _scan_phones(
     check_budget: CheckBudget,
 ) -> None:
     if "1" in text and any(digit in text for digit in _CN_MOBILE_SECOND_DIGITS):
-        for match in _CN_PHONE_PATTERN.finditer(text):
+        for iteration, match in enumerate(_CN_PHONE_PATTERN.finditer(text), start=1):
+            _check_iteration_budget(iteration, "builtin:phone", check_budget)
             match_start, match_end = match.span()
             if _valid_personal("phone", text[match_start:match_end]):
                 emit(match_start, match_end, "personal", "phone")
     if "+" in text:
-        for match in _INTL_PHONE_PATTERN.finditer(text):
+        for iteration, match in enumerate(_INTL_PHONE_PATTERN.finditer(text), start=1):
+            _check_iteration_budget(iteration, "builtin:phone", check_budget)
             match_start, match_end = match.span()
             if _valid_personal("phone", text[match_start:match_end]):
                 emit(match_start, match_end, "personal", "phone")
@@ -604,7 +627,8 @@ def _scan_identities(
     check_budget: CheckBudget,
 ) -> None:
     text_length = len(text)
-    for match in _IDENTITY_DIGITS_PATTERN.finditer(text):
+    for iteration, match in enumerate(_IDENTITY_DIGITS_PATTERN.finditer(text), start=1):
+        _check_iteration_budget(iteration, "builtin:identity", check_budget)
         match_start, match_end = match.span()
         if text[match_start] == "0":
             continue
@@ -629,14 +653,18 @@ def _scan_cards(
     emit: EmitSpan,
     check_budget: CheckBudget,
 ) -> None:
-    for match in _CARD_CONTIGUOUS_PATTERN.finditer(text):
+    for iteration, match in enumerate(_CARD_CONTIGUOUS_PATTERN.finditer(text), start=1):
+        _check_iteration_budget(iteration, "builtin:card", check_budget)
         match_start, match_end = match.span()
         if match_end - match_start <= _MAX_PLAIN_CARD_DIGITS and _valid_personal(
             "card", text[match_start:match_end]
         ):
             emit(match_start, match_end, "personal", "card")
     if " " in text or "-" in text:
-        for match in _CARD_GROUPED_PATTERN.finditer(text):
+        for iteration, match in enumerate(
+            _CARD_GROUPED_PATTERN.finditer(text), start=1
+        ):
+            _check_iteration_budget(iteration, "builtin:card", check_budget)
             match_start, match_end = match.span()
             if _valid_personal("card", text[match_start:match_end]):
                 emit(match_start, match_end, "personal", "card")
