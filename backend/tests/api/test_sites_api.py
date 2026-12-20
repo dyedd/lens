@@ -128,7 +128,7 @@ def test_site_save_rejects_protocol_config_from_another_site(
 def test_site_changes_reach_other_gateway_instance(
     client, peer_client, admin_headers, create_site_group_and_key, monkeypatch
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     site, _, key = create_site_group_and_key()
     headers = gateway_headers(key)

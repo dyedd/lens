@@ -3,9 +3,8 @@ from __future__ import annotations
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from lens_backend.service.app_state import TASK_VERSION_CHECK, AppState
 from sqlalchemy.exc import OperationalError
-
-from app.gateway.service.app_state import TASK_VERSION_CHECK, AppState
 
 
 def test_invalid_time_zone_settings_return_bad_request(

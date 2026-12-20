@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Protocol
+
+from lens_gateway.core.runtime_channel_ids import split_runtime_channel_id
+from lens_gateway.models.protocols import RequestLogLifecycleStatus
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.models.settings import RuntimeSettings
+
+
+class GatewayKeyPort(Protocol):
+    async def adjust_spend(
+        self, session: AsyncSession, gateway_key_id: str | None, delta: float
+    ) -> None: ...
+
+    async def remarks_by_id(
+        self, session: AsyncSession, key_ids: list[str | None]
+    ) -> dict[str, str]: ...
+
+
+class SettingsPort(Protocol):
+    async def get_runtime_settings(self) -> RuntimeSettings: ...
+
+
+REQUEST_LOG_RUNNING_STATUSES = (
+    RequestLogLifecycleStatus.CONNECTING.value,
+    RequestLogLifecycleStatus.STREAMING.value,
+)
+REQUEST_LOG_HEALTH_STATUSES = (
+    RequestLogLifecycleStatus.SUCCEEDED.value,
+    RequestLogLifecycleStatus.FAILED.value,
+)
+REQUEST_LOG_TERMINAL_STATUSES = (
+    *REQUEST_LOG_HEALTH_STATUSES,
+    RequestLogLifecycleStatus.CANCELLED.value,
+)
+REQUEST_LOG_MODEL_FAMILY_PREFIXES: dict[str, tuple[str, ...]] = {
+    "openai": ("gpt-", "o1", "o3", "o4", "chatgpt", "openai", "text-embedding"),
+    "claude": ("claude", "anthropic"),
+    "gemini": ("gemini", "gemma", "google"),
+    "deepseek": ("deepseek",),
+    "qwen": ("qwen", "qwq", "alibaba"),
+    "kimi": ("moonshot", "kimi"),
+    "glm": ("glm", "chatglm", "zhipu", "z-ai", "zai-"),
+    "minimax": ("minimax", "abab", "minmax"),
+}
+
+
+def group_channel_ids_by_protocol_config(
+    channel_ids: Iterable[str | None],
+) -> dict[str, list[str]]:
+    channels_by_protocol_config: dict[str, list[str]] = {}
+    seen_channel_ids: set[str] = set()
+
+    for raw_channel_id in channel_ids:
+        channel_id = raw_channel_id.strip() if isinstance(raw_channel_id, str) else ""
+        if not channel_id or channel_id in seen_channel_ids:
+            continue
+        seen_channel_ids.add(channel_id)
+
+        parsed = split_runtime_channel_id(channel_id)
+        protocol_config_id = parsed[0] if parsed is not None else channel_id
+        channels_by_protocol_config.setdefault(protocol_config_id, []).append(
+            channel_id
+        )
+
+    return channels_by_protocol_config

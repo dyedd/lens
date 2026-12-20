@@ -28,7 +28,10 @@ pnpm preview
 | `docs/reference/` | 参数级参考手册（环境变量、网关设置键、冷却公式、隐私规则字段与限额） |
 | `docs/development/` | 面向贡献者与深度用户：环境搭建（`setup.md`）、系统设计（`architecture.md`）、工作流（`workflow.md`）、源码解析（`source-guide.md`）、文档维护（`documentation.md`） |
 | `docs/diagrams/` 与 `docs/public/images/` | 机制图 Mermaid 源文件与导出的 SVG，以及控制台脱敏截图 |
-| `docs/public/version.txt` | 与 `backend/app/__init__.py` 同步的源码版本号 |
+| `VERSION.txt` | 统一 Release 版本源（当前 `0.2.21`），发版脚本从此文件递增版本 |
+| `backend/src/lens_backend/VERSION.txt` | 应用/demo 版本源（当前 `0.2.21`，与根目录 Release 版本同步），后端 API、版本检测、备份导出与 User-Agent 使用该版本 |
+| `packages/lens-gateway/src/lens_gateway/VERSION.txt` | PyPI 包 `lens-gateway` 版本源（当前 `0.2.21`） |
+| `docs/public/version.txt` | 与 `backend/src/lens_backend/VERSION.txt` 同步的应用版本号 |
 | `docs/.vitepress/config.ts` | 导航栏、侧边栏、本地中文分词搜索与 Pages 基础路径配置 |
 
 新增文档页面时，记得同步更新 `docs/.vitepress/config.ts` 的 `sidebar` 并在首页 `docs/index.md` 或相关页面补充链接。
@@ -49,4 +52,4 @@ pnpm preview
 - **与应用 CI 的隔离（`.github/workflows/build.yml`）**：
   - 当提交仅修改 `docs/**`、`*.md`、`screenshots/**` 或 `.github/workflows/docs.yml` 时，CI 会自动跳过后端测试、前端构建与 Docker 镜像任务；
   - 每天 UTC `03:00` 检查的自动发版工作流（`release.yml`）也只统计应用代码提交数（累计 5 个应用提交触发自动发版），纯文档提交不计入。
-- **版本同步工具**：发版脚本使用 `uv run --no-sync python scripts/bump_version.py` 同步更新 `backend/app/__init__.py` 与 `docs/public/version.txt`（支持 `--dry-run` 预演）。
+- **版本同步工具**：发版脚本使用 `uv run --no-sync python scripts/bump_version.py` 从根目录 `VERSION.txt` 递增统一 Release 版本，并同步更新 `backend/src/lens_backend/VERSION.txt` 与 `docs/public/version.txt`；只有传入 `--package-changed` 时才同时更新 `packages/lens-gateway/src/lens_gateway/VERSION.txt`（支持 `--dry-run` 预演）。`release.yml` 通过比较上个可达 `v*` tag 与 `HEAD` 的 `packages/lens-gateway/` 差异决定是否传入 `--package-changed`：只改前端/后端时应用 Release 版本递增而 `lens-gateway` 包版本保持不变，核心包有改动时两者同步为新版本。

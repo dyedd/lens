@@ -67,12 +67,12 @@ jobs:
         run: uv sync --locked
 
       - name: Compile backend
-        run: python -m compileall -q backend/app backend/tests scripts
+        run: python -m compileall -q packages/lens-gateway/src backend/src backend/tests scripts
 
       - name: Lint backend
         run: |
-          uv run --no-sync ruff check backend
-          uv run --no-sync ruff format --check backend
+          uv run --no-sync ruff check packages/lens-gateway backend scripts
+          uv run --no-sync ruff format --check packages/lens-gateway backend scripts
 
       - name: Test backend
         run: uv run --no-sync python -m pytest backend/tests -q --confcutdir=backend/tests -n auto --dist worksteal
@@ -81,9 +81,32 @@ jobs:
         env:
           LENS_DATABASE_URL: sqlite+aiosqlite:///${{ runner.temp }}/lens-ci.db
         run: |
-          uv run --no-sync python -m app.cli db upgrade
-          cd backend && uv run --no-sync python -m alembic check && cd ..
-          uv run --no-sync python -m app.cli db current
+          uv run --no-sync lens db upgrade
+          uv run --no-sync lens db check
+          uv run --no-sync lens db current
+
+      - name: Build workspace distributions
+        run: |
+          uv build --package lens-gateway --out-dir dist
+          uv build --package lens-backend --out-dir dist
+          uv run --no-sync python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          gateway = next(Path("dist").glob("lens_gateway-*.whl"))
+          gateway_names = set(ZipFile(gateway).namelist())
+          assert "lens_gateway/VERSION.txt" in gateway_names
+          assert not any(name.startswith("lens_gateway/alembic") for name in gateway_names)
+          assert not any(name.startswith("lens_gateway/persistence") for name in gateway_names)
+
+          backend = next(Path("dist").glob("lens_backend-*.whl"))
+          backend_names = set(ZipFile(backend).namelist())
+          assert "lens_backend/VERSION.txt" in backend_names
+          assert "lens_backend/alembic.ini" in backend_names
+          assert any(
+              name.startswith("lens_backend/alembic/versions/") for name in backend_names
+          )
+          PY
 
   frontend:
     needs: changes
@@ -94,7 +117,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: frontend
+        working-directory: front
 
     steps:
       - uses: actions/checkout@v5
@@ -107,7 +130,7 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
+          cache-dependency-path: front/pnpm-lock.yaml
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile

@@ -11,18 +11,17 @@ import httpx
 import pytest
 from conftest import gateway_headers, run_async, valid_site_payload
 from fastapi.testclient import TestClient
-
-from app.core.privacy_rules import PrivacyDetector, PrivacyError
-from app.gateway.service.app_state import AppState
-from app.gateway.service.privacy_context import PrivacyContext
-from app.gateway.service.proxy import proxy_upstream
-from app.gateway.service.runtime_types import RequestDeadline
-from app.gateway.service.streaming.capture import StreamCapture
-from app.gateway.service.streaming.privacy import restore_privacy_stream
-from app.gateway.upstream_request import UpstreamRequest
-from app.models.privacy import PrivacyConfig
-from app.models.protocols import ProtocolKind
-from app.models.settings import SettingItem
+from lens_backend.models.settings import SettingItem
+from lens_backend.service.app_state import AppState
+from lens_backend.service.privacy_context import PrivacyContext
+from lens_backend.service.proxy import proxy_upstream
+from lens_backend.service.runtime_types import RequestDeadline
+from lens_backend.service.streaming.capture import StreamCapture
+from lens_backend.service.streaming.privacy import restore_privacy_stream
+from lens_backend.upstream_request import UpstreamRequest
+from lens_gateway.core.privacy_rules import PrivacyDetector, PrivacyError
+from lens_gateway.models.privacy import PrivacyConfig
+from lens_gateway.models.protocols import ProtocolKind
 
 EMAIL = "person@example.test"
 SECRET = "sk-proj-" + "a1b2c3d4" * 5
@@ -271,7 +270,7 @@ def test_incomplete_stream_log_preserves_captured_content(
     _, _, key = create_site_group_and_key()
     if failure == "truncated":
         monkeypatch.setattr(
-            "app.gateway.service.streaming.capture._STREAM_CONTENT_CAPTURE_LIMIT_BYTES",
+            "lens_backend.service.streaming.capture._STREAM_CONTENT_CAPTURE_LIMIT_BYTES",
             100,
         )
 
@@ -2545,7 +2544,7 @@ def test_custom_regex_timeout_returns_exact_privacy_error_and_sanitized_log(
     monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
     sentinel = "SENTINEL_PRIVATE_TOKEN_9988"
     payload_text = f"{sentinel} " + "a" * 100_000 + "!"
-    with caplog.at_level(logging.WARNING, logger="app.core.privacy_rules"):
+    with caplog.at_level(logging.WARNING, logger="lens_gateway.core.privacy_rules"):
         response = client.post(
             "/v1/chat/completions",
             headers=gateway_headers(key),
@@ -2571,7 +2570,7 @@ def test_custom_regex_timeout_returns_exact_privacy_error_and_sanitized_log(
     messages = [
         record.getMessage()
         for record in caplog.records
-        if record.name == "app.core.privacy_rules"
+        if record.name == "lens_gateway.core.privacy_rules"
     ]
     assert any(
         "rule=custom:0" in message

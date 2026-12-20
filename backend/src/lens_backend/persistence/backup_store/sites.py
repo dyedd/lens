@@ -1,0 +1,246 @@
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+
+from lens_gateway.core.errors import InvalidInputError
+from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
+from lens_gateway.models.sites import (
+    SiteConfig,
+    SiteCredentialInput,
+)
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.persistence.backup_store.serialize import parse_optional_datetime
+from lens_backend.persistence.channel_store import bump_channel_config_revision
+from lens_backend.persistence.channel_store.mapping import load_sites
+from lens_backend.persistence.entities import (
+    SiteBaseUrlEntity,
+    SiteCredentialEntity,
+    SiteCredentialRateEntity,
+    SiteDiscoveredModelEntity,
+    SiteEntity,
+    SiteProtocolConfigEntity,
+)
+from lens_backend.persistence.group_rule_codec import dump_rules
+from lens_backend.persistence.site_loader import (
+    credential_ids_for_url,
+    credential_pairs,
+)
+
+__all__ = ["load_sites", "replace_sites"]
+
+
+async def replace_sites(
+    session: AsyncSession, sites: list[SiteConfig]
+) -> tuple[set[str], set[tuple[str, str, str]]]:
+    await session.execute(delete(SiteCredentialRateEntity))
+    await session.execute(delete(SiteDiscoveredModelEntity))
+    await session.execute(delete(SiteProtocolConfigEntity))
+    await session.execute(delete(SiteCredentialEntity))
+    await session.execute(delete(SiteBaseUrlEntity))
+    await session.execute(delete(SiteEntity))
+
+    site_ids: set[str] = set()
+    site_names: set[str] = set()
+    protocol_config_ids: set[str] = set()
+    credential_ids: set[str] = set()
+    model_keys: set[tuple[str, str, str]] = set()
+    base_url_ids: set[str] = set()
+    model_ids: set[str] = set()
+
+    for site in sites:
+        if site.id in site_ids:
+            raise InvalidInputError(f"Duplicate site id in backup: {site.id}")
+        if site.name in site_names:
+            raise InvalidInputError(f"Duplicate site name in backup: {site.name}")
+        site_ids.add(site.id)
+        site_names.add(site.name)
+        session.add(
+            SiteEntity(
+                id=site.id,
+                name=site.name,
+                enabled=int(site.enabled),
+                supports_model_listing=int(site.supports_model_listing),
+                tags_json=json.dumps(site.tags, ensure_ascii=True),
+                updated_at=parse_optional_datetime(site.updated_at)
+                or datetime.now(UTC).replace(tzinfo=None),
+                headers_json=dump_rules(site.headers),
+                proxy_mode=site.proxy_mode.value,
+                channel_proxy=site.channel_proxy,
+                param_override=dump_rules(site.param_override),
+            )
+        )
+        site_base_url_ids: set[str] = set()
+        site_base_url_kinds: set[str] = set()
+        rate_configs: dict[str, SiteCredentialInput] = {}
+
+        for base_url in site.base_urls:
+            if base_url.id in base_url_ids:
+                raise InvalidInputError(
+                    f"Duplicate base url id in backup: {base_url.id}"
+                )
+            base_url_ids.add(base_url.id)
+            site_base_url_ids.add(base_url.id)
+            if (
+                base_url.kind in {"default", "models"}
+                and base_url.kind in site_base_url_kinds
+            ):
+                raise InvalidInputError(
+                    f"Duplicate endpoint purpose in backup site {site.name}: {base_url.kind}"
+                )
+            site_base_url_kinds.add(base_url.kind)
+            session.add(
+                SiteBaseUrlEntity(
+                    id=base_url.id,
+                    site_id=site.id,
+                    url=str(base_url.url),
+                    sort_order=base_url.sort_order,
+                    kind=base_url.kind,
+                )
+            )
+
+        for credential in site.credentials:
+            if credential.id in credential_ids:
+                raise InvalidInputError(
+                    f"Duplicate credential id in backup: {credential.id}"
+                )
+            rate_config = SiteCredentialInput.model_validate(
+                {
+                    "id": credential.id,
+                    "name": credential.name,
+                    "api_key": credential.api_key,
+                    "base_url_ids": credential.base_url_ids,
+                    "rate_source": credential.rate_source,
+                    "rate_protocol_config_id": credential.rate_protocol_config_id,
+                    "rate_group": credential.rate_group,
+                }
+            )
+            rate_configs[credential.id] = rate_config
+            if (
+                credential.base_url_ids is not None
+                and not set(credential.base_url_ids) <= site_base_url_ids
+            ):
+                raise InvalidInputError(
+                    "Credential base URL not found in backup site "
+                    f"{site.name}: {credential.id}"
+                )
+            credential_ids.add(credential.id)
+            session.add(
+                SiteCredentialEntity(
+                    id=credential.id,
+                    site_id=site.id,
+                    name=credential.name,
+                    api_key=credential.api_key,
+                    sort_order=credential.sort_order,
+                    base_url_ids_json=(
+                        json.dumps(credential.base_url_ids)
+                        if credential.base_url_ids is not None
+                        else None
+                    ),
+                )
+            )
+
+        seen_url_ids: set[str] = set()
+        credential_bindings = credential_pairs(site.credentials)
+        bound_credential_ids_by_protocol: dict[str, set[str]] = {}
+        for protocol_config in site.protocols:
+            if protocol_config.id in protocol_config_ids:
+                raise InvalidInputError(
+                    f"Duplicate protocol config id in backup: {protocol_config.id}"
+                )
+            protocol_config_ids.add(protocol_config.id)
+            if protocol_config.base_url_id not in site_base_url_ids:
+                raise InvalidInputError(
+                    "Protocol config base URL not found in backup site "
+                    f"{site.name}: {protocol_config.base_url_id}"
+                )
+            if protocol_config.base_url_id in seen_url_ids:
+                raise InvalidInputError(
+                    "Duplicate protocol config for backup base URL "
+                    f"{protocol_config.base_url_id}"
+                )
+            seen_url_ids.add(protocol_config.base_url_id)
+            bound_credential_ids = set(
+                credential_ids_for_url(credential_bindings, protocol_config.base_url_id)
+            )
+            bound_credential_ids_by_protocol[protocol_config.id] = bound_credential_ids
+            session.add(
+                SiteProtocolConfigEntity(
+                    id=protocol_config.id,
+                    site_id=site.id,
+                    base_url_id=protocol_config.base_url_id,
+                    protocols_json=json.dumps(
+                        [protocol.value for protocol in protocol_config.protocols],
+                        ensure_ascii=True,
+                    ),
+                )
+            )
+
+            for model in protocol_config.models:
+                if model.id in model_ids:
+                    raise InvalidInputError(
+                        f"Duplicate discovered model id in backup: {model.id}"
+                    )
+                model_ids.add(model.id)
+                if (
+                    not model.credential_id
+                    or model.credential_id not in bound_credential_ids
+                ):
+                    raise InvalidInputError(
+                        "Discovered model credential not found in backup site "
+                        f"{site.name}: {model.credential_id}"
+                    )
+                if model.protocol is None:
+                    raise InvalidInputError(
+                        "Discovered model protocol not found in backup site "
+                        f"{site.name}: {model.model_name}"
+                    )
+                model_keys.add(
+                    (
+                        compose_runtime_channel_id(protocol_config.id, model.protocol),
+                        model.credential_id,
+                        model.model_name,
+                    )
+                )
+                session.add(
+                    SiteDiscoveredModelEntity(
+                        id=model.id,
+                        protocol_config_id=protocol_config.id,
+                        credential_id=model.credential_id,
+                        model_name=model.model_name,
+                        enabled=1 if model.enabled else 0,
+                        sort_order=model.sort_order,
+                        protocol=model.protocol.value,
+                        context_window=model.context_window,
+                        upstream_context_window=model.upstream_context_window,
+                    )
+                )
+        for credential in site.credentials:
+            rate_config = rate_configs[credential.id]
+            if rate_config.rate_source == "none":
+                continue
+            bound_ids = bound_credential_ids_by_protocol.get(
+                rate_config.rate_protocol_config_id
+            )
+            if bound_ids is None or credential.id not in bound_ids:
+                raise InvalidInputError(
+                    "Credential rate protocol config not found in backup site "
+                    f"{site.name}: {rate_config.rate_protocol_config_id}"
+                )
+            session.add(
+                SiteCredentialRateEntity(
+                    credential_id=credential.id,
+                    protocol_config_id=rate_config.rate_protocol_config_id,
+                    source=rate_config.rate_source,
+                    group_name=rate_config.rate_group,
+                    multiplier=None,
+                    observed_at=None,
+                    last_synced_at=None,
+                    last_error="",
+                )
+            )
+
+    await bump_channel_config_revision(session)
+    return protocol_config_ids, model_keys

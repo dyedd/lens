@@ -238,7 +238,7 @@ def test_responses_custom_and_namespaced_tools_round_trip(
     target,
     stream,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, target)
     sent: list[dict[str, Any]] = []
@@ -386,7 +386,7 @@ def test_structured_output_and_reasoning_effort_survive_conversion(
     source,
     target,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, target)
     sent: list[dict[str, Any]] = []
@@ -460,7 +460,7 @@ def test_structured_output_and_reasoning_effort_survive_conversion(
 def test_forced_tools_keep_parallel_calls_disabled(
     client, monkeypatch, create_site, create_model_group, create_gateway_key, source
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, "anthropic")
     sent: list[dict[str, Any]] = []
@@ -534,7 +534,7 @@ def test_forced_tools_keep_parallel_calls_disabled(
 def test_namespaced_tool_collisions_are_rejected_before_upstream(
     client, monkeypatch, create_site, create_model_group, create_gateway_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, "openai_chat")
     sent: list[dict[str, Any]] = []

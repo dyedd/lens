@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import json
+import secrets
+import uuid
+from datetime import (
+    UTC,
+    datetime,
+)
+
+from lens_gateway.core.errors import InvalidInputError, ResourceNotFoundError
+from sqlalchemy import (
+    case,
+    select,
+    update,
+)
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from lens_backend.core.time_zone import format_utc_timestamp, utc_now
+from lens_backend.models.gateway_keys import (
+    GatewayApiKey,
+    GatewayApiKeyCreate,
+    GatewayApiKeyUpdate,
+)
+from lens_backend.persistence.entities import GatewayApiKeyEntity
+from lens_backend.persistence.json_columns import load_allowed_models
+
+GATEWAY_API_KEY_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+class GatewayApiKeyRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def list_gateway_api_keys(self) -> list[GatewayApiKey]:
+        async with self._session_factory() as session:
+            rows = (
+                (
+                    await session.execute(
+                        select(GatewayApiKeyEntity).order_by(
+                            GatewayApiKeyEntity.created_at.asc(),
+                            GatewayApiKeyEntity.id.asc(),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            return [self._to_gateway_api_key(row) for row in rows]
+
+    async def find_gateway_api_key_by_secret(self, secret: str) -> GatewayApiKey | None:
+        trimmed_secret = secret.strip()
+        if not trimmed_secret:
+            return None
+        async with self._session_factory() as session:
+            entity = (
+                await session.execute(
+                    select(GatewayApiKeyEntity)
+                    .where(GatewayApiKeyEntity.api_key == trimmed_secret)
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if entity is None:
+                return None
+            return self._to_gateway_api_key(entity)
+
+    async def create_gateway_api_key(
+        self, payload: GatewayApiKeyCreate
+    ) -> GatewayApiKey:
+        now = utc_now()
+        async with self._session_factory() as session:
+            secret = payload.api_key or await self._generate_unique_gateway_api_key(
+                session
+            )
+            if payload.api_key and await self._gateway_api_key_exists(session, secret):
+                raise InvalidInputError("Gateway API key already exists")
+            entity = GatewayApiKeyEntity(
+                id=uuid.uuid4().hex,
+                remark=payload.remark.strip(),
+                api_key=secret,
+                enabled=1 if payload.enabled else 0,
+                allowed_models_json=self._dump_gateway_key_models(
+                    payload.allowed_models
+                ),
+                max_cost_usd=max(float(payload.max_cost_usd), 0.0),
+                spent_cost_usd=0.0,
+                expires_at=self._parse_gateway_key_expires_at(payload.expires_at),
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(entity)
+            await session.commit()
+            await session.refresh(entity)
+            return self._to_gateway_api_key(entity)
+
+    async def update_gateway_api_key(
+        self, key_id: str, payload: GatewayApiKeyUpdate
+    ) -> GatewayApiKey:
+        async with self._session_factory() as session:
+            entity = await session.get(GatewayApiKeyEntity, key_id)
+            if entity is None:
+                raise ResourceNotFoundError(key_id)
+            entity.remark = payload.remark.strip()
+            entity.enabled = 1 if payload.enabled else 0
+            entity.allowed_models_json = self._dump_gateway_key_models(
+                payload.allowed_models
+            )
+            entity.max_cost_usd = max(float(payload.max_cost_usd), 0.0)
+            entity.expires_at = self._parse_gateway_key_expires_at(payload.expires_at)
+            entity.updated_at = utc_now()
+            await session.commit()
+            await session.refresh(entity)
+            return self._to_gateway_api_key(entity)
+
+    async def delete_gateway_api_key(self, key_id: str) -> None:
+        async with self._session_factory() as session:
+            entity = await session.get(GatewayApiKeyEntity, key_id)
+            if entity is None:
+                raise ResourceNotFoundError(key_id)
+            await session.delete(entity)
+            await session.commit()
+
+    @staticmethod
+    def _dump_gateway_key_models(models: list[str]) -> str:
+        unique_models: list[str] = []
+        seen: set[str] = set()
+        for item in models:
+            value = str(item).strip()
+            if not value or value in seen:
+                continue
+            seen.add(value)
+            unique_models.append(value)
+        return json.dumps(unique_models, ensure_ascii=True, separators=(",", ":"))
+
+    @classmethod
+    async def _generate_unique_gateway_api_key(cls, session: AsyncSession) -> str:
+        for _ in range(10):
+            secret = cls._generate_gateway_api_key()
+            if not await cls._gateway_api_key_exists(session, secret):
+                return secret
+        raise RuntimeError("Unable to generate unique gateway API key")
+
+    @staticmethod
+    async def _gateway_api_key_exists(session: AsyncSession, secret: str) -> bool:
+        existing_key_id = (
+            await session.execute(
+                select(GatewayApiKeyEntity.id)
+                .where(GatewayApiKeyEntity.api_key == secret)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return existing_key_id is not None
+
+    @staticmethod
+    def _generate_gateway_api_key() -> str:
+        return "sk-lens-" + "".join(
+            secrets.choice(GATEWAY_API_KEY_CHARS) for _ in range(48)
+        )
+
+    @staticmethod
+    def _parse_gateway_key_expires_at(value: str | None) -> datetime | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError as exc:
+            raise InvalidInputError("Invalid gateway API key expiration time") from exc
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(UTC).replace(tzinfo=None)
+        return parsed
+
+    async def adjust_spend(
+        self, session: AsyncSession, gateway_key_id: str | None, delta: float
+    ) -> None:
+        if not gateway_key_id or delta == 0:
+            return
+        next_spend = GatewayApiKeyEntity.spent_cost_usd + float(delta)
+        await session.execute(
+            update(GatewayApiKeyEntity)
+            .where(GatewayApiKeyEntity.id == gateway_key_id)
+            .values(
+                spent_cost_usd=case(
+                    (next_spend < 0, 0.0),
+                    else_=next_spend,
+                )
+            )
+        )
+
+    @classmethod
+    def _to_gateway_api_key(cls, entity: GatewayApiKeyEntity) -> GatewayApiKey:
+        return GatewayApiKey(
+            id=entity.id,
+            remark=entity.remark,
+            api_key=entity.api_key,
+            enabled=bool(entity.enabled),
+            allowed_models=load_allowed_models(entity.allowed_models_json),
+            max_cost_usd=max(float(entity.max_cost_usd), 0.0),
+            spent_cost_usd=max(float(entity.spent_cost_usd), 0.0),
+            expires_at=format_utc_timestamp(entity.expires_at),
+            created_at=format_utc_timestamp(entity.created_at),
+            updated_at=format_utc_timestamp(entity.updated_at),
+        )
+
+    @staticmethod
+    async def remarks_by_id(
+        session: AsyncSession, key_ids: list[str | None]
+    ) -> dict[str, str]:
+        unique_ids = [
+            item
+            for item in dict.fromkeys(
+                str(key_id).strip() for key_id in key_ids if key_id
+            )
+            if item
+        ]
+        if not unique_ids:
+            return {}
+        rows = (
+            await session.execute(
+                select(GatewayApiKeyEntity.id, GatewayApiKeyEntity.remark).where(
+                    GatewayApiKeyEntity.id.in_(unique_ids)
+                )
+            )
+        ).all()
+        return {
+            str(key_id): str(remark).strip()
+            for key_id, remark in rows
+            if key_id is not None
+        }

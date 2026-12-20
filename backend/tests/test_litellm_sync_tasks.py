@@ -1,4 +1,4 @@
-from app.gateway.service.tasks.litellm_sync_tasks import (
+from lens_backend.service.tasks.litellm_sync_tasks import (
     extract_context_windows,
     find_context_window,
 )

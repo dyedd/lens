@@ -3,10 +3,9 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from lens_backend.api import create_app, ui_static
+from lens_backend.service.app_state import AppState
 from starlette import responses
-
-from app.api import create_app, ui_static
-from app.gateway.service.app_state import AppState
 
 
 @pytest.fixture

@@ -1,0 +1,1242 @@
+"""Convert OpenAI Responses request and response bodies."""
+
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from collections.abc import Mapping
+from typing import Any
+
+from lens_gateway.converters import capabilities, repair
+from lens_gateway.converters.responses_common import (
+    decode_reasoning_item,
+    encode_reasoning_item,
+    lift_additional_tools,
+    reasoning_summary_text,
+    usage_int,
+    validate_terminal_response,
+)
+from lens_gateway.converters.unified import (
+    AudioPart,
+    Citation,
+    ContentPart,
+    Continuation,
+    FilePart,
+    FinishReason,
+    ImagePart,
+    Message,
+    MessageRole,
+    ReasoningIntent,
+    ReasoningKind,
+    ReasoningPart,
+    Refusal,
+    ResponseFormat,
+    ResponseStatus,
+    ServerToolDefinition,
+    ServerToolKind,
+    ServerToolPart,
+    TextPart,
+    ToolCallPart,
+    ToolChoice,
+    ToolChoiceMode,
+    ToolDefinition,
+    ToolKind,
+    ToolResultPart,
+    UnifiedRequest,
+    UnifiedResponse,
+    Usage,
+)
+from lens_gateway.converters.validation import (
+    optional_float,
+    optional_int,
+    required_string,
+    text_value,
+)
+from lens_gateway.models.protocols import ProtocolKind
+
+_ORIGIN = ProtocolKind.OPENAI_RESPONSES
+
+_SKIPPABLE_INPUT_ITEM_TYPES = frozenset(
+    {
+        "additional_tools",
+        "tool_search_call",
+        "tool_search_output",
+        "compaction",
+        "compaction_trigger",
+        "item_reference",
+        "configuration_update",
+    }
+)
+
+_SERVER_TOOL_ITEM_KINDS: dict[str, ServerToolKind] = {
+    "web_search_call": ServerToolKind.WEB_SEARCH,
+    "file_search_call": ServerToolKind.FILE_SEARCH,
+    "code_interpreter_call": ServerToolKind.CODE_INTERPRETER,
+    "image_generation_call": ServerToolKind.IMAGE_GENERATION,
+    "computer_call": ServerToolKind.COMPUTER_USE,
+    "computer_call_output": ServerToolKind.COMPUTER_USE,
+    "mcp_call": ServerToolKind.MCP,
+    "mcp_list_tools": ServerToolKind.MCP,
+    "mcp_approval_request": ServerToolKind.MCP,
+    "mcp_approval_response": ServerToolKind.MCP,
+    "local_shell_call": ServerToolKind.LOCAL_SHELL,
+    "shell_call": ServerToolKind.SHELL,
+    "shell_call_output": ServerToolKind.SHELL,
+}
+_SERVER_TOOL_ITEM_TYPES = frozenset(_SERVER_TOOL_ITEM_KINDS)
+
+_SERVER_TOOL_NAMES: dict[ServerToolKind, str] = {
+    ServerToolKind.WEB_SEARCH: "web_search",
+    ServerToolKind.FILE_SEARCH: "file_search",
+    ServerToolKind.CODE_INTERPRETER: "code_interpreter",
+    ServerToolKind.IMAGE_GENERATION: "image_generation",
+    ServerToolKind.COMPUTER_USE: "computer",
+    ServerToolKind.MCP: "mcp",
+    ServerToolKind.LOCAL_SHELL: "local_shell",
+    ServerToolKind.SHELL: "bash",
+    ServerToolKind.TOOL_SEARCH: "tool_search",
+}
+
+
+def parse_responses_request(body: Mapping[str, Any]) -> UnifiedRequest:
+    body = lift_additional_tools(body)
+    request = UnifiedRequest(model=text_value(body.get("model")))
+    request.stream = body.get("stream") is True
+    request.generation.max_output_tokens = optional_int(body.get("max_output_tokens"))
+    request.generation.temperature = optional_float(body.get("temperature"))
+    request.generation.top_p = optional_float(body.get("top_p"))
+    request.generation.top_k = optional_int(body.get("top_k"))
+    stop = body.get("stop")
+    if isinstance(stop, str):
+        request.generation.stop = (stop,)
+    elif isinstance(stop, list):
+        request.generation.stop = tuple(item for item in stop if isinstance(item, str))
+    request.reasoning = _responses_reasoning_intent(body.get("reasoning"))
+    request.response_format = _responses_response_format(body.get("text"))
+    request.user_id = text_value(body.get("user")) or text_value(
+        body.get("safety_identifier")
+    )
+    request.continuation = _responses_continuation(body)
+    store = body.get("store")
+    if isinstance(store, bool):
+        request.continuation.store = store
+
+    instructions = body.get("instructions")
+    if isinstance(instructions, str) and instructions:
+        request.system = [TextPart(text=instructions)]
+    elif instructions is not None and not isinstance(instructions, str):
+        raise ValueError("Responses instructions must be a string")
+
+    request.messages = _responses_input_to_messages(
+        body.get("input", []), request.system
+    )
+    request.tools, request.server_tools = _responses_tools(body.get("tools"))
+    request.tool_choice = _responses_tool_choice(body.get("tool_choice"))
+    parallel = body.get("parallel_tool_calls")
+    if isinstance(parallel, bool):
+        request.tool_choice = request.tool_choice or ToolChoice()
+        request.tool_choice.allow_parallel = parallel
+    return request
+
+
+def _responses_continuation(body: Mapping[str, Any]) -> Continuation:
+    conversation = body.get("conversation")
+    conversation_id = ""
+    if isinstance(conversation, str):
+        conversation_id = conversation
+    elif isinstance(conversation, Mapping):
+        conversation_id = text_value(conversation.get("id"))
+    return Continuation(
+        previous_response_id=text_value(body.get("previous_response_id")),
+        conversation_id=conversation_id,
+        prompt_cache_key=text_value(body.get("prompt_cache_key")),
+        safety_identifier=text_value(body.get("safety_identifier")),
+        service_tier=text_value(body.get("service_tier")),
+    )
+
+
+def build_responses_request(request: UnifiedRequest) -> dict[str, Any]:
+    items: list[dict[str, Any]] = []
+    if request.system:
+        items.append(
+            {
+                "role": "system",
+                "content": "\n".join(
+                    part.text
+                    for part in request.system
+                    if isinstance(part, TextPart) and part.text
+                ),
+            }
+        )
+    for message in repair.repair_history(list(request.messages)):
+        if message.role == MessageRole.TOOL:
+            for part in message.parts:
+                if isinstance(part, ToolResultPart):
+                    items.append(_tool_result_to_responses(part))
+            continue
+        items.extend(_message_to_responses(message))
+
+    body: dict[str, Any] = dict(request.passthrough)
+    body.pop("stream_options", None)
+    body["input"] = items
+    body["model"] = request.model
+    if request.stream:
+        body["stream"] = True
+    continuation = request.continuation
+    if request.origin is ProtocolKind.OPENAI_RESPONSES:
+        if continuation.previous_response_id:
+            body["previous_response_id"] = continuation.previous_response_id
+        if continuation.conversation_id:
+            body["conversation"] = continuation.conversation_id
+        if continuation.store is not None:
+            body["store"] = continuation.store
+    else:
+        body.pop("previous_response_id", None)
+        if request.origin is ProtocolKind.ANTHROPIC:
+            body["store"] = False
+    for key, value in (
+        ("prompt_cache_key", continuation.prompt_cache_key),
+        ("prompt_cache_retention", continuation.prompt_cache_retention),
+        ("safety_identifier", continuation.safety_identifier),
+        ("service_tier", continuation.service_tier),
+    ):
+        if value:
+            body.setdefault(key, value)
+    generation = request.generation
+    if generation.max_output_tokens is not None:
+        body["max_output_tokens"] = generation.max_output_tokens
+    if generation.temperature is not None:
+        body["temperature"] = generation.temperature
+    if generation.top_p is not None:
+        body["top_p"] = generation.top_p
+    if generation.top_k is not None:
+        body["top_k"] = generation.top_k
+    if generation.stop:
+        body["stop"] = list(generation.stop)
+    for key, value in (
+        ("seed", generation.seed),
+        ("presence_penalty", generation.presence_penalty),
+        ("frequency_penalty", generation.frequency_penalty),
+        ("top_logprobs", generation.top_logprobs),
+    ):
+        if value is not None:
+            body[key] = value
+    tools = [_tool_to_responses(tool) for tool in request.tools]
+    tools.extend(_server_tool_to_responses(tool) for tool in request.server_tools)
+    if tools:
+        body["tools"] = tools
+    if request.tool_choice is not None and tools:
+        body["tool_choice"] = _tool_choice_to_responses(request.tool_choice)
+        if request.tool_choice.allow_parallel is not None:
+            body["parallel_tool_calls"] = request.tool_choice.allow_parallel
+    if request.reasoning is not None and (
+        request.reasoning.effort is not None or request.reasoning.summary is not None
+    ):
+        reasoning: dict[str, Any] = {}
+        if request.reasoning.effort is not None:
+            reasoning["effort"] = request.reasoning.effort
+        if request.reasoning.summary is not None:
+            reasoning["summary"] = request.reasoning.summary
+        body["reasoning"] = reasoning
+    if request.response_format is not None and request.response_format.kind:
+        body["text"] = {
+            "format": _response_format_to_responses(request.response_format)
+        }
+    has_reasoning = any(
+        isinstance(part, ReasoningPart)
+        for message in request.messages
+        for part in message.parts
+    )
+    if has_reasoning or (request.reasoning is not None and request.reasoning.enabled):
+        body["include"] = ["reasoning.encrypted_content"]
+    return body
+
+
+def parse_responses_response(body: Mapping[str, Any]) -> UnifiedResponse:
+    output = validate_terminal_response(body)
+    usage = body.get("usage")
+    return UnifiedResponse(
+        id=text_value(body.get("id")),
+        model=text_value(body.get("model")),
+        parts=_responses_output_parts(output),
+        finish=_responses_finish_reason(body, output),
+        usage=_responses_usage(usage if isinstance(usage, Mapping) else {}),
+        status=_responses_payload_status(body),
+        incomplete_reason=_responses_incomplete_reason(body),
+    )
+
+
+def build_responses_response(response: UnifiedResponse) -> dict[str, Any]:
+    output: list[dict[str, Any]] = []
+    text_parts: list[dict[str, Any]] = []
+    tool_calls: list[dict[str, Any]] = []
+    reasoning_items: list[dict[str, Any]] = []
+    server_items: list[dict[str, Any]] = []
+
+    for part in response.parts:
+        if isinstance(part, TextPart):
+            text_parts.append(
+                {
+                    "type": "output_text",
+                    "annotations": [
+                        _citation_to_responses(citation) for citation in part.citations
+                    ],
+                    "text": part.text,
+                }
+            )
+        elif isinstance(part, ReasoningPart):
+            reasoning_items.append(_reasoning_to_responses(part))
+        elif isinstance(part, ToolCallPart):
+            item: dict[str, Any] = {
+                "id": f"ctc_{uuid.uuid4().hex[:24]}"
+                if part.kind is ToolKind.CUSTOM
+                else f"fc_{uuid.uuid4().hex[:24]}",
+                "call_id": part.call_id,
+                "name": part.name,
+                "status": "completed",
+            }
+            if part.namespace:
+                item["namespace"] = part.namespace
+            if part.kind is ToolKind.CUSTOM:
+                item["type"] = "custom_tool_call"
+                item["input"] = part.arguments
+            else:
+                item["type"] = "function_call"
+                item["arguments"] = part.arguments or "{}"
+            tool_calls.append(item)
+        elif isinstance(part, ServerToolPart):
+            server_items.append(_server_part_to_responses(part))
+        elif isinstance(part, Refusal):
+            text_parts.append(
+                {"type": "refusal", "refusal": part.text, "annotations": []}
+            )
+
+    output.extend(reasoning_items)
+    if text_parts:
+        output.append(
+            {
+                "type": "message",
+                "id": f"msg_{uuid.uuid4().hex[:24]}",
+                "status": "completed",
+                "role": "assistant",
+                "content": text_parts,
+            }
+        )
+    output.extend(tool_calls)
+    output.extend(server_items)
+
+    status = _responses_status(response.finish)
+    body: dict[str, Any] = {
+        "id": response.id or f"resp_{uuid.uuid4().hex[:24]}",
+        "object": "response",
+        "created_at": int(time.time()),
+        "model": response.model,
+        "status": status,
+        "output": output,
+        "parallel_tool_calls": True,
+        "tool_choice": "auto",
+        "tools": [],
+        "usage": _responses_usage_wire(response.usage),
+    }
+    if status == "incomplete":
+        body["incomplete_details"] = {"reason": _incomplete_reason(response.finish)}
+    return body
+
+
+def _responses_status(reason: FinishReason) -> str:
+    if reason == FinishReason.MAX_TOKENS:
+        return "incomplete"
+    return "completed"
+
+
+def _incomplete_reason(reason: FinishReason) -> str:
+    if reason == FinishReason.CONTENT_FILTER:
+        return "content_filter"
+    return "max_output_tokens"
+
+
+def _responses_input_to_messages(
+    value: Any,
+    system_parts: list[ContentPart],
+) -> list[Message]:
+    if isinstance(value, str):
+        return [
+            Message(
+                role=MessageRole.USER,
+                parts=[TextPart(text=value)],
+                plain_text_content=True,
+            )
+        ]
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError("Responses input must be a string or array")
+
+    messages: list[Message] = []
+    pending_calls: list[ContentPart] = []
+
+    def flush() -> None:
+        if pending_calls:
+            messages.append(
+                Message(role=MessageRole.ASSISTANT, parts=list(pending_calls))
+            )
+            pending_calls.clear()
+
+    for item in value:
+        if not isinstance(item, Mapping):
+            raise ValueError("Responses input must contain objects")
+        item_type = item.get("type")
+        role = item.get("role")
+        if (
+            (item_type is None or item_type == "message")
+            and isinstance(role, str)
+            and role in {"system", "developer"}
+        ):
+            flush()
+            parts = _responses_content_parts(item.get("content"))
+            if messages:
+                messages.append(Message(role=MessageRole.SYSTEM, parts=parts))
+            else:
+                system_parts.extend(parts)
+            continue
+        if item_type in _SKIPPABLE_INPUT_ITEM_TYPES:
+            continue
+        if item_type in {"function_call", "custom_tool_call"}:
+            pending_calls.append(_responses_call_to_unified(item, item_type))
+            continue
+        if item_type in _SERVER_TOOL_ITEM_TYPES:
+            server = _responses_server_item(item, item_type)
+            if server is not None:
+                pending_calls.append(server)
+            continue
+        flush()
+        if item_type in {"function_call_output", "custom_tool_call_output"}:
+            messages.append(
+                Message(
+                    role=MessageRole.TOOL,
+                    parts=[_responses_tool_output(item)],
+                )
+            )
+        elif item_type == "reasoning":
+            item_id = item.get("id")
+            if item_id is not None:
+                item_id = required_string(
+                    item_id, "Responses reasoning item id must be a non-empty string"
+                )
+            # note (Codex): Replayed reasoning may omit the output item id.
+            messages.append(
+                Message(
+                    role=MessageRole.ASSISTANT,
+                    parts=[
+                        ReasoningPart(
+                            text=reasoning_summary_text(item),
+                            origin=_ORIGIN,
+                            kind=ReasoningKind.ENCRYPTED,
+                            item_id=item_id or "",
+                            summary=tuple(_reasoning_summary_parts(item)),
+                            sealed=dict(item),
+                        )
+                    ],
+                )
+            )
+        else:
+            messages.append(_responses_message_to_unified(item))
+    flush()
+    return messages
+
+
+def _reasoning_summary_parts(item: Mapping[str, Any]) -> list[str]:
+    summary = item.get("summary")
+    if not isinstance(summary, list):
+        return []
+    texts: list[str] = []
+    for block in summary:
+        if isinstance(block, Mapping) and isinstance(block.get("text"), str):
+            texts.append(block["text"])
+    return texts
+
+
+def _responses_call_to_unified(item: Mapping[str, Any], item_type: str) -> ToolCallPart:
+    if item_type == "custom_tool_call":
+        return ToolCallPart(
+            call_id=required_string(
+                item.get("call_id"), "Responses custom_tool_call must contain call_id"
+            ),
+            name=required_string(
+                item.get("name"), "Responses custom_tool_call must contain name"
+            ),
+            arguments=text_value(item.get("input")),
+            origin=_ORIGIN,
+            kind=ToolKind.CUSTOM,
+            namespace=text_value(item.get("namespace")),
+        )
+    return ToolCallPart(
+        call_id=required_string(
+            item.get("call_id"), "Responses function_call must contain call_id"
+        ),
+        name=required_string(
+            item.get("name"), "Responses function_call must contain name"
+        ),
+        arguments=required_string(
+            item.get("arguments"),
+            "Responses function_call must contain arguments",
+            allow_empty=True,
+        ),
+        origin=_ORIGIN,
+        namespace=text_value(item.get("namespace")),
+    )
+
+
+def _responses_tool_output(item: Mapping[str, Any]) -> ToolResultPart:
+    value = item.get("output")
+    texts: list[str] = []
+    parts: list[ContentPart] = []
+    if isinstance(value, list):
+        for block in value:
+            if not isinstance(block, Mapping):
+                continue
+            block_type = block.get("type")
+            if block_type in {"input_text", "output_text", "text"}:
+                text = block.get("text")
+                if isinstance(text, str):
+                    texts.append(text)
+            elif block_type == "input_image":
+                parts.append(_responses_image_to_unified(block))
+            elif block_type == "input_file":
+                parts.append(_responses_file_to_unified(block))
+    return ToolResultPart(
+        call_id=required_string(
+            item.get("call_id"),
+            f"Responses {item.get('type')} must contain call_id",
+        ),
+        content="\n".join(texts) if texts else _tool_output_text(value),
+        parts=parts,
+    )
+
+
+def _responses_server_item(
+    item: Mapping[str, Any], item_type: str
+) -> ServerToolPart | None:
+    kind = _SERVER_TOOL_ITEM_KINDS.get(item_type)
+    if kind is None:
+        return None
+    status = text_value(item.get("status"))
+    return ServerToolPart(
+        kind=kind,
+        # note (Codex): Anthropic uses the tool name in result types such as web_search_tool_result.
+        name=_SERVER_TOOL_NAMES.get(kind, ""),
+        call_id=text_value(item.get("id")) or text_value(item.get("call_id")),
+        status=status,
+        arguments=json.dumps(item.get("action") or {}, ensure_ascii=False)
+        if isinstance(item.get("action"), Mapping)
+        else "",
+        output=_server_item_output(item),
+        origin=_ORIGIN,
+        raw=dict(item),
+    )
+
+
+def _server_item_output(item: Mapping[str, Any]) -> list[ContentPart]:
+    results: list[ContentPart] = []
+    action = item.get("action")
+    sources = action.get("sources") if isinstance(action, Mapping) else None
+    if isinstance(sources, list):
+        for source in sources:
+            if not isinstance(source, Mapping):
+                continue
+            url = text_value(source.get("url"))
+            if url:
+                results.append(
+                    TextPart(
+                        text=f"{text_value(source.get('title')) or url}\n{url}",
+                        citations=[
+                            Citation(url=url, title=text_value(source.get("title")))
+                        ],
+                    )
+                )
+    return results
+
+
+def _responses_message_to_unified(item: Mapping[str, Any]) -> Message:
+    item_type = item.get("type")
+    if item_type is not None and item_type != "message":
+        raise ValueError(
+            f"Responses input item type '{item_type}' cannot be converted to "
+            "another protocol"
+        )
+    role = item.get("role")
+    if not isinstance(role, str) or role not in {"user", "assistant"}:
+        raise ValueError("Responses messages must contain a valid role")
+    return Message(
+        role=MessageRole(role),
+        parts=_responses_content_parts(item.get("content")),
+    )
+
+
+def _responses_content_parts(value: Any) -> list[ContentPart]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [TextPart(text=value)]
+    if not isinstance(value, list):
+        raise ValueError("Responses message content must be a string or array")
+    parts: list[ContentPart] = []
+    for block in value:
+        if not isinstance(block, Mapping):
+            raise ValueError("Responses message content must contain objects")
+        block_type = block.get("type")
+        if block_type in {"input_text", "output_text", "text", "summary_text"}:
+            hint = capabilities.normalize_cache_control(block.get("cache_control"))
+            parts.append(
+                TextPart(
+                    text=required_string(
+                        block.get("text"),
+                        "Responses text parts must contain text",
+                        allow_empty=True,
+                    ),
+                    cache_control=hint,
+                    citations=_responses_annotations(block.get("annotations")),
+                )
+            )
+        elif block_type == "input_image":
+            part = _responses_image_to_unified(block)
+            part.cache_control = capabilities.normalize_cache_control(
+                block.get("cache_control")
+            )
+            parts.append(part)
+        elif block_type == "input_file":
+            part = _responses_file_to_unified(block)
+            part.cache_control = capabilities.normalize_cache_control(
+                block.get("cache_control")
+            )
+            parts.append(part)
+        elif block_type == "input_audio":
+            parts.append(_responses_audio_to_unified(block))
+        elif block_type == "refusal":
+            parts.append(
+                Refusal(
+                    text=required_string(
+                        block.get("refusal"),
+                        "Responses refusal parts must contain refusal",
+                        allow_empty=True,
+                    )
+                )
+            )
+        else:
+            raise ValueError(
+                f"Responses content part type '{block_type}' cannot be converted "
+                "to another protocol"
+            )
+    return parts
+
+
+def _responses_annotations(value: Any) -> list[Citation]:
+    if not isinstance(value, list):
+        return []
+    citations: list[Citation] = []
+    for block in value:
+        if not isinstance(block, Mapping):
+            continue
+        url = text_value(block.get("url"))
+        if not url:
+            continue
+        citations.append(
+            Citation(
+                url=url,
+                title=text_value(block.get("title")),
+                start_index=optional_int(block.get("start_index")),
+                end_index=optional_int(block.get("end_index")),
+                raw=dict(block),
+            )
+        )
+    return citations
+
+
+def _responses_audio_to_unified(block: Mapping[str, Any]) -> AudioPart:
+    audio = block.get("input_audio")
+    if not isinstance(audio, Mapping):
+        raise ValueError("Responses input_audio parts must contain an object")
+    data = text_value(audio.get("data"))
+    url = text_value(audio.get("url"))
+    if not data and not url:
+        raise ValueError("Responses input_audio parts must contain data or a url")
+    return AudioPart(
+        data=data,
+        url=url,
+        format=text_value(audio.get("format")),
+        media_type=text_value(audio.get("mime_type")),
+    )
+
+
+def _responses_image_to_unified(block: Mapping[str, Any]) -> ImagePart:
+    image_url = block.get("image_url")
+    detail = text_value(block.get("detail"))
+    if isinstance(image_url, Mapping):
+        detail = text_value(image_url.get("detail")) or detail
+        image_url = image_url.get("url")
+    url = required_string(
+        image_url, "Responses input_image parts must contain image_url"
+    )
+    parsed_data_url = capabilities.parse_base64_data_url(url)
+    if parsed_data_url is not None:
+        media_type, data = parsed_data_url
+        return ImagePart(media_type=media_type, data=data, detail=detail)
+    return ImagePart(url=url, detail=detail)
+
+
+def _responses_file_to_unified(block: Mapping[str, Any]) -> FilePart:
+    part = FilePart(
+        file_id=text_value(block.get("file_id")),
+        url=text_value(block.get("file_url")),
+        filename=text_value(block.get("filename")),
+    )
+    data = text_value(block.get("file_data"))
+    parsed_data_url = capabilities.parse_base64_data_url(data)
+    if parsed_data_url is not None:
+        part.media_type, part.data = parsed_data_url
+    elif data:
+        part.data = data
+    if not (part.file_id or part.data or part.url):
+        raise ValueError("Responses input_file parts must contain a file source")
+    return part
+
+
+def _tool_output_text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        texts: list[str] = []
+        for block in value:
+            if isinstance(block, Mapping) and isinstance(block.get("text"), str):
+                texts.append(block["text"])
+        return "".join(texts)
+    return str(value)
+
+
+_SERVER_TOOL_TYPES: dict[str, ServerToolKind] = {
+    "web_search": ServerToolKind.WEB_SEARCH,
+    "web_search_preview": ServerToolKind.WEB_SEARCH,
+    "web_search_2025_08_26": ServerToolKind.WEB_SEARCH,
+    "file_search": ServerToolKind.FILE_SEARCH,
+    "code_interpreter": ServerToolKind.CODE_INTERPRETER,
+    "image_generation": ServerToolKind.IMAGE_GENERATION,
+    "computer_use_preview": ServerToolKind.COMPUTER_USE,
+    "computer_use": ServerToolKind.COMPUTER_USE,
+    "mcp": ServerToolKind.MCP,
+    "local_shell": ServerToolKind.LOCAL_SHELL,
+    "shell": ServerToolKind.SHELL,
+    "tool_search": ServerToolKind.TOOL_SEARCH,
+}
+
+
+def _responses_tools(
+    value: Any,
+) -> tuple[list[ToolDefinition], list[ServerToolDefinition]]:
+    if value is None:
+        return [], []
+    if not isinstance(value, list):
+        raise ValueError("Responses tools must be an array")
+    tools: list[ToolDefinition] = []
+    server_tools: list[ServerToolDefinition] = []
+    for tool in value:
+        if not isinstance(tool, Mapping):
+            raise ValueError("Responses tools must contain objects")
+        tool_type = tool.get("type")
+        if isinstance(tool_type, str) and tool_type in _SERVER_TOOL_TYPES:
+            server_tools.append(
+                ServerToolDefinition(
+                    kind=_SERVER_TOOL_TYPES[tool_type],
+                    name=tool_type,
+                    options={
+                        key: item
+                        for key, item in tool.items()
+                        if key not in {"type", "name"}
+                    },
+                )
+            )
+            continue
+        if tool_type == "namespace":
+            namespace = required_string(
+                tool.get("name"), "Responses namespace tools must contain name"
+            )
+            members, nested_servers = _responses_tools(tool.get("tools"))
+            for member in members:
+                member.namespace = namespace
+            tools.extend(members)
+            server_tools.extend(nested_servers)
+            continue
+        if tool_type == "custom":
+            tools.append(
+                ToolDefinition(
+                    name=required_string(
+                        tool.get("name"), "Responses custom tools must contain name"
+                    ),
+                    description=text_value(tool.get("description")),
+                    kind=ToolKind.CUSTOM,
+                    format=dict(tool["format"])
+                    if isinstance(tool.get("format"), Mapping)
+                    else None,
+                )
+            )
+            continue
+        if tool_type != "function":
+            raise ValueError(
+                f"Responses tool type '{tool_type}' cannot be converted to "
+                "another protocol"
+            )
+        parameters = tool.get("parameters")
+        tools.append(
+            ToolDefinition(
+                name=required_string(
+                    tool.get("name"), "Responses function tools must contain name"
+                ),
+                description=text_value(tool.get("description")),
+                parameters=dict(parameters)
+                if isinstance(parameters, Mapping)
+                else None,
+                strict=tool.get("strict")
+                if isinstance(tool.get("strict"), bool)
+                else None,
+            )
+        )
+    return tools, server_tools
+
+
+def _responses_tool_choice(value: Any) -> ToolChoice | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        if value in {"auto", "none", "required"}:
+            return ToolChoice(mode=ToolChoiceMode(value))
+        return None
+    if not isinstance(value, Mapping):
+        raise ValueError("Unsupported Responses tool_choice")
+    if value.get("type") == "function":
+        return ToolChoice(
+            mode=ToolChoiceMode.FUNCTION,
+            name=required_string(
+                value.get("name"),
+                "Responses function tool_choice must contain name",
+            ),
+        )
+    tools = value.get("tools")
+    if value.get("type") == "allowed_tools" and isinstance(tools, list):
+        names = tuple(
+            item["name"]
+            for item in tools
+            if isinstance(item, Mapping) and isinstance(item.get("name"), str)
+        )
+        if names:
+            return ToolChoice(
+                mode=ToolChoiceMode.FUNCTION, name=names[0], allowed_names=names
+            )
+    return None
+
+
+def _responses_reasoning_intent(value: Any) -> ReasoningIntent | None:
+    if not isinstance(value, Mapping):
+        return None
+    effort = text_value(value.get("effort"))
+    if not effort:
+        return None
+    return ReasoningIntent(
+        enabled=effort != "none",
+        effort=effort,
+        summarized=text_value(value.get("summary")) not in {"", "none"},
+    )
+
+
+def _responses_response_format(value: Any) -> ResponseFormat | None:
+    if not isinstance(value, Mapping):
+        return None
+    format_value = value.get("format")
+    if not isinstance(format_value, Mapping):
+        return None
+    format_type = text_value(format_value.get("type"))
+    if format_type in {"text", "json_object"}:
+        return ResponseFormat(kind=format_type)
+    if format_type != "json_schema":
+        return None
+    schema = format_value.get("schema")
+    if not isinstance(schema, Mapping):
+        raise ValueError("Responses json_schema format must contain schema")
+    return ResponseFormat(
+        kind="json_schema",
+        name=text_value(format_value.get("name")),
+        schema=dict(schema),
+        strict=format_value.get("strict")
+        if isinstance(format_value.get("strict"), bool)
+        else None,
+    )
+
+
+def _message_to_responses(message: Message) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    content: list[dict[str, Any]] = []
+    tool_calls: list[dict[str, Any]] = []
+    for part in message.parts:
+        if isinstance(part, ReasoningPart):
+            if part.origin is not _ORIGIN:
+                continue
+            if part.sealed is not None:
+                items.append(dict(part.sealed))
+                continue
+            decoded = decode_reasoning_item(part.opaque)
+            if decoded is not None:
+                items.append(decoded)
+            elif part.text:
+                items.append(_plain_reasoning_item(part))
+            continue
+        if isinstance(part, ToolCallPart):
+            tool_calls.append(_tool_call_to_responses(part))
+            continue
+        if isinstance(part, ServerToolPart):
+            items.append(_server_part_to_responses(part))
+            continue
+        if isinstance(part, TextPart):
+            # note (Codex): Responses text blocks do not accept Anthropic's cache_control.
+            block: dict[str, Any] = {
+                "type": (
+                    "input_text"
+                    if message.role != MessageRole.ASSISTANT
+                    else "output_text"
+                ),
+                "text": part.text,
+            }
+            if part.citations:
+                block["annotations"] = [
+                    _citation_to_responses(citation) for citation in part.citations
+                ]
+            content.append(block)
+        elif isinstance(part, ImagePart):
+            content.append(_image_to_responses(part))
+        elif isinstance(part, FilePart):
+            content.append(_file_to_responses(part))
+        elif isinstance(part, AudioPart):
+            content.append(_audio_to_responses(part))
+        elif isinstance(part, Refusal):
+            content.append({"type": "refusal", "refusal": part.text})
+        elif isinstance(part, ToolResultPart):
+            items.append(_tool_result_to_responses(part))
+
+    if content or not tool_calls:
+        if (
+            message.plain_text_content
+            and len(content) == 1
+            and content[0].get("type") in {"input_text", "output_text"}
+        ):
+            items.append({"role": message.role.value, "content": content[0]["text"]})
+        else:
+            items.append({"role": message.role.value, "content": content})
+    items.extend(tool_calls)
+    return items
+
+
+def _plain_reasoning_item(part: ReasoningPart) -> dict[str, Any]:
+    item: dict[str, Any] = {"type": "reasoning", "summary": []}
+    if part.item_id:
+        item["id"] = part.item_id
+    if part.summary:
+        item["summary"] = [
+            {"type": "summary_text", "text": text} for text in part.summary
+        ]
+    elif part.text:
+        item["summary"] = [{"type": "summary_text", "text": part.text}]
+    return item
+
+
+def _citation_to_responses(citation: Citation) -> dict[str, Any]:
+    if citation.raw:
+        return dict(citation.raw)
+    result: dict[str, Any] = {
+        "type": "url_citation",
+        "url": citation.url,
+        "title": citation.title or citation.url,
+    }
+    if citation.start_index is not None and citation.end_index is not None:
+        result["start_index"] = citation.start_index
+        result["end_index"] = citation.end_index
+    return result
+
+
+def _audio_to_responses(part: AudioPart) -> dict[str, Any]:
+    audio: dict[str, Any] = {}
+    if part.data:
+        audio["data"] = part.data
+    if part.url:
+        audio["url"] = part.url
+    if part.format:
+        audio["format"] = part.format
+    if not audio:
+        raise ValueError("Unified audio part must contain data or a URL")
+    return {"type": "input_audio", "input_audio": audio}
+
+
+def _tool_call_to_responses(part: ToolCallPart) -> dict[str, Any]:
+    item: dict[str, Any] = {"call_id": part.call_id}
+    if part.namespace:
+        item["namespace"] = part.namespace
+    if part.kind is ToolKind.CUSTOM:
+        item["type"] = "custom_tool_call"
+        item["name"] = part.name
+        item["input"] = part.arguments
+        return item
+    item["type"] = "function_call"
+    item["name"] = part.name
+    item["arguments"] = part.arguments or "{}"
+    return item
+
+
+def _server_part_to_responses(part: ServerToolPart) -> dict[str, Any]:
+    if part.raw is not None:
+        return dict(part.raw)
+    item_type = {
+        ServerToolKind.WEB_SEARCH: "web_search_call",
+        ServerToolKind.FILE_SEARCH: "file_search_call",
+        ServerToolKind.CODE_INTERPRETER: "code_interpreter_call",
+        ServerToolKind.IMAGE_GENERATION: "image_generation_call",
+        ServerToolKind.COMPUTER_USE: "computer_call",
+        ServerToolKind.MCP: "mcp_call",
+        ServerToolKind.LOCAL_SHELL: "local_shell_call",
+        ServerToolKind.SHELL: "shell_call",
+    }.get(part.kind, "web_search_call")
+    item: dict[str, Any] = {"type": item_type, "id": part.call_id or part.name}
+    if part.status:
+        item["status"] = part.status
+    if part.kind is ServerToolKind.WEB_SEARCH:
+        action: dict[str, Any] = {"type": "search"}
+        try:
+            parsed = json.loads(part.arguments) if part.arguments else {}
+        except ValueError:
+            parsed = {}
+        if isinstance(parsed, Mapping):
+            action.update(parsed)
+        sources = [
+            {"type": "url", "url": citation.url, "title": citation.title}
+            for output in part.output
+            if isinstance(output, TextPart)
+            for citation in output.citations
+        ]
+        if sources:
+            action["sources"] = sources
+        item["action"] = action
+    return item
+
+
+def _image_to_responses(part: ImagePart) -> dict[str, Any]:
+    if part.data:
+        url = f"data:{part.media_type or 'image/png'};base64,{part.data}"
+    elif part.url:
+        url = part.url
+    else:
+        raise ValueError("Unified image part must contain data or a URL")
+    result: dict[str, Any] = {"type": "input_image", "image_url": url}
+    if part.detail:
+        result["detail"] = part.detail
+    return result
+
+
+def _file_to_responses(part: FilePart) -> dict[str, Any]:
+    result: dict[str, Any] = {"type": "input_file"}
+    if part.file_id:
+        result["file_id"] = part.file_id
+    elif part.data:
+        result["file_data"] = (
+            f"data:{part.media_type or 'application/pdf'};base64,{part.data}"
+        )
+    elif part.url:
+        result["file_url"] = part.url
+    else:
+        raise ValueError("Unified file part must contain data, a URL, or a file id")
+    if part.filename:
+        result["filename"] = part.filename
+    return result
+
+
+def _tool_result_to_responses(part: ToolResultPart) -> dict[str, Any]:
+    """Emit a tool output, keeping media Responses can carry inline."""
+    output: Any = part.content
+    if part.parts:
+        blocks: list[dict[str, Any]] = []
+        if part.content:
+            blocks.append({"type": "input_text", "text": part.content})
+        for nested in part.parts:
+            if isinstance(nested, ImagePart):
+                blocks.append(_image_to_responses(nested))
+            elif isinstance(nested, FilePart):
+                blocks.append(_file_to_responses(nested))
+            elif isinstance(nested, TextPart):
+                blocks.append({"type": "input_text", "text": nested.text})
+        output = blocks or part.content
+    return {
+        "type": "function_call_output",
+        "call_id": part.call_id,
+        "output": output,
+    }
+
+
+def _tool_to_responses(tool: ToolDefinition) -> dict[str, Any]:
+    if tool.kind is ToolKind.CUSTOM:
+        result: dict[str, Any] = {"type": "custom", "name": tool.name}
+        if tool.description:
+            result["description"] = tool.description
+        if tool.format is not None:
+            result["format"] = tool.format
+        return result
+    result = {"type": "function", "name": tool.name}
+    if tool.description:
+        result["description"] = tool.description
+    if tool.parameters is not None:
+        result["parameters"] = tool.parameters
+    if tool.strict is not None:
+        result["strict"] = tool.strict
+    return result
+
+
+def _server_tool_to_responses(tool: ServerToolDefinition) -> dict[str, Any]:
+    result: dict[str, Any] = {"type": tool.name or tool.kind.value}
+    result.update(tool.options)
+    return result
+
+
+def _tool_choice_to_responses(choice: ToolChoice) -> Any:
+    if choice.mode == ToolChoiceMode.FUNCTION:
+        return {"type": "function", "name": choice.name}
+    if choice.mode == ToolChoiceMode.REQUIRED:
+        return "required"
+    return choice.mode.value
+
+
+def _response_format_to_responses(response_format: ResponseFormat) -> dict[str, Any]:
+    if response_format.kind != "json_schema":
+        return {"type": response_format.kind or "text"}
+    result: dict[str, Any] = {
+        "type": "json_schema",
+        "name": response_format.name or "response",
+    }
+    if response_format.schema is not None:
+        result["schema"] = response_format.schema
+    if response_format.strict is not None:
+        result["strict"] = response_format.strict
+    return result
+
+
+def _reasoning_to_responses(part: ReasoningPart) -> dict[str, Any]:
+    decoded = decode_reasoning_item(part.opaque)
+    if decoded is not None:
+        return decoded
+    item: dict[str, Any] = {
+        "type": "reasoning",
+        "id": f"rs_{uuid.uuid4().hex[:24]}",
+        "summary": [],
+        "status": "completed",
+    }
+    if part.text:
+        item["summary"] = [
+            {"type": "summary_text", "text": text}
+            for text in part.text.split("\n\n")
+            if text
+        ]
+    return item
+
+
+def _responses_output_parts(output: list[Any]) -> list[ContentPart]:
+    parts: list[ContentPart] = []
+    for item in output:
+        if not isinstance(item, Mapping):
+            raise ValueError("Responses upstream output must contain objects")
+        item_type = item.get("type")
+        if item_type == "reasoning":
+            parts.append(
+                ReasoningPart(
+                    text=reasoning_summary_text(item),
+                    opaque=encode_reasoning_item(item),
+                    origin=_ORIGIN,
+                    kind=ReasoningKind.ENCRYPTED,
+                    item_id=text_value(item.get("id")),
+                    summary=tuple(_reasoning_summary_parts(item)),
+                    sealed=dict(item),
+                )
+            )
+        elif item_type in {"function_call", "custom_tool_call"}:
+            parts.append(_responses_call_to_unified(item, item_type))
+        elif item_type in _SERVER_TOOL_ITEM_TYPES:
+            server = _responses_server_item(item, item_type)
+            if server is not None:
+                parts.append(server)
+        elif item_type == "message":
+            parts.extend(_responses_content_parts(item.get("content")))
+    return parts
+
+
+def _responses_finish_reason(
+    body: Mapping[str, Any], output: list[Any]
+) -> FinishReason:
+    status = body.get("status")
+    if status == "incomplete":
+        details = body.get("incomplete_details")
+        reason = details.get("reason") if isinstance(details, Mapping) else None
+        if reason == "content_filter":
+            return FinishReason.CONTENT_FILTER
+        return FinishReason.MAX_TOKENS
+    has_tools = any(
+        isinstance(item, Mapping)
+        and item.get("type") in {"function_call", "custom_tool_call"}
+        for item in output
+    )
+    return FinishReason.TOOL_USE if has_tools else FinishReason.END_TURN
+
+
+def _responses_payload_status(body: Mapping[str, Any]) -> ResponseStatus:
+    status = body.get("status")
+    return {
+        "completed": ResponseStatus.COMPLETED,
+        "incomplete": ResponseStatus.INCOMPLETE,
+        "failed": ResponseStatus.FAILED,
+        "cancelled": ResponseStatus.CANCELLED,
+    }.get(status, ResponseStatus.COMPLETED)
+
+
+def _responses_incomplete_reason(body: Mapping[str, Any]) -> str:
+    details = body.get("incomplete_details")
+    if not isinstance(details, Mapping):
+        return ""
+    return text_value(details.get("reason"))
+
+
+def _responses_usage(value: Mapping[str, Any]) -> Usage:
+    input_tokens = usage_int(value, "input_tokens")
+    cached = 0
+    cache_write = 0
+    input_details = value.get("input_tokens_details")
+    if isinstance(input_details, Mapping):
+        cached = usage_int(input_details, "cached_tokens")
+        cache_write = usage_int(input_details, "cache_write_tokens")
+    reasoning = 0
+    output_details = value.get("output_tokens_details")
+    if isinstance(output_details, Mapping):
+        reasoning = usage_int(output_details, "reasoning_tokens")
+    return Usage(
+        # Responses input_tokens is the inclusive total, unlike Anthropic's.
+        input_tokens=input_tokens,
+        output_tokens=usage_int(value, "output_tokens"),
+        cached_input_tokens=cached,
+        cache_creation_input_tokens=cache_write,
+        reasoning_tokens=reasoning,
+    )
+
+
+def _responses_usage_wire(usage: Usage) -> dict[str, Any]:
+    return {
+        "input_tokens": usage.input_tokens,
+        "input_tokens_details": {
+            "cached_tokens": usage.cached_input_tokens,
+            "cache_write_tokens": usage.cache_creation_input_tokens,
+        },
+        "output_tokens": usage.output_tokens,
+        "output_tokens_details": {"reasoning_tokens": usage.reasoning_tokens},
+        "total_tokens": usage.input_tokens + usage.output_tokens,
+    }

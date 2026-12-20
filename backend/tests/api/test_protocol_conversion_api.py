@@ -10,9 +10,8 @@ import httpx
 import pytest
 from conftest import gateway_headers, valid_site_payload
 from fastapi.testclient import TestClient
+from lens_backend.upstream_request import UpstreamRequest
 from pydantic import JsonValue
-
-from app.gateway.upstream_request import UpstreamRequest
 
 _PROTOCOLS = ("openai_chat", "openai_responses", "anthropic", "gemini")
 _IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0XkAAAAASUVORK5CYII="
@@ -28,7 +27,7 @@ _SCHEMA = {
 def test_anthropic_cache_hint_ignores_invalid_optional_ttl(
     client, monkeypatch, create_site_group_and_key, ttl
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key()
 
@@ -758,7 +757,7 @@ def test_protocol_conversion_preserves_tool_history_response_and_usage(
     target,
     stream,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     model = "gemini-3-flash" if target == "gemini" else "upstream-model"
     create_site(valid_site_payload(protocols=[target], model_name=model))
@@ -951,7 +950,7 @@ def test_protocol_conversion_rejects_streams_missing_terminal_event(
     upstream_protocol: str,
     expected_error: str,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(
         valid_site_payload(protocols=[upstream_protocol], model_name="upstream-model")
@@ -1019,7 +1018,7 @@ def test_native_stream_without_terminal_event_fails_and_logs_parsed_events(
     create_gateway_key: Callable[..., dict[str, Any]],
     protocol: str,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     settings = client.put(
         "/api/admin/settings",
@@ -1131,8 +1130,8 @@ def test_openai_stream_conversion_preserves_refusal_parts(
     create_model_group,
     with_text,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
-    from app.gateway.service.streaming import detect
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
+    from lens_backend.service.streaming import detect
 
     _, _, key = create_site_group_and_key(model_name="chat-model")
     create_site(
@@ -1255,7 +1254,7 @@ def test_responses_stream_completes_identity_only_function_call(
     monkeypatch,
     create_site_group_and_key,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key(model_name="public-model")
     upstream_frames = [
@@ -1354,7 +1353,7 @@ def test_gemini_converts_structured_output_and_thinking_config(
     model,
     thinking,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(valid_site_payload(protocols=["gemini"], model_name=model))
     create_model_group(
@@ -1422,7 +1421,7 @@ def test_gemini_prompt_filter_returns_a_valid_converted_response(
     create_gateway_key,
     stream,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(valid_site_payload(protocols=["gemini"], model_name="gemini-3-flash"))
     create_model_group(

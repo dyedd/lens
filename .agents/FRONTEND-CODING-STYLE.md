@@ -1,6 +1,6 @@
 # Frontend Coding Style
 
-Use the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html) as a reference for TypeScript. Follow Lens conventions and the project's [Biome configuration](../frontend/biome.json) and [TypeScript configuration](../frontend/tsconfig.json). See [DESIGN.md](DESIGN.md) for visual and component styling rules.
+Use the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html) as a reference for TypeScript. Follow Lens conventions and the project's [Biome configuration](../front/biome.json) and [TypeScript configuration](../front/tsconfig.json). See [DESIGN.md](DESIGN.md) for visual and component styling rules.
 
 ## TypeScript and JSX
 
@@ -10,6 +10,6 @@ Use the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsgu
 
 ## Lens conventions
 
-- Send Lens API requests through [`apiRequest` or `apiFetch`](../frontend/src/lib/api/client.ts) to share authentication and error handling.
+- Send Lens API requests through [`apiRequest` or `apiFetch`](../front/src/lib/api/client.ts) to share authentication and error handling.
 - Reuse TanStack Query hooks and cache keys for server data. After a successful mutation, update or invalidate the affected queries. Keep editable form drafts in local state and derive display values from props or state.
-- Provide both `zh-CN` and `en-US` for interface text through the existing [`useI18n` and `titleForLocale`](../frontend/src/lib/I18nContext.tsx) patterns.
+- Provide both `zh-CN` and `en-US` for interface text through the existing [`useI18n` and `titleForLocale`](../front/src/lib/I18nContext.tsx) patterns.

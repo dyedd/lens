@@ -6,8 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from conftest import run_async, seed_request_log, valid_site_payload
 from fastapi.testclient import TestClient
-
-from app.persistence.entities import RequestLogEntity
+from lens_backend.persistence.entities import RequestLogEntity
 
 
 def test_overview_rejects_days_below_supported_range(

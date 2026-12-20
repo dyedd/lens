@@ -7,9 +7,8 @@
 **/*.pyd
 .pytest_cache
 node_modules
-frontend/node_modules
-backend/app/frontend
-frontend/dist
+front/node_modules
+front/dist
 scripts/__pycache__/
 dist
 build
@@ -20,7 +19,7 @@ data
 AGENTS.md
 CLAUDE.md
 GEMINI.md
-frontend/*.tsbuildinfo
+front/*.tsbuildinfo
 docs/
 screenshots/
 README.md

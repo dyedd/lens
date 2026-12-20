@@ -33,6 +33,8 @@ jobs:
       major_minor: ${{ steps.bump.outputs.major_minor }}
       sha: ${{ steps.bump.outputs.sha }}
       short_sha: ${{ steps.bump.outputs.short_sha }}
+      package_changed: ${{ steps.bump.outputs.package_changed }}
+      package_version: ${{ steps.bump.outputs.package_version }}
 
     steps:
       - uses: actions/checkout@v5
@@ -50,7 +52,17 @@ jobs:
 
           git fetch origin main --tags --force
 
-          last_tag="$(git for-each-ref --sort=-version:refname --count=1 --format='%(refname:short)' 'refs/tags/v[0-9]*')"
+          latest_reachable_tag() {
+            local tag
+            while IFS= read -r tag; do
+              if git merge-base --is-ancestor "$tag" origin/main; then
+                printf '%s\n' "$tag"
+                return 0
+              fi
+            done < <(git for-each-ref --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
+          }
+
+          last_tag="$(latest_reachable_tag)"
           if [ -n "$last_tag" ]; then
             range="${last_tag}..origin/main"
           else
@@ -86,15 +98,37 @@ jobs:
           git fetch origin main --tags --force
           git reset --hard origin/main
 
-          last_tag="$(git for-each-ref --sort=-version:refname --count=1 --format='%(refname:short)' 'refs/tags/v[0-9]*')"
+          latest_reachable_tag() {
+            local tag
+            while IFS= read -r tag; do
+              if git merge-base --is-ancestor "$tag" origin/main; then
+                printf '%s\n' "$tag"
+                return 0
+              fi
+            done < <(git for-each-ref --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
+          }
+
+          last_tag="$(latest_reachable_tag)"
           if [ -n "$last_tag" ]; then
             base_version="${last_tag#v}"
           else
             base_version="0.0.0"
           fi
 
-          version="$(python3 scripts/bump_version.py --base-version "$base_version" --dry-run)"
-          echo "预览：将于 v${version} 发版，并同步源码与文档版本文件"
+          if [ -n "$last_tag" ] && git diff --quiet "$last_tag" HEAD -- packages/lens-gateway; then
+            package_changed=false
+          else
+            package_changed=true
+          fi
+          if [ "$package_changed" = "true" ]; then
+            version="$(python3 scripts/bump_version.py --base-version "$base_version" --package-changed --dry-run)"
+            package_preview="将同步更新 lens-gateway 包版本"
+          else
+            version="$(python3 scripts/bump_version.py --base-version "$base_version" --dry-run)"
+            package_preview="lens-gateway 无变更，保持包版本 $(tr -d '[:space:]' < packages/lens-gateway/src/lens_gateway/VERSION.txt)"
+          fi
+          echo "预览：将于 v${version} 发版，并同步应用与文档版本文件"
+          echo "预览：${package_preview}"
           echo "预览：镜像标签 latest、dev、v${version}、${version}、${version%.*}"
 
           echo "预览模式，未改版本号、未建镜像、未发 release"
@@ -109,30 +143,49 @@ jobs:
           git fetch origin main --tags --force
           git reset --hard origin/main
 
-          last_tag="$(git for-each-ref --sort=-version:refname --count=1 --format='%(refname:short)' 'refs/tags/v[0-9]*')"
+          latest_reachable_tag() {
+            local tag
+            while IFS= read -r tag; do
+              if git merge-base --is-ancestor "$tag" origin/main; then
+                printf '%s\n' "$tag"
+                return 0
+              fi
+            done < <(git for-each-ref --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
+          }
+
+          last_tag="$(latest_reachable_tag)"
           if [ -n "$last_tag" ]; then
             base_version="${last_tag#v}"
           else
             base_version="0.0.0"
           fi
 
-          version="$(python3 scripts/bump_version.py --base-version "$base_version")"
+          if [ -n "$last_tag" ] && git diff --quiet "$last_tag" HEAD -- packages/lens-gateway; then
+            package_changed=false
+            version="$(python3 scripts/bump_version.py --base-version "$base_version")"
+          else
+            package_changed=true
+            version="$(python3 scripts/bump_version.py --base-version "$base_version" --package-changed)"
+          fi
 
-          if ! git diff --quiet -- backend/app/__init__.py docs/public/version.txt; then
+          if ! git diff --quiet -- VERSION.txt backend/src/lens_backend/VERSION.txt packages/lens-gateway/src/lens_gateway/VERSION.txt docs/public/version.txt; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add backend/app/__init__.py docs/public/version.txt
+            git add VERSION.txt backend/src/lens_backend/VERSION.txt packages/lens-gateway/src/lens_gateway/VERSION.txt docs/public/version.txt
             git commit -m "chore: 更新版本号至 ${version}"
             git push origin HEAD:refs/heads/main
           fi
 
           sha="$(git rev-parse HEAD)"
+          package_version="$(tr -d '[:space:]' < packages/lens-gateway/src/lens_gateway/VERSION.txt)"
 
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"
           echo "major_minor=${version%.*}" >> "$GITHUB_OUTPUT"
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${sha:0:7}" >> "$GITHUB_OUTPUT"
+          echo "package_changed=${package_changed}" >> "$GITHUB_OUTPUT"
+          echo "package_version=${package_version}" >> "$GITHUB_OUTPUT"
 
   containers:
     name: Build release image
@@ -196,7 +249,17 @@ jobs:
             esac
           }
 
-          last_tag="$(git for-each-ref --sort=-version:refname --count=1 --format='%(refname:short)' 'refs/tags/v[0-9]*')"
+          latest_reachable_tag() {
+            local tag
+            while IFS= read -r tag; do
+              if git merge-base --is-ancestor "$tag" "$SHA"; then
+                printf '%s\n' "$tag"
+                return 0
+              fi
+            done < <(git for-each-ref --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
+          }
+
+          last_tag="$(latest_reachable_tag)"
           if [ -n "$last_tag" ]; then
             range="${last_tag}..${SHA}"
           else
@@ -218,6 +281,9 @@ jobs:
           others_file="$(mktemp)"
 
           while IFS=$'\t' read -r sha subject; do
+            if [[ "$subject" =~ ^chore:\ 更新版本号至\ [0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              continue
+            fi
             short_sha="${sha:0:7}"
             line="- ${subject} (${short_sha})"
             type="$(commit_type "$subject")"
@@ -290,6 +356,46 @@ jobs:
 
           echo "body_path=${body_path}" >> "$GITHUB_OUTPUT"
 
+      - name: Generate release overview with OpenAI Responses API
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_URL: ${{ vars.OPENAI_API_URL || 'https://api.openai.com/v1' }}
+          OPENAI_RELEASE_MODEL: ${{ vars.OPENAI_RELEASE_MODEL || 'gpt-4.1-mini' }}
+          BODY_PATH: ${{ steps.notes.outputs.body_path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -z "${OPENAI_API_KEY:-}" ]; then
+            echo "OPENAI_API_KEY 未配置，保留确定性 Release Notes"
+            exit 0
+          fi
+
+          python3 scripts/generate_release_overview.py request \
+            --body-path "$BODY_PATH" \
+            --model "$OPENAI_RELEASE_MODEL" > request.json
+
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file" request.json' EXIT
+          if ! curl --fail-with-body --silent --show-error --max-time 60 \
+            "${OPENAI_API_URL%/}/responses" \
+            -H "Authorization: Bearer ${OPENAI_API_KEY}" \
+            -H "Content-Type: application/json" \
+            --data-binary @request.json > "$response_file"; then
+            echo "OpenAI Responses API 调用失败，保留确定性 Release Notes" >&2
+            exit 0
+          fi
+
+          set +e
+          python3 scripts/generate_release_overview.py append \
+            --body-path "$BODY_PATH" \
+            --response-path "$response_file"
+          parse_status=$?
+          set -e
+          if [ "$parse_status" -ne 0 ]; then
+            echo "OpenAI 返回内容无法解析，保留确定性 Release Notes" >&2
+          fi
+
       - name: Create published release
         shell: bash
         env:
@@ -310,6 +416,62 @@ jobs:
             --notes-file "$BODY_PATH" \
             --target "$SHA" \
             --latest
+
+  pypi:
+    name: Publish lens-gateway to PyPI
+    needs: [prepare, containers, publish]
+    if: needs.prepare.outputs.released == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.prepare.outputs.package_changed == 'true' && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 1
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.11.28"
+
+      - name: Build lens-gateway distributions
+        run: uv build --package lens-gateway --out-dir dist
+
+      - name: Verify package version
+        env:
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.package_version }}
+        run: |
+          set -euo pipefail
+          python3 - "$EXPECTED_VERSION" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          expected = sys.argv[1]
+          wheels = list(Path("dist").glob("lens_gateway-*.whl"))
+          sdists = list(Path("dist").glob("lens_gateway-*.tar.gz"))
+          assert len(wheels) == 1 and len(sdists) == 1
+          with ZipFile(wheels[0]) as wheel:
+              metadata = next(
+                  wheel.read(name).decode("utf-8")
+                  for name in wheel.namelist()
+                  if name.endswith(".dist-info/METADATA")
+              )
+          version = next(
+              line.removeprefix("Version: ")
+              for line in metadata.splitlines()
+              if line.startswith("Version: ")
+          )
+          assert version == expected, (version, expected)
+          PY
+
+      - name: Publish distributions
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
 
   documentation:
     name: Publish documentation and version feed

@@ -5,8 +5,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-
-from app.gateway.service import auth
+from lens_backend.service import auth
 
 
 def test_login_returns_bearer_token(client) -> None:

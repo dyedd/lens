@@ -4,14 +4,13 @@ import json
 
 import pytest
 from conftest import run_async, seed_request_log, valid_site_payload
-from sqlalchemy import select
-
-from app.persistence.entities import (
+from lens_backend.persistence.entities import (
     GatewayApiKeyEntity,
     ModelGroupEntity,
     RequestLogEntity,
     SiteEntity,
 )
+from sqlalchemy import select
 
 
 def test_backup_preserves_deleted_group_placement_decisions(

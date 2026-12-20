@@ -25,7 +25,7 @@ LENS_DATABASE_URL=postgresql+psycopg://用户名:密码@主机:端口/数据库�
 
 ## 网关通用设置
 
-可在 **设置 → 常规** 与 **设置 → 网关** 页面或通过管理 API 修改（完整键定义见 [`settings_keys.py`](https://github.com/dyedd/lens/blob/main/backend/app/persistence/settings_keys.py)）：
+可在 **设置 → 常规** 与 **设置 → 网关** 页面或通过管理 API 修改（完整键定义见 [`settings_keys.py`](https://github.com/dyedd/lens/blob/main/backend/src/lens_backend/persistence/settings_keys.py)）：
 
 | 设置键 | 默认值 | 说明 |
 | --- | --- | --- |
