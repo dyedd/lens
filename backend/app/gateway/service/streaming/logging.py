@@ -159,6 +159,8 @@ async def record_stream_request_log(
     status_code = outcome.status_code
     attempt_logs = [dict(item) for item in attempts]
     if attempt_logs and attempt_logs[-1].get("success"):
+        if capture is not None and capture.upstream_provider:
+            attempt_logs[-1]["upstream_provider"] = capture.upstream_provider
         attempt_logs[-1]["duration_ms"] = latency_ms
         if outcome.capture_issue is not None:
             attempt_logs[-1]["success"] = False

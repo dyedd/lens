@@ -23,11 +23,10 @@ import { formatLogDateTime } from "@/lib/datetime";
 import type { Locale } from "@/lib/I18nContext";
 import { titleForLocale } from "@/lib/I18nContext";
 import { formatJson } from "@/lib/jsonFormatting";
-import { protocolLabel } from "@/lib/protocols";
 import { formatUserAgentDisplay } from "./requestUserAgent";
 import {
   formatCacheHitRate,
-  formatChannelCredentialLabel,
+  formatChannelLabel,
   formatCount,
   formatErrorSummary,
   formatGatewayKeyLabel,
@@ -35,6 +34,7 @@ import {
   formatMoney,
   formatMs,
   formatOutputTps,
+  formatProtocolSummary,
   getDistinctUpstreamModelName,
   getRequestModelDisplayName,
   parseAggregatedErrorSegments,
@@ -425,16 +425,36 @@ function AttemptGroup({
   const modelDisplay = modelName
     ? [modelName, attempt.reasoning_effort].filter(Boolean).join(" ")
     : null;
+  const result = attemptResultLabel(attempt, locale, active);
+  const resultClass = active
+    ? "bg-muted text-muted-foreground"
+    : attempt.success
+      ? "bg-primary/10 text-primary"
+      : "bg-destructive/10 text-destructive";
   return (
-    <div className="border-b border-border/50 last:border-b-0">
-      <DetailRow
-        label={titleForLocale(
-          locale,
-          `尝试 ${index + 1}`,
-          `Attempt ${index + 1}`,
-        )}
-        value={attemptResultLabel(attempt, locale, active)}
-      />
+    <section className="rounded-xl border border-border/70 bg-card px-section">
+      <div className="flex items-start justify-between gap-field border-b border-border/50 py-field">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-foreground">
+            {titleForLocale(
+              locale,
+              `尝试 ${index + 1}`,
+              `Attempt ${index + 1}`,
+            )}
+          </p>
+          <p className="mt-relationship truncate text-[13px] text-foreground/85">
+            {attempt.upstream_provider ||
+              titleForLocale(locale, "未识别服务", "Unknown service")}
+          </p>
+        </div>
+        <Badge
+          variant="secondary"
+          className={cn("shrink-0 border-0 px-control", resultClass)}
+        >
+          {result}
+          {attempt.status_code != null ? ` · ${attempt.status_code}` : ""}
+        </Badge>
+      </div>
       {attempt.upstream_started !== null &&
       attempt.upstream_started !== undefined ? (
         <DetailRow
@@ -452,12 +472,10 @@ function AttemptGroup({
         label={titleForLocale(locale, "渠道", "Channel")}
         value={attempt.channel_name || "-"}
       />
-      {attempt.channel_has_multiple_credentials ? (
-        <DetailRow
-          label={titleForLocale(locale, "渠道 API Key", "Channel API key")}
-          value={formatInternalCredentialLabel(attempt, locale)}
-        />
-      ) : null}
+      <DetailRow
+        label={titleForLocale(locale, "渠道密钥", "Channel key")}
+        value={formatInternalCredentialLabel(attempt, locale) || "-"}
+      />
       {modelDisplay ? (
         <DetailRow
           label={titleForLocale(locale, "模型", "Model")}
@@ -487,7 +505,7 @@ function AttemptGroup({
           }
         />
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -660,20 +678,10 @@ export function RequestLogDetailSheet({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs text-muted-foreground">
-                    {titleForLocale(locale, "客户端协议", "Client protocol")}
+                    {titleForLocale(locale, "协议", "Protocol")}
                   </div>
                   <div className="mt-relationship break-words text-[13px] font-semibold leading-4 text-card-foreground">
-                    {protocolLabel(record.protocol, locale)}
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs text-muted-foreground">
-                    {titleForLocale(locale, "渠道协议", "Channel protocol")}
-                  </div>
-                  <div className="mt-relationship break-words text-[13px] font-semibold leading-4 text-card-foreground">
-                    {record.upstream_protocol
-                      ? protocolLabel(record.upstream_protocol, locale)
-                      : titleForLocale(locale, "未记录", "Not recorded")}
+                    {formatProtocolSummary(record, locale)}
                   </div>
                 </div>
                 <div className="min-w-0">
@@ -941,47 +949,30 @@ export function RequestLogDetailSheet({
                     />
                     <DetailRow
                       label={titleForLocale(locale, "渠道", "Channel")}
-                      value={formatChannelCredentialLabel(record, locale)}
+                      value={formatChannelLabel(record, locale)}
                     />
-                    {record.channel_has_multiple_credentials ? (
-                      <DetailRow
-                        label={titleForLocale(
-                          locale,
-                          "渠道 API Key",
-                          "Channel API key",
-                        )}
-                        value={formatInternalCredentialLabel(record, locale)}
-                      />
-                    ) : null}
+                    <DetailRow
+                      label={titleForLocale(locale, "渠道密钥", "Channel key")}
+                      value={
+                        formatInternalCredentialLabel(record, locale) || "-"
+                      }
+                    />
+                    <DetailRow
+                      label={titleForLocale(locale, "实际服务", "Served by")}
+                      value={
+                        record.upstream_provider ||
+                        titleForLocale(locale, "未识别", "Unknown")
+                      }
+                    />
                     {record.gateway_key_id ? (
                       <DetailRow
-                        label={titleForLocale(
-                          locale,
-                          "请求密钥",
-                          "Request key",
-                        )}
+                        label={titleForLocale(locale, "Lens 密钥", "Lens key")}
                         value={formatGatewayKeyLabel(record, locale)}
                       />
                     ) : null}
                     <DetailRow
-                      label={titleForLocale(
-                        locale,
-                        "客户端协议",
-                        "Client protocol",
-                      )}
-                      value={protocolLabel(record.protocol, locale)}
-                    />
-                    <DetailRow
-                      label={titleForLocale(
-                        locale,
-                        "渠道协议",
-                        "Channel protocol",
-                      )}
-                      value={
-                        record.upstream_protocol
-                          ? protocolLabel(record.upstream_protocol, locale)
-                          : titleForLocale(locale, "未记录", "Not recorded")
-                      }
+                      label={titleForLocale(locale, "协议", "Protocol")}
+                      value={formatProtocolSummary(record, locale)}
                     />
                     {record.rate_multiplier === null ? null : (
                       <DetailRow
@@ -999,21 +990,23 @@ export function RequestLogDetailSheet({
                         "Upstream attempts",
                       )}
                     >
-                      {detail.attempts.map((attempt, index) => (
-                        <AttemptGroup
-                          key={`${record.id}-${attempt.channel_id}-${index}`}
-                          attempt={attempt}
-                          index={index}
-                          locale={locale}
-                          active={
-                            index === detail.attempts.length - 1 &&
-                            !attempt.error_message &&
-                            ((record.lifecycle_status === "connecting" &&
-                              attempt.status_code == null) ||
-                              record.lifecycle_status === "streaming")
-                          }
-                        />
-                      ))}
+                      <div className="space-y-control">
+                        {detail.attempts.map((attempt, index) => (
+                          <AttemptGroup
+                            key={`${record.id}-${attempt.channel_id}-${index}`}
+                            attempt={attempt}
+                            index={index}
+                            locale={locale}
+                            active={
+                              index === detail.attempts.length - 1 &&
+                              !attempt.error_message &&
+                              ((record.lifecycle_status === "connecting" &&
+                                attempt.status_code == null) ||
+                                record.lifecycle_status === "streaming")
+                            }
+                          />
+                        ))}
+                      </div>
                     </DetailBlock>
                   ) : null}
                 </TabsContent>

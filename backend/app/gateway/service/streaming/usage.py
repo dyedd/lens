@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ....models.protocols import ProtocolKind
+from ..provider_attribution import response_provider
 from .capture import StreamCapture
 from .types import (
     OPENAI_RESPONSES_TERMINAL_EVENTS,
@@ -242,6 +243,8 @@ def extract_stream_usage(
         "total_tokens",
     )
     for payload in payloads:
+        if not merged.get("upstream_provider"):
+            merged["upstream_provider"] = response_provider(payload)
         parsed = extract_usage_from_payload(protocol, payload)
         if parsed["resolved_model"]:
             merged["resolved_model"] = parsed["resolved_model"]

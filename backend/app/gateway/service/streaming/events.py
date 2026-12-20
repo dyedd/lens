@@ -8,6 +8,7 @@ from ...router.cooldown import (
     ErrorCategory,
     parse_cooldown_seconds,
 )
+from ..provider_attribution import response_provider
 from .capture import (
     StreamCapture,
     record_stream_error,
@@ -248,6 +249,8 @@ def _record_stream_event_payload(
     payload: dict[str, Any],
     stream_started_at: float,
 ) -> bool:
+    if not capture.upstream_provider:
+        capture.upstream_provider = response_provider(payload)
     if not capture.has_seen_first_chunk and stream_payload_has_output(
         protocol, payload
     ):

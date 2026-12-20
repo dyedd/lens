@@ -44,6 +44,7 @@ from ..payload_serialization import (
     json_body_bytes,
 )
 from ..privacy_context import PrivacyContext
+from ..provider_attribution import endpoint_provider, response_provider
 from ..request_support import (
     elapsed_ms,
     gateway_timeout_scope,
@@ -252,6 +253,7 @@ async def _json_upstream_result(
         status_code=response.status_code,
         is_stream=False,
         upstream_model_name=parsed["resolved_model"],
+        upstream_provider=parsed.get("upstream_provider"),
         input_tokens=parsed["input_tokens"],
         image_input_tokens=parsed["image_input_tokens"],
         cache_read_input_tokens=parsed["cache_read_input_tokens"],
@@ -488,6 +490,7 @@ async def _build_json_result(
         parsed = extract_response_usage(
             channel.protocol, payload, fallback_model=body.get("model")
         )
+        parsed["upstream_provider"] = response_provider(payload)
     except ValueError as exc:
         raise _invalid_upstream("Invalid upstream usage", exc) from exc
     if client_protocol is not None and needs_protocol_conversion(
@@ -687,6 +690,9 @@ async def execute_upstream_request(
             client,
             request,
         )
+        request.attempt.upstream_provider = endpoint_provider(
+            response.headers, context.channel.base_url.host or ""
+        )
         response.raise_for_status()
         result, response = await _build_channel_result(
             response,
@@ -710,6 +716,14 @@ async def execute_upstream_request(
                 detail = format_http_response_error(response)
         else:
             detail = format_http_response_error(response)
+        if not body_read_detail and "json" in _response_media_type(response):
+            try:
+                error_payload = response.json()
+            except ValueError:
+                error_payload = None
+            request.attempt.upstream_provider = (
+                response_provider(error_payload) or request.attempt.upstream_provider
+            )
         retry_after_seconds = (
             parse_cooldown_seconds(response.headers.get("retry-after"))
             if status_code in (429, 503)

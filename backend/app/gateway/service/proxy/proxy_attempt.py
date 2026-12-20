@@ -429,6 +429,8 @@ async def _finish_attempt(
     channel = prepared.channel
     target = run.target
     run.attempt.status_code = result.status_code
+    if result.upstream_provider:
+        run.attempt.upstream_provider = result.upstream_provider
     run.attempt.success = True
     run.attempt.duration_ms = elapsed_ms(run.attempt_started_at)
 
