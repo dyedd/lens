@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind, RequestLogLifecycleStatus
 
+from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.gateway_keys import GatewayApiKey
 from lens_backend.models.request_logs import RequestLogInput
 from lens_backend.persistence.repositories.model_price_repository import BillingSource

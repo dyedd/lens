@@ -2,7 +2,11 @@ from typing import Literal
 
 from lens_gateway.core.urls import canonicalize_base_url
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
-from lens_gateway.models.sites import (
+from lens_gateway.models.upstream_rules import HeaderRule, ParamOverrideRule
+from lens_gateway.models.validation import StrictBaseModel
+from pydantic import Field, HttpUrl, field_validator, model_validator
+
+from lens_backend.models.sites import (
     SiteBaseUrlKind,
     SiteConfig,
     SiteTags,
@@ -10,9 +14,6 @@ from lens_gateway.models.sites import (
     parse_legacy_credential_scopes,
     require_non_empty_text,
 )
-from lens_gateway.models.upstream_rules import HeaderRule, ParamOverrideRule
-from lens_gateway.models.validation import StrictBaseModel
-from pydantic import Field, HttpUrl, field_validator, model_validator
 
 
 class SiteImportBaseUrlInput(StrictBaseModel):

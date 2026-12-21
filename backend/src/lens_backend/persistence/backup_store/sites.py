@@ -5,13 +5,13 @@ from datetime import UTC, datetime
 
 from lens_gateway.core.errors import InvalidInputError
 from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
-from lens_gateway.models.sites import (
-    SiteConfig,
-    SiteCredentialInput,
-)
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lens_backend.models.sites import (
+    SiteConfig,
+    SiteCredentialInput,
+)
 from lens_backend.persistence.backup_store.serialize import parse_optional_datetime
 from lens_backend.persistence.channel_store import bump_channel_config_revision
 from lens_backend.persistence.channel_store.mapping import load_sites

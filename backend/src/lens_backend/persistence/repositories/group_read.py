@@ -21,8 +21,12 @@ from lens_gateway.core.protocol_reachability import infer_client_protocols
 from lens_gateway.core.runtime_channel_ids import (
     protocol_config_id_from_runtime_channel_id,
 )
-from lens_gateway.models.channels import ChannelConfig
-from lens_gateway.models.model_groups import (
+from lens_gateway.models.protocols import ProtocolKind
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.models.channels import ChannelConfig
+from lens_backend.models.model_groups import (
     ModelGroupCandidateItem,
     ModelGroupCandidatesRequest,
     ModelGroupCandidatesResponse,
@@ -34,10 +38,6 @@ from lens_gateway.models.model_groups import (
     ModelGroupView,
     RouteEntry,
 )
-from lens_gateway.models.protocols import ProtocolKind
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from lens_backend.persistence.entities import (
     ModelGroupEntity,
     ModelGroupItemEntity,

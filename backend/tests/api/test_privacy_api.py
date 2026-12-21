@@ -11,6 +11,7 @@ import httpx
 import pytest
 from conftest import gateway_headers, run_async, valid_site_payload
 from fastapi.testclient import TestClient
+from lens_backend.models.privacy import PrivacyConfig
 from lens_backend.models.settings import SettingItem
 from lens_backend.service.app_state import AppState
 from lens_backend.service.privacy_context import PrivacyContext
@@ -20,7 +21,6 @@ from lens_backend.service.streaming.capture import StreamCapture
 from lens_backend.service.streaming.privacy import restore_privacy_stream
 from lens_backend.upstream_request import UpstreamRequest
 from lens_gateway.core.privacy_rules import PrivacyDetector, PrivacyError
-from lens_gateway.models.privacy import PrivacyConfig
 from lens_gateway.models.protocols import ProtocolKind
 
 EMAIL = "person@example.test"

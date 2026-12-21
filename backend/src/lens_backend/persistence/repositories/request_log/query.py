@@ -8,8 +8,6 @@ from lens_gateway.core.errors import ResourceNotFoundError
 from lens_gateway.core.model_name_parser import clean_reasoning_effort
 from lens_gateway.core.privacy_rules import REQUEST_BLOCKED_MESSAGE
 from lens_gateway.core.runtime_channel_ids import split_runtime_channel_id
-from lens_gateway.models.health import HealthSummary
-from lens_gateway.models.privacy import PrivacyHit
 from lens_gateway.models.protocols import (
     RequestLogLifecycleStatus,
     RequestLogPrivacyFilter,
@@ -22,6 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
 
 from lens_backend.core.time_zone import load_time_zone
+from lens_backend.models.health import HealthSummary
+from lens_backend.models.privacy import PrivacyHit
 from lens_backend.models.request_logs import (
     RequestLogAttempt,
     RequestLogDetail,

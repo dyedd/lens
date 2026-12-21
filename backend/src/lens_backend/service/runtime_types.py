@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import HTTPException, Response
 from lens_gateway.core.model_name_parser import ParsedModelName
-from lens_gateway.models.model_groups import ModelGroup
 from lens_gateway.models.protocols import RoutingStrategy
 from lens_gateway.router import RouteTarget
 from lens_gateway.router.cooldown import CooldownScope, ErrorCategory
 from lens_gateway.router.targets import RetryAction
 
+from lens_backend.models.model_groups import ModelGroup
 from lens_backend.persistence.repositories.model_price_repository import BillingSource
 
 if TYPE_CHECKING:

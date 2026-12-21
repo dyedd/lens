@@ -5,7 +5,6 @@ import json
 from time import monotonic
 
 from lens_gateway.core.cooldown_rules import compile_detection_rules
-from lens_gateway.models.privacy import PrivacyConfig
 from lens_gateway.models.upstream_rules import (
     UpstreamHeadersConfig,
     UpstreamParamOverrideConfig,
@@ -14,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lens_backend.core.time_zone import validate_time_zone_name
+from lens_backend.models.privacy import PrivacyConfig
 from lens_backend.models.settings import (
     CooldownDetectionRulesConfig,
     RuntimeSettings,

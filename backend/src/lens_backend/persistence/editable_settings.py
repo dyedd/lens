@@ -6,13 +6,13 @@ from math import isfinite
 from urllib.parse import urlsplit
 
 from lens_gateway.core.errors import InvalidInputError
-from lens_gateway.models.privacy import PrivacyConfig
 from lens_gateway.models.upstream_rules import (
     serialize_upstream_headers_config_json,
     serialize_upstream_param_override_config_json,
 )
 
 from lens_backend.core.time_zone import validate_time_zone_name
+from lens_backend.models.privacy import PrivacyConfig
 from lens_backend.models.settings import (
     SettingItem,
     serialize_cooldown_detection_rules_json,

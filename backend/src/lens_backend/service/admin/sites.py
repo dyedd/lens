@@ -4,17 +4,24 @@ from typing import Any, Literal
 
 from fastapi import Depends, HTTPException, Query, Request, Response, UploadFile
 from lens_gateway.core.errors import ModelDiscoveryError, ResourceNotFoundError
-from lens_gateway.models.channels import (
+from lens_gateway.models.protocols import ProtocolKind
+from lens_gateway.router.targets import RouteTarget, target_key
+
+from lens_backend.models.channels import (
     ChannelConfig,
     ChannelModelSyncRequest,
     ChannelModelSyncResponse,
     EndpointProbeRequest,
     EndpointProbeResult,
 )
-from lens_gateway.models.health import HealthSummary
-from lens_gateway.models.model_groups import ModelGroupItemState
-from lens_gateway.models.protocols import ProtocolKind
-from lens_gateway.models.site_model_test import (
+from lens_backend.models.health import HealthSummary
+from lens_backend.models.model_groups import ModelGroupItemState
+from lens_backend.models.site_import import (
+    ForeignSiteImportPreview,
+    SiteBatchImportRequest,
+    SiteBatchImportResult,
+)
+from lens_backend.models.site_model_test import (
     ModelContextDetectionRequest,
     SiteModelFetchItem,
     SiteModelFetchRequest,
@@ -23,19 +30,12 @@ from lens_gateway.models.site_model_test import (
     SiteModelTestRequest,
     SiteModelTestResult,
 )
-from lens_gateway.models.sites import (
+from lens_backend.models.sites import (
     SiteConfig,
     SiteCreate,
     SiteCredential,
     SiteEnabledUpdate,
     SiteUpdate,
-)
-from lens_gateway.router.targets import RouteTarget, target_key
-
-from lens_backend.models.site_import import (
-    ForeignSiteImportPreview,
-    SiteBatchImportRequest,
-    SiteBatchImportResult,
 )
 from lens_backend.service.admin.foreign_site_import import (
     UnknownForeignFormatError,

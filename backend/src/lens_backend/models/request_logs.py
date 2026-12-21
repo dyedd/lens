@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from lens_gateway.models.privacy import PrivacyAction, PrivacyHit, PrivacyStatus
 from lens_gateway.models.protocols import (
     ProtocolKind,
     RequestLogLifecycleStatus,
@@ -10,6 +9,8 @@ from lens_gateway.models.protocols import (
 )
 from lens_gateway.models.validation import StrictBaseModel
 from pydantic import Field
+
+from lens_backend.models.privacy import PrivacyAction, PrivacyHit, PrivacyStatus
 
 
 @dataclass(slots=True, kw_only=True)

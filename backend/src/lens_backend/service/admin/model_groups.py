@@ -4,7 +4,8 @@ from typing import Any
 
 from fastapi import Depends, Request, Response
 from lens_gateway.core.errors import InvalidInputError
-from lens_gateway.models.model_groups import (
+
+from lens_backend.models.model_groups import (
     ModelGroupCandidatesRequest,
     ModelGroupCandidatesResponse,
     ModelGroupCreate,
@@ -19,11 +20,10 @@ from lens_gateway.models.model_groups import (
     UnplacedModelRemovalResponse,
     UnplacedModelsResponse,
 )
-from lens_gateway.models.site_model_test import (
+from lens_backend.models.site_model_test import (
     SiteModelTestRequest,
     SiteModelTestResult,
 )
-
 from lens_backend.service.app_state import app_state
 from lens_backend.service.auth import get_current_admin
 from lens_backend.service.tasks.model_sync import run_model_group_reconcile

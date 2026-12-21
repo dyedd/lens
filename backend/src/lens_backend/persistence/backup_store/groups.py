@@ -8,10 +8,10 @@ from lens_gateway.core.runtime_channel_ids import (
     protocol_config_id_from_runtime_channel_id,
     split_runtime_channel_id,
 )
-from lens_gateway.models.model_groups import ModelGroup
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lens_backend.models.model_groups import ModelGroup
 from lens_backend.persistence.entities import (
     ModelGroupEntity,
     ModelGroupItemEntity,

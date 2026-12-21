@@ -9,7 +9,8 @@ from lens_gateway.core.model_group_matching import (
     MatchRegexOperator,
     matching_groups_by_model,
 )
-from lens_gateway.models.model_groups import (
+
+from lens_backend.models.model_groups import (
     ModelGroupItemView,
     ModelGroupView,
     UnplacedModelProvider,

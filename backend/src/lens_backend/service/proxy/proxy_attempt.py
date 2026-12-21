@@ -17,13 +17,13 @@ from lens_gateway.core.errors import RequestCancelledError
 from lens_gateway.core.model_name_parser import extract_request_reasoning_effort
 from lens_gateway.core.privacy_rules import PrivacyError
 from lens_gateway.core.upstream_rules import apply_param_rules, param_rule_layers
-from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind, RequestLogLifecycleStatus
 from lens_gateway.router import RouteTarget, TargetKey
 from lens_gateway.router.cooldown import ErrorCategory, classify_error, default_scope
 from lens_gateway.router.targets import FailurePolicy, RetryAction, policy_for
 from starlette.background import BackgroundTask
 
+from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.settings import RuntimeSettings
 from lens_backend.persistence.repositories.model_price_repository import BillingSource
 from lens_backend.service.app_state import app_state

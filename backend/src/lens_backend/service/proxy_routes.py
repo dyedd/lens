@@ -5,11 +5,11 @@ from typing import Any
 from fastapi import Depends, HTTPException, Request, Response
 from lens_gateway.converters import can_reach_protocol
 from lens_gateway.core.errors import InvalidInputError
-from lens_gateway.models.model_groups import ModelGroupItemState, ModelGroupView
 from lens_gateway.models.protocols import ProtocolKind
 from starlette.datastructures import UploadFile
 
 from lens_backend.models.gateway_keys import GatewayApiKey
+from lens_backend.models.model_groups import ModelGroupItemState, ModelGroupView
 from lens_backend.service.app_state import app_state
 from lens_backend.service.auth import (
     gateway_key_allows_model,

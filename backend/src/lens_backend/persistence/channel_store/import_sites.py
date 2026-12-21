@@ -5,13 +5,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from lens_gateway.models.protocols import ProtocolKind
-from lens_gateway.models.sites import (
-    SiteBaseUrlInput,
-    SiteCreate,
-    SiteCredentialInput,
-    SiteModelInput,
-    SiteProtocolConfigInput,
-)
 
 from lens_backend.models.site_import import (
     SiteBatchImportFieldError,
@@ -20,6 +13,13 @@ from lens_backend.models.site_import import (
     SiteImportItem,
     SiteImportModelInput,
     SiteImportProtocolInput,
+)
+from lens_backend.models.sites import (
+    SiteBaseUrlInput,
+    SiteCreate,
+    SiteCredentialInput,
+    SiteModelInput,
+    SiteProtocolConfigInput,
 )
 
 

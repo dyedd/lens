@@ -11,15 +11,6 @@ from lens_gateway.core.model_group_status import (
     ChannelSnapshot,
     build_model_group_channel_lookups,
 )
-from lens_gateway.models.channels import ChannelConfig
-from lens_gateway.models.site_model_test import SiteModelFetchRequest
-from lens_gateway.models.sites import (
-    SiteConfig,
-    SiteCreate,
-    SiteCredential,
-    SiteEnabledUpdate,
-    SiteUpdate,
-)
 from sqlalchemy import (
     delete,
     select,
@@ -29,10 +20,19 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
 )
 
+from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.site_import import (
     SiteBatchImportItemResult,
     SiteBatchImportRequest,
     SiteBatchImportResult,
+)
+from lens_backend.models.site_model_test import SiteModelFetchRequest
+from lens_backend.models.sites import (
+    SiteConfig,
+    SiteCreate,
+    SiteCredential,
+    SiteEnabledUpdate,
+    SiteUpdate,
 )
 from lens_backend.persistence.channel_store.cleanup import (
     cleanup_deleted_protocol_configs,

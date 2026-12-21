@@ -96,14 +96,3 @@ class PrivacyHit(StrictBaseModel):
         default_factory=list, max_length=4096
     )
     items: list[PrivacyHitItem] = Field(default_factory=list, max_length=4096)
-
-
-class PrivacyPreviewRequest(StrictBaseModel):
-    text: str = Field(max_length=100_000)
-    config: PrivacyConfig | None = None
-
-
-class PrivacyPreviewResponse(StrictBaseModel):
-    text: str
-    hits: list[PrivacyHit]
-    blocked: bool

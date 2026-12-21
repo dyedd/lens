@@ -5,13 +5,16 @@ from collections import defaultdict
 
 from lens_gateway.core.errors import InvalidInputError
 from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
-from lens_gateway.models.channels import (
+from lens_gateway.models.protocols import ChannelStatus, ProtocolKind
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.models.channels import (
     ChannelConfig,
     ChannelDiscoveredModel,
     ChannelKeyItem,
 )
-from lens_gateway.models.protocols import ChannelStatus, ProtocolKind
-from lens_gateway.models.sites import (
+from lens_backend.models.sites import (
     SiteBaseUrl,
     SiteBaseUrlInput,
     SiteConfig,
@@ -20,9 +23,6 @@ from lens_gateway.models.sites import (
     SiteModel,
     SiteProtocolConfig,
 )
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from lens_backend.persistence.entities import (
     SiteCredentialEntity,
     SiteEntity,

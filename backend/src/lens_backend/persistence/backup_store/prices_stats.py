@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 
 from lens_gateway.core.errors import InvalidInputError
 from lens_gateway.core.model_prices import canonical_model_price_key
-from lens_gateway.models.model_prices import ModelPriceItem
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +15,7 @@ from lens_backend.models.backups import (
     ConfigBackupRequestLogDailyStat,
     ConfigBackupStatsSnapshot,
 )
+from lens_backend.models.model_prices import ModelPriceItem
 from lens_backend.persistence.entities import ModelPriceEntity, SettingEntity
 from lens_backend.persistence.settings_keys import SETTING_MODEL_PRICE_LAST_SYNC_AT
 from lens_backend.persistence.stats_entities import (

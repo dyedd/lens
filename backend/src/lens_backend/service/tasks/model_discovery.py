@@ -19,12 +19,12 @@ from lens_gateway.core.model_protocols import (
     parse_declared_protocols,
 )
 from lens_gateway.core.upstream_rules import request_rule_context
-from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
-from lens_gateway.models.site_model_test import ProtocolSource
-from lens_gateway.models.sites import SiteBaseUrlKind
 from lens_gateway.models.upstream_rules import UpstreamHeadersConfig
 
+from lens_backend.models.channels import ChannelConfig
+from lens_backend.models.site_model_test import ProtocolSource
+from lens_backend.models.sites import SiteBaseUrlKind
 from lens_backend.service.app_context import app_state
 from lens_backend.service.upstream_support import (
     default_lens_user_agent,

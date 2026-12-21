@@ -5,12 +5,12 @@ from typing import Any
 from fastapi import Depends, HTTPException
 from lens_gateway.core.errors import LensError
 from lens_gateway.core.model_prices import canonical_model_price_key
-from lens_gateway.models.model_prices import (
+
+from lens_backend.models.model_prices import (
     ModelPriceItem,
     ModelPriceListResponse,
     ModelPriceUpdate,
 )
-
 from lens_backend.service.app_state import app_state
 from lens_backend.service.auth import get_current_admin
 from lens_backend.service.tasks.litellm_sync_tasks import (

@@ -14,9 +14,10 @@ from lens_gateway.core.upstream_rules import (
     set_header,
 )
 from lens_gateway.core.urls import append_url_path, canonicalize_base_url
-from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule, UpstreamHeadersConfig
+
+from lens_backend.models.channels import ChannelConfig
 
 
 @dataclass(frozen=True, slots=True)

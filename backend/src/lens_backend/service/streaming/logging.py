@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from lens_gateway.core.errors import RequestCancelledError
-from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import RequestLogLifecycleStatus
 
+from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.request_logs import RequestLogInput
 from lens_backend.persistence.repositories.model_price_repository import (
     ModelCostEstimate,

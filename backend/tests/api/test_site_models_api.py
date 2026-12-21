@@ -15,15 +15,15 @@ from conftest import assert_error, run_async
 from fastapi import Request
 from fastapi.testclient import TestClient
 from lens_backend.models.settings import SettingItem
+from lens_backend.models.site_model_test import (
+    SiteModelProtocolDetectionRequest,
+    SiteModelTestResult,
+)
 from lens_backend.persistence.settings_keys import SETTING_FIRST_TOKEN_TIMEOUT_SECONDS
 from lens_backend.service.tasks.litellm_sync_tasks import (
     _fetch_litellm_payload as _original_fetch_litellm_payload,
 )
 from lens_gateway.models.protocols import ProtocolKind
-from lens_gateway.models.site_model_test import (
-    SiteModelProtocolDetectionRequest,
-    SiteModelTestResult,
-)
 
 
 @pytest.fixture(autouse=True)
@@ -3845,7 +3845,7 @@ def test_model_sync_skips_delete_when_site_disabled_or_listing_turned_off_inflig
     client, admin_headers, app_state, monkeypatch, mutation: str
 ) -> None:
     import lens_backend.service.tasks.model_discovery as discovery
-    from lens_gateway.models.sites import SiteEnabledUpdate, SiteUpdate
+    from lens_backend.models.sites import SiteEnabledUpdate, SiteUpdate
 
     payload = _sync_site_payload(models=[_model("gpt-4o")])
     payload["credentials"] = payload["credentials"][:1]

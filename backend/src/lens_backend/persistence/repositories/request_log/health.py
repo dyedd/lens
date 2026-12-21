@@ -3,16 +3,16 @@
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from lens_gateway.models.health import (
+from lens_gateway.models.protocols import RequestLogLifecycleStatus
+from sqlalchemy import case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.models.health import (
     HealthBucket,
     HealthItem,
     HealthSummary,
     health_tier,
 )
-from lens_gateway.models.protocols import RequestLogLifecycleStatus
-from sqlalchemy import case, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from lens_backend.persistence.entities import (
     ModelGroupEntity,
     RequestLogEntity,

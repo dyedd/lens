@@ -5,7 +5,6 @@ from typing import Any
 
 from fastapi import Depends, Response
 from lens_gateway.core.privacy_rules import PrivacyError
-from lens_gateway.models.privacy import PrivacyPreviewRequest, PrivacyPreviewResponse
 from packaging import version
 
 from lens_backend import __version__
@@ -16,6 +15,7 @@ from lens_backend.models.gateway_keys import (
     GatewayApiKeyCreate,
     GatewayApiKeyUpdate,
 )
+from lens_backend.models.privacy import PrivacyPreviewRequest, PrivacyPreviewResponse
 from lens_backend.models.settings import (
     AppInfo,
     PublicBranding,

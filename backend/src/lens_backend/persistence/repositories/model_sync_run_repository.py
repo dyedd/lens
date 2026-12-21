@@ -3,10 +3,10 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from lens_gateway.models.channels import ChannelModelSyncResponse
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from lens_backend.models.channels import ChannelModelSyncResponse
 from lens_backend.persistence.entities import ModelSyncRunEntity
 
 MAX_MODEL_SYNC_RUNS = 100

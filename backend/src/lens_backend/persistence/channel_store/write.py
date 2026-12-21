@@ -5,13 +5,6 @@ import uuid
 
 from lens_gateway.core.errors import InvalidInputError
 from lens_gateway.core.model_protocols import ENDPOINT_KIND_PROTOCOLS
-from lens_gateway.models.sites import (
-    SiteBaseUrl,
-    SiteCreate,
-    SiteCredential,
-    SiteProtocolConfigInput,
-    SiteUpdate,
-)
 from sqlalchemy import (
     delete,
     select,
@@ -22,6 +15,13 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lens_backend.core.time_zone import utc_now
+from lens_backend.models.sites import (
+    SiteBaseUrl,
+    SiteCreate,
+    SiteCredential,
+    SiteProtocolConfigInput,
+    SiteUpdate,
+)
 from lens_backend.persistence.channel_store.cleanup import (
     cleanup_deleted_protocol_configs,
     cleanup_invalid_group_items,

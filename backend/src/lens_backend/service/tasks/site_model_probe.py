@@ -15,13 +15,7 @@ from lens_gateway.converters import spoke_for
 from lens_gateway.core.errors import LensError
 from lens_gateway.core.protocol_reachability import CHAT_PROTOCOLS
 from lens_gateway.core.upstream_rules import apply_param_rules, param_rule_layers
-from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
-from lens_gateway.models.site_model_test import (
-    ModelTestMode,
-    SiteModelTestRequest,
-    SiteModelTestResult,
-)
 from lens_gateway.models.upstream_rules import (
     HeaderRule,
     ParamOverrideRule,
@@ -29,7 +23,13 @@ from lens_gateway.models.upstream_rules import (
 )
 
 from lens_backend.core.user_agents import AGY_USER_AGENT
+from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.settings import RuntimeSettings
+from lens_backend.models.site_model_test import (
+    ModelTestMode,
+    SiteModelTestRequest,
+    SiteModelTestResult,
+)
 from lens_backend.service.app_state import app_state
 from lens_backend.service.payload_serialization import (
     decode_content_bytes,

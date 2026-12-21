@@ -1,22 +1,22 @@
 from typing import Annotated, Literal, cast
 
-from pydantic import AfterValidator, Field, HttpUrl, field_validator, model_validator
-
 from lens_gateway.core.model_names import ModelPatternKind, classify_model_pattern
 from lens_gateway.core.urls import canonicalize_base_url
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
-from lens_gateway.models.sites import (
-    SiteBaseUrlKind,
-    SiteCredentialInput,
-    canonicalize_text_list,
-    parse_legacy_credential_scopes,
-    require_non_empty_text,
-)
 from lens_gateway.models.upstream_rules import HeaderRule, ParamOverrideRule
 from lens_gateway.models.validation import (
     ContextWindow,
     StrictBaseModel,
     validate_model_pattern,
+)
+from pydantic import AfterValidator, Field, HttpUrl, field_validator, model_validator
+
+from lens_backend.models.sites import (
+    SiteBaseUrlKind,
+    SiteCredentialInput,
+    canonicalize_text_list,
+    parse_legacy_credential_scopes,
+    require_non_empty_text,
 )
 
 ModelTestMode = Literal["direct", "codex", "claude", "agy"]

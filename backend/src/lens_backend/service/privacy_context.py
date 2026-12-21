@@ -15,15 +15,15 @@ from lens_gateway.core.privacy_rules import (
     PrivacyDetector,
     PrivacyError,
 )
-from lens_gateway.models.privacy import (
+from lens_gateway.models.protocols import ProtocolKind
+
+from lens_backend.models.privacy import (
     PrivacyCategory,
     PrivacyConfig,
     PrivacyHit,
     PrivacyHitItem,
     PrivacyStatus,
 )
-from lens_gateway.models.protocols import ProtocolKind
-
 from lens_backend.service.privacy_content import (
     transform_content,
     transform_latest_content,

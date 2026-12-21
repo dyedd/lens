@@ -9,15 +9,15 @@ from lens_gateway.core.model_prices import (
 )
 from lens_gateway.core.protocol_reachability import infer_client_protocols
 from lens_gateway.core.runtime_channel_ids import split_runtime_channel_id
-from lens_gateway.models.model_prices import (
-    ModelPriceItem,
-    ModelPriceListResponse,
-    ModelPriceUpdate,
-)
 from lens_gateway.models.protocols import ProtocolKind
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from lens_backend.models.model_prices import (
+    ModelPriceItem,
+    ModelPriceListResponse,
+    ModelPriceUpdate,
+)
 from lens_backend.persistence.entities import (
     ModelGroupEntity,
     ModelGroupItemEntity,

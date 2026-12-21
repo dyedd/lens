@@ -1,22 +1,6 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, FastAPI
-from lens_gateway.models.channels import ChannelModelSyncResponse, EndpointProbeResult
-from lens_gateway.models.health import HealthSummary
-from lens_gateway.models.model_groups import (
-    ModelGroupCandidatesResponse,
-    ModelGroupPlacementResponse,
-    ModelGroupView,
-    UnplacedModelRemovalResponse,
-    UnplacedModelsResponse,
-)
-from lens_gateway.models.model_prices import ModelPriceItem, ModelPriceListResponse
-from lens_gateway.models.site_model_test import (
-    SiteModelFetchItem,
-    SiteModelProtocolDetectionResult,
-    SiteModelTestResult,
-)
-from lens_gateway.models.sites import SiteCredential
 
 from lens_backend.api import ui_static
 from lens_backend.models.auth import (
@@ -26,8 +10,18 @@ from lens_backend.models.auth import (
     ErrorResponse,
 )
 from lens_backend.models.backups import ConfigImportResult
+from lens_backend.models.channels import ChannelModelSyncResponse, EndpointProbeResult
 from lens_backend.models.cronjobs import CronjobItem, CronjobRunResult
 from lens_backend.models.gateway_keys import GatewayApiKey
+from lens_backend.models.health import HealthSummary
+from lens_backend.models.model_groups import (
+    ModelGroupCandidatesResponse,
+    ModelGroupPlacementResponse,
+    ModelGroupView,
+    UnplacedModelRemovalResponse,
+    UnplacedModelsResponse,
+)
+from lens_backend.models.model_prices import ModelPriceItem, ModelPriceListResponse
 from lens_backend.models.overview import (
     OverviewAttribution,
     OverviewDailyPoint,
@@ -49,6 +43,12 @@ from lens_backend.models.site_import import (
     ForeignSiteImportPreview,
     SiteBatchImportResult,
 )
+from lens_backend.models.site_model_test import (
+    SiteModelFetchItem,
+    SiteModelProtocolDetectionResult,
+    SiteModelTestResult,
+)
+from lens_backend.models.sites import SiteCredential
 from lens_backend.service.admin.backups import (
     export_settings_bundle,
     import_settings_bundle,

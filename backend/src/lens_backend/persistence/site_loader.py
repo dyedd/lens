@@ -7,17 +7,17 @@ from dataclasses import dataclass
 
 from lens_gateway.core.context_windows import coerce_context_window
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
-from lens_gateway.models.sites import (
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.core.time_zone import format_utc_timestamp
+from lens_backend.models.sites import (
     SiteBaseUrl,
     SiteConfig,
     SiteCredential,
     SiteModel,
     SiteProtocolConfig,
 )
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from lens_backend.core.time_zone import format_utc_timestamp
 from lens_backend.persistence.entities import (
     SiteBaseUrlEntity,
     SiteCredentialEntity,

@@ -18,8 +18,12 @@ from lens_gateway.core.model_group_status import (
     build_model_group_channel_lookups,
     evaluate_model_group_item,
 )
-from lens_gateway.models.channels import ChannelConfig
-from lens_gateway.models.model_groups import (
+from lens_gateway.models.protocols import RoutingStrategy
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.models.channels import ChannelConfig
+from lens_backend.models.model_groups import (
     ModelGroupItemInput,
     ModelGroupItemState,
     ModelGroupItemView,
@@ -28,10 +32,6 @@ from lens_gateway.models.model_groups import (
     ModelGroupReconcileReport,
     ModelGroupRefView,
 )
-from lens_gateway.models.protocols import RoutingStrategy
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from lens_backend.persistence.entities import (
     ModelGroupAutoCreateExclusionEntity,
     ModelGroupEntity,

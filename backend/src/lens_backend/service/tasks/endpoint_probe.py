@@ -3,8 +3,8 @@ from __future__ import annotations
 from time import perf_counter
 
 import httpx
-from lens_gateway.models.channels import EndpointProbeRequest, EndpointProbeResult
 
+from lens_backend.models.channels import EndpointProbeRequest, EndpointProbeResult
 from lens_backend.service.app_state import app_state
 from lens_backend.service.request_support import elapsed_ms
 from lens_backend.service.upstream_support import (
