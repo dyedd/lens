@@ -74,7 +74,7 @@ def _register_vite_bundle(app: FastAPI, static_dir: Path) -> None:
             name="frontend-assets",
         )
     if static_dir.is_dir():
-        app.frontend("/", directory=static_dir, check_dir=False)
+        app.frontend("/", directory=static_dir, fallback="index.html", check_dir=False)
 
     index_file = static_dir / "index.html"
     if index_file.is_file():
