@@ -25,6 +25,14 @@ Lens centralizes upstream sites, API keys, model catalogs, routing, protocol con
 - Site and credential management, header and parameter overrides, plus migration from Metapi, Sub2API, ccLoad, All API Hub, Octopus, and CLIProxyAPI.
 - Request logs, upstream attempt chains, usage and cost accounting, and local privacy rules.
 
+## Interface preview
+
+| Usage and attribution | Channels and credentials |
+| --- | --- |
+| ![Usage and attribution](./docs/public/images/overview.png) | ![Channels and credentials](./docs/public/images/channels.png) |
+| Model groups and routing | Request logs and upstream attempts |
+| ![Model groups and routing](./docs/public/images/model-groups.png) | ![Request logs and upstream attempts](./docs/public/images/request-logs.png) |
+
 ## Quick start
 
 On a Linux or macOS host with Docker and Docker Compose installed:
@@ -62,6 +70,10 @@ For 1Panel, PostgreSQL, Windows, upgrade, and security instructions, see the [Qu
 - `docs/` is the VitePress documentation site.
 
 The stack uses Python 3.14+, FastAPI, SQLAlchemy, SQLite / PostgreSQL, React 19, TypeScript, and Vite.
+
+## Acknowledgments
+
+Thanks to [octopus](https://github.com/bestruirui/octopus), [metapi](https://github.com/cita-777/metapi), [ccLoad](https://github.com/caidaoli/ccLoad), [DEEIX-Chat](https://github.com/DEEIX-AI/DEEIX-Chat), and the [Linux DO community](https://linux.do/) for inspiration and ecosystem support.
 
 ## License
 

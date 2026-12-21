@@ -25,6 +25,14 @@ Lens 把上游站点、API Key、模型目录、路由策略、协议转换、�
 - 站点、凭据、Header、参数覆盖，以及 Metapi、Sub2API、ccLoad、All API Hub、Octopus 和 CLIProxyAPI 迁移。
 - 请求日志、上游尝试链、用量统计、费用核算和本地隐私规则。
 
+## 页面预览
+
+| 用量与归因概览 | 渠道与凭证管理 |
+| --- | --- |
+| ![用量与归因概览](./docs/public/images/overview.png) | ![渠道与凭证管理](./docs/public/images/channels.png) |
+| 模型组与路由策略 | 请求日志与上游尝试链 |
+| ![模型组与路由策略](./docs/public/images/model-groups.png) | ![请求日志与上游尝试链](./docs/public/images/request-logs.png) |
+
 ## 快速开始
 
 在已安装 Docker 与 Docker Compose 的 Linux 或 macOS 主机上运行：
@@ -62,6 +70,10 @@ docker compose exec app cat /app/data/admin-password
 - `docs/` 是 VitePress 文档站。
 
 技术栈包括 Python 3.14+、FastAPI、SQLAlchemy、SQLite / PostgreSQL、React 19、TypeScript 和 Vite。
+
+## 致谢
+
+感谢 [octopus](https://github.com/bestruirui/octopus)、[metapi](https://github.com/cita-777/metapi)、[ccLoad](https://github.com/caidaoli/ccLoad)、[DEEIX-Chat](https://github.com/DEEIX-AI/DEEIX-Chat) 和 [Linux DO 社区](https://linux.do/) 提供的灵感与生态支持。
 
 ## 许可
 
