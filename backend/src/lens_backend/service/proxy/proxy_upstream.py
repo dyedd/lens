@@ -18,6 +18,7 @@ from lens_gateway.converters import (
 from lens_gateway.converters.unified import ToolDefinition
 from lens_gateway.core.context_windows import is_context_window_exceeded_error
 from lens_gateway.core.privacy_rules import PrivacyError
+from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule, UpstreamHeadersConfig
 from lens_gateway.router.cooldown import (
@@ -27,7 +28,6 @@ from lens_gateway.router.cooldown import (
 )
 from lens_gateway.router.targets import RetryAction
 
-from lens_backend.models.channels import ChannelConfig
 from lens_backend.persistence.repositories.model_price_repository import PriceQuote
 from lens_backend.service.app_state import app_state
 from lens_backend.service.error_responses import stream_error_frame

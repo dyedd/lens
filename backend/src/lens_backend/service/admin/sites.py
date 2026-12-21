@@ -4,18 +4,18 @@ from typing import Any, Literal
 
 from fastapi import Depends, HTTPException, Query, Request, Response, UploadFile
 from lens_gateway.core.errors import ModelDiscoveryError, ResourceNotFoundError
+from lens_gateway.models.channels import ChannelConfig
+from lens_gateway.models.model_groups import ModelGroupItemState
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.router.targets import RouteTarget, target_key
 
 from lens_backend.models.channels import (
-    ChannelConfig,
     ChannelModelSyncRequest,
     ChannelModelSyncResponse,
     EndpointProbeRequest,
     EndpointProbeResult,
 )
 from lens_backend.models.health import HealthSummary
-from lens_backend.models.model_groups import ModelGroupItemState
 from lens_backend.models.site_import import (
     ForeignSiteImportPreview,
     SiteBatchImportRequest,

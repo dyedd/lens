@@ -6,15 +6,12 @@ from lens_gateway.core.model_group_matching import (
     MatchRegexOperator,
 )
 from lens_gateway.models.model_groups import (
-    GroupRouteEntry,
     ModelGroupItem,
     ModelGroupItemInput,
     ModelGroupItemReason,
     ModelGroupItemState,
     ModelGroupMemberSource,
-    ModelRouteEntry,
     RouteEntry,
-    RouteEntryBase,
 )
 from lens_gateway.models.protocols import ProtocolKind, RoutingStrategy
 from lens_gateway.models.upstream_rules import HeaderRule, ParamOverrideRule
@@ -26,39 +23,6 @@ from lens_gateway.models.validation import (
 from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
 from lens_backend.models.site_model_test import ModelTestMode
-
-__all__ = [
-    "GroupRouteEntry",
-    "ModelGroup",
-    "ModelGroupCandidateItem",
-    "ModelGroupCandidateSubitem",
-    "ModelGroupCandidatesRequest",
-    "ModelGroupCandidatesResponse",
-    "ModelGroupCreate",
-    "ModelGroupItem",
-    "ModelGroupItemInput",
-    "ModelGroupItemReason",
-    "ModelGroupItemState",
-    "ModelGroupItemView",
-    "ModelGroupMemberChangeView",
-    "ModelGroupMemberSource",
-    "ModelGroupMergeRequest",
-    "ModelGroupModelTestRequest",
-    "ModelGroupPlacementRequest",
-    "ModelGroupPlacementResponse",
-    "ModelGroupReconcileReport",
-    "ModelGroupRefView",
-    "ModelGroupUpdate",
-    "ModelGroupView",
-    "ModelRouteEntry",
-    "RouteEntry",
-    "RouteEntryBase",
-    "UnplacedModelProvider",
-    "UnplacedModelRemovalRequest",
-    "UnplacedModelRemovalResponse",
-    "UnplacedModelView",
-    "UnplacedModelsResponse",
-]
 
 MAX_REGEX_RULE_REFERENCES = 20
 

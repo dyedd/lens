@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING
 from lens_gateway.core.errors import ModelDiscoveryError, ResourceNotFoundError
 from lens_gateway.core.model_protocols import ENDPOINT_KIND_PROTOCOLS
 from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
+from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ChannelModelSyncStatus, ProtocolKind
 
 from lens_backend.models.channels import (
-    ChannelConfig,
     ChannelModelSyncResponse,
     ChannelModelSyncResultItem,
 )

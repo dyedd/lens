@@ -4,12 +4,12 @@ from typing import Any
 
 from fastapi import Depends, Request, Response
 from lens_gateway.core.errors import InvalidInputError
+from lens_gateway.models.model_groups import ModelGroupItemState
 
 from lens_backend.models.model_groups import (
     ModelGroupCandidatesRequest,
     ModelGroupCandidatesResponse,
     ModelGroupCreate,
-    ModelGroupItemState,
     ModelGroupMergeRequest,
     ModelGroupModelTestRequest,
     ModelGroupPlacementRequest,

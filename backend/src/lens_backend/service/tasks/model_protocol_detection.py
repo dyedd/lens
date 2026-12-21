@@ -14,9 +14,9 @@ from lens_gateway.core.model_protocols import (
     non_chat_model_protocol,
 )
 from lens_gateway.core.protocol_reachability import CHAT_PROTOCOLS
+from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
 
-from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.site_model_test import (
     ModelTestMode,
     ProtocolDetectionStatus,

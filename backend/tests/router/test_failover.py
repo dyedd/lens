@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from lens_backend.models.channels import ChannelConfig
+from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.router.cooldown import ClaimDecision
 from lens_gateway.router.targets import (

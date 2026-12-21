@@ -1,8 +1,3 @@
-from lens_gateway.models.channels import (
-    ChannelConfig,
-    ChannelDiscoveredModel,
-    ChannelKeyItem,
-)
 from lens_gateway.models.protocols import (
     ChannelModelSyncStatus,
     ChannelProxyMode,
@@ -11,17 +6,6 @@ from lens_gateway.models.validation import StrictBaseModel
 from pydantic import AwareDatetime, BaseModel, Field, HttpUrl
 
 from lens_backend.models.model_groups import ModelGroupReconcileReport
-
-__all__ = [
-    "ChannelConfig",
-    "ChannelDiscoveredModel",
-    "ChannelKeyItem",
-    "ChannelModelSyncRequest",
-    "ChannelModelSyncResponse",
-    "ChannelModelSyncResultItem",
-    "EndpointProbeRequest",
-    "EndpointProbeResult",
-]
 
 
 class ChannelModelSyncRequest(StrictBaseModel):

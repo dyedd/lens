@@ -1,6 +1,10 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
+from lens_gateway.models.privacy import (
+    PrivacyHit,
+    PrivacyStatus,
+)
 from lens_gateway.models.protocols import (
     CronjobScheduleType,
     ProtocolKind,
@@ -16,7 +20,6 @@ from lens_backend.models.cronjobs import (
 from lens_backend.models.gateway_keys import GatewayApiKeyBase
 from lens_backend.models.model_groups import ModelGroup
 from lens_backend.models.model_prices import ModelPriceItem
-from lens_backend.models.privacy import PrivacyHit, PrivacyStatus
 from lens_backend.models.settings import SettingItem
 from lens_backend.models.sites import SiteConfig
 

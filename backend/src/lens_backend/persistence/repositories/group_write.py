@@ -10,17 +10,17 @@ from lens_gateway.core.model_group_status import (
     evaluate_model_group_item,
     model_group_item_key,
 )
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from lens_backend.models.channels import ChannelConfig
-from lens_backend.models.model_groups import (
+from lens_gateway.models.channels import ChannelConfig
+from lens_gateway.models.model_groups import (
     ModelGroupItemInput,
     ModelGroupItemReason,
     ModelGroupItemState,
-    ModelGroupItemView,
     ModelGroupMemberSource,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lens_backend.models.model_groups import ModelGroupItemView
 from lens_backend.persistence.entities import ModelGroupEntity, ModelGroupItemEntity
 
 

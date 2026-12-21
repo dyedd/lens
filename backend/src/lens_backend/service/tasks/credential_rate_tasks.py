@@ -14,9 +14,9 @@ from lens_gateway.core.urls import (
     resolve_newapi_pricing_url,
     resolve_sub2api_billing_url,
 )
+from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ChannelStatus, ProtocolKind
 
-from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.sites import SiteConfig, SiteCredential
 from lens_backend.persistence.channel_store import flatten_site
 from lens_backend.service.upstream_support import (

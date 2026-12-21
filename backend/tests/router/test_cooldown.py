@@ -1,12 +1,12 @@
 from time import monotonic
 from unittest.mock import patch
 
-from lens_backend.models.channels import (
+from lens_gateway.core.cooldown_rules import ErrorCategory
+from lens_gateway.models.channels import (
     ChannelConfig,
     ChannelDiscoveredModel,
     ChannelKeyItem,
 )
-from lens_gateway.core.cooldown_rules import ErrorCategory
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.router.cooldown import CooldownLedger, CooldownPolicy
 from lens_gateway.router.gateway import GatewayRouter

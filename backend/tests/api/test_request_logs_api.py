@@ -11,8 +11,8 @@ import anyio
 import httpx
 import pytest
 from conftest import gateway_headers, run_async, seed_request_log, valid_site_payload
-from lens_backend.models.privacy import PrivacyHit
 from lens_backend.persistence.entities import RequestLogEntity
+from lens_gateway.models.privacy import PrivacyHit
 
 
 def test_request_log_page_reports_client_and_upstream_protocols(

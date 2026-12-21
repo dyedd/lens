@@ -2,14 +2,13 @@ import json
 from typing import Literal, Self, TypedDict
 
 from lens_gateway.core.cooldown_rules import CompiledCooldownDetectionRule
+from lens_gateway.models.privacy import PrivacyConfig
 from lens_gateway.models.upstream_rules import (
     UpstreamHeadersConfig,
     UpstreamParamOverrideConfig,
 )
 from lens_gateway.models.validation import StrictBaseModel, validate_regex_pattern
 from pydantic import Field, field_validator, model_validator
-
-from lens_backend.models.privacy import PrivacyConfig
 
 _MAX_COOLDOWN_BODY_REGEX_LENGTH = 1_000
 

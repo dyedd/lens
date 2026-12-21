@@ -11,6 +11,7 @@ from lens_gateway.core.model_group_status import (
     ChannelSnapshot,
     build_model_group_channel_lookups,
 )
+from lens_gateway.models.channels import ChannelConfig
 from sqlalchemy import (
     delete,
     select,
@@ -20,7 +21,6 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
 )
 
-from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.site_import import (
     SiteBatchImportItemResult,
     SiteBatchImportRequest,

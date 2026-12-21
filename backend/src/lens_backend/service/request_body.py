@@ -7,9 +7,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from lens_gateway.core.model_name_parser import clean_reasoning_effort
+from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
 
-from lens_backend.models.channels import ChannelConfig
 from lens_backend.service.streaming.capture import iter_gemini_content_parts
 
 _CONTEXT_PROTOCOLS = frozenset(
