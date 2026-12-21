@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import os
 from pathlib import Path
 
@@ -9,6 +10,21 @@ from conftest import run_async
 from lens_backend.persistence.entities import AdminUserEntity
 from lens_backend.service.app_state import AppState
 from sqlalchemy import delete
+
+
+def test_main_dispatches_database_upgrade_with_head_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    revisions: list[str] = []
+
+    def capture_upgrade(args: argparse.Namespace) -> None:
+        revisions.append(args.revision)
+
+    monkeypatch.setattr(cli, "db_upgrade", capture_upgrade)
+
+    cli.main(["db", "upgrade"])
+
+    assert revisions == ["head"]
 
 
 def test_main_requires_a_seed_admin_credential(
