@@ -1,7 +1,7 @@
 [project]
 name = "lens-gateway"
 dynamic = ["version"]
-description = "Gateway engine for Lens: protocol conversion, routing, privacy, pricing, and upstream rules"
+description = "Gateway engine for Lens: protocol conversion, routing, privacy, and upstream rules"
 readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"

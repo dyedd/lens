@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from lens_gateway.core.context_windows import coerce_context_window
 from lens_gateway.core.errors import LensError, ResourceNotFoundError
-from lens_gateway.core.model_prices import (
+
+from lens_backend.core.model_prices import (
     build_group_price_payloads,
     build_litellm_price_index,
     canonical_model_price_key,

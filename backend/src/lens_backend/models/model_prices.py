@@ -1,9 +1,10 @@
 from typing import Literal
 
-from lens_gateway.core.model_prices import PRICE_PAYLOAD_FIELDS
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.models.validation import StrictBaseModel
 from pydantic import Field, model_validator
+
+from lens_backend.core.model_prices import PRICE_PAYLOAD_FIELDS
 
 
 class ModelPriceItem(StrictBaseModel):

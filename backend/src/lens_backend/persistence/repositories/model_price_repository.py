@@ -3,16 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from lens_gateway.core.errors import InvalidInputError, ResourceNotFoundError
-from lens_gateway.core.model_prices import (
-    PRICE_PAYLOAD_FIELDS,
-    canonical_model_price_key,
-)
 from lens_gateway.core.protocol_reachability import infer_client_protocols
 from lens_gateway.core.runtime_channel_ids import split_runtime_channel_id
 from lens_gateway.models.protocols import ProtocolKind
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from lens_backend.core.model_prices import (
+    PRICE_PAYLOAD_FIELDS,
+    canonical_model_price_key,
+)
 from lens_backend.models.model_prices import (
     ModelPriceItem,
     ModelPriceListResponse,

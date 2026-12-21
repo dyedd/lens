@@ -12,7 +12,6 @@ from lens_gateway.core.model_group_matching import (
     compile_model_group_pattern,
 )
 from lens_gateway.core.model_group_status import ChannelSnapshot
-from lens_gateway.core.model_prices import canonical_model_price_key
 from sqlalchemy import (
     delete,
     select,
@@ -22,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from lens_backend.core.model_prices import canonical_model_price_key
 from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.model_groups import (
     ModelGroupCandidatesRequest,

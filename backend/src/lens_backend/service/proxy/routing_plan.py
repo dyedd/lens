@@ -7,11 +7,11 @@ from lens_gateway.converters.spoke_gemini import gemini_thinking_config
 from lens_gateway.converters.unified import ReasoningIntent
 from lens_gateway.core.model_group_status import ChannelSnapshot
 from lens_gateway.core.model_name_parser import ParsedModelName
-from lens_gateway.core.model_prices import canonical_model_price_key
 from lens_gateway.models.protocols import ProtocolKind, RoutingStrategy
 from lens_gateway.router import RouteTarget
 from lens_gateway.router.gateway import GatewayRouter
 
+from lens_backend.core.model_prices import canonical_model_price_key
 from lens_backend.models.channels import ChannelConfig
 from lens_backend.models.model_groups import (
     ModelGroupItemState,

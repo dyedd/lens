@@ -3,7 +3,6 @@ from __future__ import annotations
 from lens_gateway.core.context_windows import coerce_context_window
 from lens_gateway.core.errors import InvalidInputError
 from lens_gateway.core.model_group_status import model_group_item_key
-from lens_gateway.core.model_prices import canonical_model_price_key
 from lens_gateway.core.runtime_channel_ids import (
     protocol_config_id_from_runtime_channel_id,
     split_runtime_channel_id,
@@ -11,6 +10,7 @@ from lens_gateway.core.runtime_channel_ids import (
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lens_backend.core.model_prices import canonical_model_price_key
 from lens_backend.models.model_groups import ModelGroup
 from lens_backend.persistence.entities import (
     ModelGroupEntity,

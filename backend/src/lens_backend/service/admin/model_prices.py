@@ -4,8 +4,8 @@ from typing import Any
 
 from fastapi import Depends, HTTPException
 from lens_gateway.core.errors import LensError
-from lens_gateway.core.model_prices import canonical_model_price_key
 
+from lens_backend.core.model_prices import canonical_model_price_key
 from lens_backend.models.model_prices import (
     ModelPriceItem,
     ModelPriceListResponse,

@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from lens_gateway.core.errors import InvalidInputError
-from lens_gateway.core.model_prices import canonical_model_price_key
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lens_backend.core.model_prices import canonical_model_price_key
 from lens_backend.models.backups import (
     ConfigBackupImportedStatsDaily,
     ConfigBackupImportedStatsTotal,
