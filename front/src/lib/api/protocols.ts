@@ -5,7 +5,8 @@ export type ProtocolKind =
   | "openai_image"
   | "rerank"
   | "anthropic"
-  | "gemini";
+  | "gemini"
+  | "jev";
 
 export function isProtocolKind(value: unknown): value is ProtocolKind {
   return (
@@ -15,6 +16,7 @@ export function isProtocolKind(value: unknown): value is ProtocolKind {
     value === "openai_image" ||
     value === "rerank" ||
     value === "anthropic" ||
-    value === "gemini"
+    value === "gemini" ||
+    value === "jev"
   );
 }

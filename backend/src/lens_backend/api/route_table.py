@@ -132,6 +132,7 @@ from lens_backend.service.proxy_routes import (
     list_gemini_models,
     proxy_anthropic_messages,
     proxy_gemini_generate_content,
+    proxy_jev_systemone,
     proxy_openai_chat,
     proxy_openai_embeddings,
     proxy_openai_image_edits,
@@ -548,6 +549,7 @@ def register_proxy(app: APIRouter) -> None:
     )
     app.add_api_route("/v1/images/edits", proxy_openai_image_edits, methods=["POST"])
     app.add_api_route("/v1/rerank", proxy_rerank, methods=["POST"])
+    app.add_api_route("/v1/systemone", proxy_jev_systemone, methods=["POST"])
     app.add_api_route("/v1/messages", proxy_anthropic_messages, methods=["POST"])
     app.add_api_route("/v1/models", list_gateway_models, methods=["GET"])
     app.add_api_route("/v1beta/models", list_gemini_models, methods=["GET"])

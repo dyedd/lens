@@ -79,6 +79,8 @@ def model_list_protocols(
         return (inferred,), "name"
     if model.protocols:
         return model.protocols, "catalog"
+    if listing_protocol == ProtocolKind.JEV:
+        return (ProtocolKind.JEV,), "catalog"
     if listing_protocol in NATIVE_LISTING_PROTOCOLS:
         return (listing_protocol,), "catalog"
     return (ProtocolKind.OPENAI_RESPONSES,), "default"
@@ -90,13 +92,14 @@ async def fetch_upstream_model_list(
     """List models with the first listing protocol the upstream accepts."""
     if protocols is None:
         pinned = ENDPOINT_KIND_PROTOCOLS.get(channel.endpoint_kind)
-        protocols = (
-            (pinned, ProtocolKind.OPENAI_CHAT)
-            if pinned in NATIVE_LISTING_PROTOCOLS
-            else (ProtocolKind.OPENAI_CHAT,)
-            if pinned is not None
-            else LISTING_PROTOCOLS
-        )
+        if pinned == ProtocolKind.JEV:
+            protocols = (ProtocolKind.JEV,)
+        elif pinned in NATIVE_LISTING_PROTOCOLS:
+            protocols = (pinned, ProtocolKind.OPENAI_CHAT)
+        elif pinned is not None:
+            protocols = (ProtocolKind.OPENAI_CHAT,)
+        else:
+            protocols = LISTING_PROTOCOLS
     errors: list[ModelDiscoveryError] = []
     for protocol in protocols:
         try:
@@ -242,7 +245,11 @@ def _parse_model_list(
         raise ValueError("Upstream model list request failed")
     models: list[UpstreamModel] = []
     seen: set[str] = set()
-    if protocol == ProtocolKind.GEMINI:
+    if protocol == ProtocolKind.JEV:
+        if "models" not in payload:
+            raise ValueError("Jev model list response missing models")
+        items = payload["models"]
+    elif protocol == ProtocolKind.GEMINI:
         if "models" not in payload:
             raise ValueError("Gemini model list response missing models")
         items = payload["models"]

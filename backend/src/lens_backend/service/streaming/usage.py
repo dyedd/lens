@@ -114,6 +114,27 @@ def _gemini_usage(payload: Mapping[str, Any]) -> StreamUsage:
     }
 
 
+def _jev_usage(
+    payload: Mapping[str, Any], *, fallback_model: str | None = None
+) -> StreamUsage:
+    usage = _usage_mapping(payload.get("usage"))
+    input_tokens = _usage_int(usage, "input_tokens")
+    output_tokens = _usage_int(usage, "output_tokens")
+    resolved = payload.get("model")
+    resolved_model = (
+        resolved if isinstance(resolved, str) and resolved else fallback_model
+    )
+    return {
+        "resolved_model": resolved_model,
+        "input_tokens": input_tokens,
+        "image_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": output_tokens,
+        "total_tokens": input_tokens + output_tokens,
+    }
+
+
 def _openai_chat_usage(payload: Mapping[str, Any]) -> StreamUsage:
     usage = _usage_mapping(payload.get("usage"))
     cache_read_input_tokens, cache_write_input_tokens = _openai_cache_tokens(
@@ -225,7 +246,8 @@ def extract_stream_usage(
     parse_errors: list[str] | None = None,
 ) -> StreamUsage:
     if (
-        protocol in {ProtocolKind.OPENAI_EMBEDDING, ProtocolKind.RERANK}
+        protocol
+        in {ProtocolKind.OPENAI_EMBEDDING, ProtocolKind.RERANK, ProtocolKind.JEV}
         or not raw_content
     ):
         return dict(EMPTY_USAGE)
@@ -283,6 +305,8 @@ def _is_pure_client_stream_disconnect(capture: StreamCapture | None) -> bool:
 def extract_usage_from_payload(
     protocol: ProtocolKind, payload: dict[str, Any]
 ) -> StreamUsage:
+    if protocol == ProtocolKind.JEV:
+        return _jev_usage(payload, fallback_model=payload.get("model"))
     if protocol == ProtocolKind.OPENAI_CHAT:
         return _openai_chat_usage(payload)
     if protocol == ProtocolKind.OPENAI_RESPONSES:
@@ -318,6 +342,8 @@ def extract_response_usage(
         raise ValueError("Upstream response JSON must be an object")
     if protocol == ProtocolKind.RERANK:
         return _rerank_usage(payload, model=payload.get("model") or fallback_model)
+    if protocol == ProtocolKind.JEV:
+        return _jev_usage(payload, fallback_model=fallback_model)
     if protocol == ProtocolKind.OPENAI_CHAT:
         return _openai_chat_usage(payload)
     if protocol == ProtocolKind.OPENAI_RESPONSES:

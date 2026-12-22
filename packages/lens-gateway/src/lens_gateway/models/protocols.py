@@ -9,6 +9,7 @@ class ProtocolKind(str, Enum):
     RERANK = "rerank"
     ANTHROPIC = "anthropic"
     GEMINI = "gemini"
+    JEV = "jev"
 
 
 class ChannelProxyMode(str, Enum):

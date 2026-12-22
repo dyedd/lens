@@ -215,6 +215,7 @@ export function useChannelForm(locale: Locale) {
                 "openai_image",
                 "anthropic",
                 "gemini",
+                "jev",
                 "rerank",
                 "models",
                 "china",

@@ -43,6 +43,7 @@ const endpointProtocolByKind: Partial<
   openai_image: "openai_image",
   anthropic: "anthropic",
   gemini: "gemini",
+  jev: "jev",
   rerank: "rerank",
 };
 

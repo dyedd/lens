@@ -249,9 +249,12 @@ export function applyDetectedProtocols(
           ].includes(target.endpointKind)
             ? "endpoint"
             : protocols.some((protocol) =>
-                  ["openai_embedding", "openai_image", "rerank"].includes(
-                    protocol,
-                  ),
+                  [
+                    "openai_embedding",
+                    "openai_image",
+                    "rerank",
+                    "jev",
+                  ].includes(protocol),
                 )
               ? "specialized"
               : "probe";

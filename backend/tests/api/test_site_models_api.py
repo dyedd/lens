@@ -1493,6 +1493,147 @@ def test_test_site_model_returns_probe_result(
     assert response.json()["output_text"] == output
 
 
+def test_fetch_site_models_parses_jev_catalog(
+    client, admin_headers, monkeypatch
+) -> None:
+    import lens_backend.service.tasks.model_discovery as model_discovery
+
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {
+                        "name": "jev-latest",
+                        "description": "Latest Jev alias",
+                        "release_date": "2026-09-15",
+                    },
+                    {
+                        "name": "jev-preview",
+                        "description": "Preview Jev alias",
+                        "release_date": "2026-12-16",
+                    },
+                ]
+            },
+        )
+
+    upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(
+        model_discovery, "resolve_http_client", lambda _proxy: upstream_client
+    )
+    api_key = "upstream-secret"
+    try:
+        response = client.post(
+            "/api/admin/site-model-discoveries",
+            headers=admin_headers,
+            json={
+                "base_url": "https://api.typesafe.ai",
+                "endpoint_kind": "jev",
+                "credentials": [
+                    {
+                        "id": "cred-a",
+                        "name": "primary",
+                        "api_key": api_key,
+                    }
+                ],
+                "credential_ids": ["cred-a"],
+            },
+        )
+    finally:
+        run_async(upstream_client.aclose())
+
+    assert response.status_code == 200, response.text
+    assert [
+        (item["model_name"], item["protocol"], item["protocol_source"])
+        for item in response.json()
+    ] == [
+        ("jev-latest", "jev", "endpoint"),
+        ("jev-preview", "jev", "endpoint"),
+    ]
+    assert len(captured) == 1
+    assert captured[0].url.path == "/v1/models"
+    assert captured[0].headers["authorization"] == f"Bearer {api_key}"
+
+
+def test_test_site_model_sends_minimal_jev_probe(
+    client, admin_headers, monkeypatch
+) -> None:
+    import lens_backend.service.tasks.site_model_probe as probe
+
+    captured: dict[str, object] = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        captured["path"] = request.url.path
+        captured["authorization"] = request.headers["authorization"]
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "model": "jev-1.16.0",
+                "answers": {"answer": {"type": "noul", "noul": 0.9}},
+                "usage": {"input_tokens": 10, "output_tokens": 2},
+            },
+            request=request,
+        )
+
+    upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream_client)
+    payload = _model_test_payload(ProtocolKind.JEV)
+    try:
+        response = client.post(
+            "/api/admin/site-model-tests",
+            headers=admin_headers,
+            json=payload,
+        )
+    finally:
+        run_async(upstream_client.aclose())
+
+    assert response.status_code == 200, response.text
+    assert response.json()["success"] is True
+    assert response.json()["output_text"] == "answer: noul=0.9"
+    assert captured["path"] == "/v1/systemone"
+    assert captured["authorization"] == (f"Bearer {payload['credential']['api_key']}")
+    assert captured["body"] == {
+        "model": "test-model",
+        "state": "hi",
+        "questions": {
+            "answer": {
+                "type": "noul",
+                "instructions": "Is this text a greeting?",
+            }
+        },
+    }
+
+
+def test_detect_site_model_protocols_recognizes_jev(
+    client, admin_headers, monkeypatch
+) -> None:
+    async def unexpected_request(
+        _client: httpx.AsyncClient, request: httpx.Request, **_kwargs: Any
+    ) -> httpx.Response:
+        raise AssertionError(f"Jev detection must not probe upstream: {request.url}")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", unexpected_request)
+    pinned = client.post(
+        "/api/admin/site-model-protocol-detections",
+        headers=admin_headers,
+        json=_protocol_detection_payload(["custom-model"], endpoint_kind="jev"),
+    )
+    assert pinned.status_code == 200, pinned.text
+    assert pinned.json() == [_detected_entry("custom-model", "jev")]
+
+    inferred = client.post(
+        "/api/admin/site-model-protocol-detections",
+        headers=admin_headers,
+        json=_protocol_detection_payload(["jev-latest"], supports_model_listing=False),
+    )
+    assert inferred.status_code == 200, inferred.text
+    assert inferred.json() == [_detected_entry("jev-latest", "jev")]
+
+
 def test_test_site_model_returns_sanitized_probe_debug(
     client, admin_headers, app_state, monkeypatch
 ) -> None:

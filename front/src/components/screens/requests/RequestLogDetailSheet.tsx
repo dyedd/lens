@@ -66,6 +66,8 @@ function generateCurl(
     path = "/v1/images/generations";
   } else if (record.protocol === "rerank") {
     path = "/v1/rerank";
+  } else if (record.protocol === "jev") {
+    path = "/v1/systemone";
   } else if (record.protocol === "gemini") {
     path = `/v1beta/models/${encodeURIComponent(model)}:${record.is_stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
   }
@@ -89,11 +91,20 @@ function generateCurl(
     rerank: { model, query: "Hello", documents: ["Hello"] },
     anthropic: { model, messages, max_tokens: 1024 },
     gemini: { contents: [{ role: "user", parts: [{ text: "Hello" }] }] },
+    jev: {
+      model,
+      state: "Hello",
+      questions: {
+        answer: { type: "noul", instructions: "Is this a greeting?" },
+      },
+    },
   }[record.protocol];
   const fallbackBody = JSON.stringify(
     {
       ...fallbackPayload,
-      ...(record.is_stream && record.protocol !== "gemini"
+      ...(record.is_stream &&
+      record.protocol !== "gemini" &&
+      record.protocol !== "jev"
         ? { stream: true }
         : {}),
     },

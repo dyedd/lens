@@ -8,6 +8,7 @@ SiteBaseUrlKind = Literal[
     "openai_image",
     "anthropic",
     "gemini",
+    "jev",
     "rerank",
     "models",
     "china",

@@ -8,6 +8,7 @@ export const PROTOCOL_LIST: ProtocolKind[] = [
   "rerank",
   "anthropic",
   "gemini",
+  "jev",
 ];
 
 const PROTOCOL_LABELS: Record<ProtocolKind, { zh: string; en: string }> = {
@@ -18,6 +19,7 @@ const PROTOCOL_LABELS: Record<ProtocolKind, { zh: string; en: string }> = {
   rerank: { zh: "Rerank", en: "Rerank" },
   anthropic: { zh: "Anthropic", en: "Anthropic" },
   gemini: { zh: "Gemini", en: "Gemini" },
+  jev: { zh: "Jev", en: "Jev" },
 };
 
 export function protocolLabel(

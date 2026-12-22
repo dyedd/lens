@@ -443,6 +443,17 @@ def _site_model_probe_body(payload: SiteModelTestRequest) -> dict[str, Any]:
             "documents": [text],
             "top_n": 1,
         }
+    if payload.protocol == ProtocolKind.JEV:
+        return {
+            "model": payload.model_name,
+            "state": text,
+            "questions": {
+                "answer": {
+                    "type": "noul",
+                    "instructions": "Is this text a greeting?",
+                }
+            },
+        }
     if payload.protocol == ProtocolKind.ANTHROPIC:
         body = {
             "model": payload.model_name,
@@ -499,6 +510,7 @@ def _apply_site_model_probe_param_override(
         ProtocolKind.OPENAI_EMBEDDING,
         ProtocolKind.OPENAI_IMAGE,
         ProtocolKind.RERANK,
+        ProtocolKind.JEV,
     }:
         prepared_body.pop("stream", None)
     else:

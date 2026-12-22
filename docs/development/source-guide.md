@@ -205,6 +205,8 @@ lens/
 3. 在 `packages/lens-gateway/src/lens_gateway/converters/` 新增 `spoke_<name>.py`，实现请求、响应与流式的 parse/build 函数，并在 `converters/__init__.py` 的 `_spokes()` 中注册。
 4. 在 `backend/src/lens_backend/service/proxy_routes.py` 与 `backend/src/lens_backend/api/route_table.py` 添加入口路由；在 `backend/src/lens_backend/upstream_request.py` 补充上游路径与认证头构造；在 `backend/tests/` 添加请求与转换测试。
 
+非对话协议（如 `rerank`、`jev`）不要加入 `CHAT_PROTOCOLS`，需单独补齐客户端入口、上游路径与认证、usage 解析、模型目录、协议探测与站点模型测试；`jev` 可作为直通协议的完整示例。
+
 ### 2. 新增一种外部平台渠道导入器
 
 1. 在 `backend/src/lens_backend/models/site_import.py` 的 `ForeignSiteFormat` 中加入格式标识。
