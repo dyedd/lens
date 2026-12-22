@@ -557,12 +557,25 @@ def prepare_upstream_request(
         path_suffix=path_suffix,
     )
     if multipart_files is not None:
-        multipart_request = httpx.Request(
-            "POST",
-            upstream.url,
-            data=upstream.json_body,
-            files=multipart_files,
-        )
+        if channel.protocol == ProtocolKind.JEV:
+            multipart_request = httpx.Request(
+                "POST",
+                upstream.url,
+                files=[
+                    (
+                        "request",
+                        (None, json_body_bytes(upstream.json_body), "application/json"),
+                    ),
+                    *multipart_files,
+                ],
+            )
+        else:
+            multipart_request = httpx.Request(
+                "POST",
+                upstream.url,
+                data=upstream.json_body,
+                files=multipart_files,
+            )
         body_bytes = multipart_request.read()
         upstream.headers["content-type"] = multipart_request.headers["content-type"]
     else:
@@ -733,9 +746,10 @@ async def execute_upstream_request(
             if status_code in (429, 503)
             else None
         )
-        stop_fallback = _is_request_level_client_error(status_code) and not (
-            is_context_window_exceeded_error(detail)
-        )
+        stop_fallback = (
+            _is_request_level_client_error(status_code)
+            or (context.channel.protocol == ProtocolKind.JEV and status_code == 415)
+        ) and not (is_context_window_exceeded_error(detail))
         classification = classify_error(
             status_code,
             detail,

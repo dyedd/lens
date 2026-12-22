@@ -20,7 +20,7 @@ Lens 把上游站点、API Key、模型目录、路由策略、协议转换、�
 
 ## 核心能力
 
-- 多协议接入与转换，支持 OpenAI Chat / Responses / Embeddings / Images、Anthropic Messages、Gemini 和 Rerank。
+- 多协议接入与转换，支持 OpenAI Chat / Responses / Embeddings / Images、Anthropic Messages、Gemini、Rerank 与 Jev（TypeSafe System One）直通。
 - 模型组、故障转移、健康评分、熔断冷却和多模态备用组。
 - 站点、凭据、Header、参数覆盖，以及 Metapi、Sub2API、ccLoad、All API Hub、Octopus 和 CLIProxyAPI 迁移。
 - 请求日志、上游尝试链、用量统计、费用核算和本地隐私规则。

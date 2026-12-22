@@ -1381,6 +1381,354 @@ def test_native_embedding_and_rerank_forward_payload_and_record_usage(
     ) == (input_tokens, 0, input_tokens)
 
 
+def test_native_jev_systemone_forwards_json_and_records_usage(
+    client,
+    admin_headers,
+    monkeypatch,
+    create_site,
+    create_model_group,
+    create_gateway_key,
+) -> None:
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
+
+    settings = client.put(
+        "/api/admin/settings",
+        headers=admin_headers,
+        json={"items": [{"key": "relay_log_body_enabled", "value": "true"}]},
+    )
+    assert settings.status_code == 200, settings.text
+    create_site(valid_site_payload(protocols=["jev"], model_name="jev-latest"))
+    create_model_group(
+        name="jev-group",
+        items=[
+            {
+                "channel_id": "pc-1_jev",
+                "credential_id": "cred-1",
+                "model_name": "jev-latest",
+                "enabled": True,
+            }
+        ],
+    )
+    price = client.put(
+        "/api/admin/model-prices/jev-group",
+        headers=admin_headers,
+        json={
+            "model_key": "jev-group",
+            "input_price_per_million": 0.042,
+            "output_price_per_million": 0.0,
+        },
+    )
+    assert price.status_code == 200, price.text
+    payload = {
+        "model": "jev-1.16.0",
+        "answers": {
+            "billing": {"type": "noul", "noul": 0.98},
+            "team": {
+                "type": "choice",
+                "choice": "billing",
+                "confidence": 0.9,
+                "probabilities": {"billing": 0.9, "technical": 0.1},
+            },
+        },
+        "usage": {"input_tokens": 1200, "output_tokens": 300},
+    }
+    sent: list[dict[str, Any]] = []
+
+    async def send(_client, upstream, *, stream, body_bytes):
+        assert stream is False
+        assert upstream.url == "https://upstream.example/v1/systemone"
+        assert upstream.headers["authorization"] == "Bearer upstream-secret"
+        assert upstream.headers["typesafe-danger-zone-images"] == "true"
+        assert upstream.headers["typesafe-danger-zone-long-context"] == "true"
+        assert "x-other-header" not in upstream.headers
+        sent.append(json.loads(body_bytes))
+        return httpx.Response(
+            200, json=payload, request=httpx.Request("POST", upstream.url)
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    key = create_gateway_key()
+    body = {
+        "model": "jev-group",
+        "state": {"ticket": "I was charged twice."},
+        "questions": {
+            "billing": {
+                "type": "noul",
+                "instructions": "Is this about billing?",
+            }
+        },
+        "assets": {
+            "photo": {
+                "type": "image",
+                "format": "png",
+                "data_base64": "A" * 400,
+            }
+        },
+    }
+    response = client.post(
+        "/v1/systemone",
+        headers={
+            **gateway_headers(key),
+            "TypeSafe-Danger-Zone-Images": "true",
+            "TypeSafe-Danger-Zone-Long-Context": "true",
+            "X-Other-Header": "skip",
+        },
+        json=body,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == payload
+    assert sent == [{**body, "model": "jev-latest"}]
+    logs = client.get("/api/admin/request-logs/page", headers=admin_headers).json()[
+        "items"
+    ]
+    assert logs[0]["protocol"] == "jev"
+    assert logs[0]["success"] is True
+    assert logs[0]["upstream_model_name"] == "jev-1.16.0"
+    assert (
+        logs[0]["input_tokens"],
+        logs[0]["output_tokens"],
+        logs[0]["total_tokens"],
+    ) == (1200, 300, 1500)
+    expected_cost = 1200 / 1_000_000 * 0.042
+    assert logs[0]["input_cost_usd"] == pytest.approx(expected_cost, abs=1e-9)
+    assert logs[0]["output_cost_usd"] == 0.0
+    assert logs[0]["total_cost_usd"] == pytest.approx(expected_cost, abs=1e-9)
+    detail = client.get(
+        f"/api/admin/request-logs/{logs[0]['id']}", headers=admin_headers
+    ).json()
+    assert detail["request_content"] is not None
+    assert "A" * 400 not in detail["request_content"]
+    assert "<base64 omitted" in detail["request_content"]
+
+
+def test_native_jev_systemone_forwards_multipart_and_hides_image_bytes(
+    client,
+    admin_headers,
+    monkeypatch,
+    create_site,
+    create_model_group,
+    create_gateway_key,
+) -> None:
+    from email.parser import BytesParser
+    from email.policy import default
+
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
+
+    settings = client.put(
+        "/api/admin/settings",
+        headers=admin_headers,
+        json={"items": [{"key": "relay_log_body_enabled", "value": "true"}]},
+    )
+    assert settings.status_code == 200, settings.text
+    create_site(valid_site_payload(protocols=["jev"], model_name="jev-latest"))
+    create_model_group(
+        name="jev-group",
+        items=[
+            {
+                "channel_id": "pc-1_jev",
+                "credential_id": "cred-1",
+                "model_name": "jev-latest",
+                "enabled": True,
+            }
+        ],
+    )
+    image_bytes = b"\x89PNG\r\n\x1a\nfake-image"
+    body = {
+        "model": "jev-group",
+        "state": "Look at the image.",
+        "questions": {
+            "where": {
+                "type": "box",
+                "instructions": "Locate the red rectangle.",
+            }
+        },
+        "assets": {"photo": {"type": "image", "format": "png", "part": "photo"}},
+    }
+    payload = {
+        "model": "jev-1.16.0",
+        "answers": {
+            "where": {
+                "type": "box",
+                "box": {"top": 0.1, "bottom": 0.2, "left": 0.3, "right": 0.4},
+                "confidence": None,
+            }
+        },
+        "usage": {"input_tokens": 285, "output_tokens": 20},
+    }
+
+    async def send(_client, upstream, *, stream, body_bytes):
+        assert stream is False
+        assert upstream.url == "https://upstream.example/v1/systemone"
+        assert upstream.headers["authorization"] == "Bearer upstream-secret"
+        assert upstream.headers["typesafe-danger-zone-images"] == "true"
+        message = BytesParser(policy=default).parsebytes(
+            f"Content-Type: {upstream.headers['content-type']}\r\n\r\n".encode()
+            + body_bytes
+        )
+        parts = list(message.iter_parts())
+        assert len(parts) == 2
+        request_part = parts[0]
+        assert request_part.get_param("name", header="content-disposition") == "request"
+        assert request_part.get_content_type() == "application/json"
+        assert json.loads(request_part.get_content()) == {
+            **body,
+            "model": "jev-latest",
+        }
+        image_part = parts[1]
+        assert image_part.get_param("name", header="content-disposition") == "photo"
+        assert image_part.get_filename() == "pixel.png"
+        assert image_part.get_content_type() == "image/png"
+        assert image_part.get_payload(decode=True) == image_bytes
+        return httpx.Response(
+            200, json=payload, request=httpx.Request("POST", upstream.url)
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    key = create_gateway_key()
+    response = client.post(
+        "/v1/systemone",
+        headers={
+            **gateway_headers(key),
+            "TypeSafe-Danger-Zone-Images": "true",
+        },
+        files=[
+            ("request", (None, json.dumps(body).encode(), "application/json")),
+            ("photo", ("pixel.png", image_bytes, "image/png")),
+        ],
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == payload
+    logs = client.get("/api/admin/request-logs/page", headers=admin_headers).json()[
+        "items"
+    ]
+    detail = client.get(
+        f"/api/admin/request-logs/{logs[0]['id']}", headers=admin_headers
+    ).json()
+    assert detail["request_content"] is not None
+    assert "fake-image" not in detail["request_content"]
+    assert "pixel.png" not in detail["request_content"]
+
+
+def test_native_jev_systemone_forwards_only_true_danger_zone_headers(
+    client,
+    monkeypatch,
+    create_site,
+    create_model_group,
+    create_gateway_key,
+) -> None:
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
+
+    create_site(valid_site_payload(protocols=["jev"], model_name="jev-latest"))
+    create_model_group(
+        name="jev-group",
+        items=[
+            {
+                "channel_id": "pc-1_jev",
+                "credential_id": "cred-1",
+                "model_name": "jev-latest",
+                "enabled": True,
+            }
+        ],
+    )
+    received_headers: dict[str, str] = {}
+
+    async def send(_client, upstream, *, stream, body_bytes):
+        assert stream is False
+        received_headers.update(upstream.headers)
+        return httpx.Response(
+            200,
+            json={
+                "model": "jev-1.16.0",
+                "answers": {"answer": {"type": "noul", "noul": 0.5}},
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    response = client.post(
+        "/v1/systemone",
+        headers={
+            **gateway_headers(create_gateway_key()),
+            "TypeSafe-Danger-Zone-Images": "false",
+            "TypeSafe-Danger-Zone-Long-Context": "TRUE",
+            "TypeSafe-Danger-Zone-Other": "true",
+        },
+        json={
+            "model": "jev-group",
+            "state": "hello",
+            "questions": {"answer": {"type": "noul"}},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert "typesafe-danger-zone-images" not in received_headers
+    assert received_headers["typesafe-danger-zone-long-context"] == "true"
+    assert "typesafe-danger-zone-other" not in received_headers
+
+
+def test_native_jev_systemone_rejects_streaming_and_invalid_multipart(
+    client,
+    admin_headers,
+    monkeypatch,
+    create_gateway_key,
+) -> None:
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
+
+    async def unexpected_send(*args, **kwargs):
+        raise AssertionError("invalid Jev requests must not reach upstream")
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", unexpected_send)
+    key = create_gateway_key()
+    streamed = client.post(
+        "/v1/systemone",
+        headers=gateway_headers(key),
+        json={
+            "model": "jev-group",
+            "state": "hello",
+            "questions": {"answer": {"type": "noul"}},
+            "stream": True,
+        },
+    )
+    assert streamed.status_code == 400
+    assert "streaming" in streamed.json()["error"]["message"]
+
+    missing_request = client.post(
+        "/v1/systemone",
+        headers=gateway_headers(key),
+        files=[("photo", ("pixel.png", b"PNG", "image/png"))],
+    )
+    assert missing_request.status_code == 400
+    assert "JSON request part" in missing_request.json()["error"]["message"]
+
+    mismatched_assets = client.post(
+        "/v1/systemone",
+        headers=gateway_headers(key),
+        files=[
+            (
+                "request",
+                (
+                    None,
+                    json.dumps(
+                        {
+                            "model": "jev-group",
+                            "state": "hello",
+                            "questions": {"answer": {"type": "noul"}},
+                            "assets": {"photo": {"type": "image", "part": "other"}},
+                        }
+                    ).encode(),
+                    "application/json",
+                ),
+            ),
+            ("photo", ("pixel.png", b"PNG", "image/png")),
+        ],
+    )
+    assert mismatched_assets.status_code == 400
+    assert "one-to-one" in mismatched_assets.json()["error"]["message"]
+
+
 def test_image_request_with_infinite_count_uses_default_count(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

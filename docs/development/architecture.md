@@ -71,7 +71,7 @@ Gemini            ◀──┘     StreamEvent     └──▶ Gemini
    - 目标协议不支持某个内容块时（如不支持部分媒体类型），按“每轮用户消息”统计：可表达的其余部分继续保留，仅当整轮消息被丢弃为空时才拒绝请求（`UnsupportedContentError`），避免静默丢消息或发送空消息导致上游报莫名其妙的 400。
    - Responses 的自由格式工具（`ToolKind.CUSTOM`）在其他协议中降级为单字段字符串函数 `{"input": "..."}`，并在响应与流式返回时通过 `tool_mapping` 逆向解包还原；带命名空间的工具名在扁平协议中展平为 `ns__tool` 并在响应时还原。
 3. **封印推理状态安全隔离（`signatures.py`）**：Anthropic `thinking.signature`、Responses `reasoning.encrypted_content`、Gemini `thoughtSignature` 携带源协议 `origin` 与家族标记；仅在目标协议与模型家族匹配时重放，跨协议或跨家族切换时自动安全剥离或回退纯文本，避免上游因签名验签失败拒绝整个对话历史。
-4. **非对话模态保持原生**：Embeddings、Images、Rerank 不进入对话 IR，直接走各自协议专用路径并支持独立计费字段（如图像按张计费）。
+4. **非对话模态保持原生**：Embeddings、Images、Rerank 与 Jev（TypeSafe System One）不进入对话 IR，直接走各自协议专用路径并支持独立计费字段（如图像按张计费）。
 
 ## 共享预算与失败边界
 

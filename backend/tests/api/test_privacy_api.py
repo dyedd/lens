@@ -1671,6 +1671,140 @@ def test_additional_endpoints(
     assert response.status_code == 200, response.text
 
 
+def test_jev_privacy_masks_state_questions_and_restores_answer_legend(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_site: Callable[..., dict[str, Any]],
+    create_model_group: Callable[..., dict[str, Any]],
+    create_gateway_key: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(client, admin_headers)
+    create_site(valid_site_payload(protocols=["jev"], model_name="jev-latest"))
+    create_model_group(
+        name="public-model",
+        items=[
+            {
+                "channel_id": "pc-1_jev",
+                "credential_id": "cred-1",
+                "model_name": "jev-latest",
+                "enabled": True,
+            }
+        ],
+    )
+    body = {
+        "model": "public-model",
+        "state": {
+            "ticket": f"Contact {EMAIL} about {SECRET}",
+            "history": [f"Also {EMAIL}"],
+        },
+        "questions": {
+            "billing": {
+                "type": "noul",
+                "instructions": f"Is this from {EMAIL}?",
+                "criteria": {"true": f"Contains {SECRET}", "false": "Other"},
+            },
+            "team": {
+                "type": "choice",
+                "instructions": "Which team should handle this?",
+                "criteria": {
+                    "billing": f"Billing contact {EMAIL}",
+                    "technical": "Technical issue",
+                },
+            },
+            "urgency": {
+                "type": "score",
+                "instructions": "How urgent is this?",
+                "criteria": [f"Email {EMAIL}", "This week", "Today"],
+            },
+        },
+        "assets": {
+            "photo": {
+                "type": "image",
+                "format": "png",
+                "data_base64": "A" * 400,
+            }
+        },
+        "stream": False,
+    }
+
+    async def send(
+        _client: httpx.AsyncClient,
+        upstream: UpstreamRequest,
+        *,
+        stream: bool,
+        body_bytes: bytes,
+    ) -> httpx.Response:
+        assert stream is False
+        assert EMAIL.encode() not in body_bytes
+        assert SECRET.encode() not in body_bytes
+        assert b"[[L" in body_bytes
+        masked = json.loads(body_bytes)
+        assert masked["assets"] == body["assets"]
+        assert list(masked["questions"]) == ["billing", "team", "urgency"]
+        assert list(masked["questions"]["team"]["criteria"]) == [
+            "billing",
+            "technical",
+        ]
+        assert set(masked["questions"]["billing"]["criteria"]) == {"true", "false"}
+        assert EMAIL not in json.dumps(masked["state"])
+        assert SECRET not in json.dumps(masked["state"])
+        assert EMAIL not in json.dumps(masked["questions"])
+        assert SECRET not in json.dumps(masked["questions"])
+        urgency_levels = masked["questions"]["urgency"]["criteria"]
+        return httpx.Response(
+            200,
+            json={
+                "model": "jev-1.16.0",
+                "answers": {
+                    "billing": {"type": "noul", "noul": 0.9},
+                    "team": {
+                        "type": "choice",
+                        "choice": "billing",
+                        "confidence": 0.8,
+                        "probabilities": {"billing": 0.8, "technical": 0.2},
+                    },
+                    "urgency": {
+                        "type": "score",
+                        "score": 1.0,
+                        "confidence": 0.7,
+                        "legend": {
+                            "0": urgency_levels[0],
+                            "1": urgency_levels[1],
+                            "2": urgency_levels[2],
+                        },
+                        "probabilities": {"0": 0.2, "1": 0.8, "2": 0.0},
+                    },
+                },
+                "usage": {"input_tokens": 12, "output_tokens": 3},
+            },
+            request=httpx.Request("POST", upstream.url),
+        )
+
+    monkeypatch.setattr(proxy_upstream, "_send_upstream", send)
+    response = client.post(
+        "/v1/systemone",
+        headers=gateway_headers(create_gateway_key()),
+        json=body,
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["answers"]["urgency"]["legend"] == {
+        "0": f"Email {EMAIL}",
+        "1": "This week",
+        "2": "Today",
+    }
+    log = latest_log(client, admin_headers)
+    assert log["privacy_status"] == "checked"
+    originals = {
+        item["original"] for hit in log["privacy_summary"] for item in hit["items"]
+    }
+    assert {EMAIL, SECRET} <= originals
+    assert EMAIL in log["request_content"]
+    assert SECRET in log["request_content"]
+
+
 def test_backups_preserve_logs_and_privacy_on_legacy_import(
     client: TestClient,
     admin_headers: dict[str, str],

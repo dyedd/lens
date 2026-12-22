@@ -150,6 +150,47 @@ def transform_json_text(value: str, transform: TextTransform) -> str:
     )
 
 
+def _transform_jev_text(value: Any, transform: TextTransform) -> Any:
+    if isinstance(value, str):
+        return transform(value, "")
+    if isinstance(value, list):
+        return [_transform_jev_text(child, transform) for child in value]
+    if isinstance(value, dict):
+        return {
+            name: _transform_jev_text(child, transform) for name, child in value.items()
+        }
+    return value
+
+
+def _transform_jev_question(question: Any, transform: TextTransform) -> Any:
+    if not isinstance(question, dict):
+        return question
+    result = dict(question)
+    if "instructions" in result:
+        result["instructions"] = _transform_jev_text(result["instructions"], transform)
+    if "criteria" in result:
+        result["criteria"] = _transform_jev_text(result["criteria"], transform)
+    return result
+
+
+def _transform_jev_content(value: Any, transform: TextTransform) -> Any:
+    if not isinstance(value, dict):
+        return _transform_jev_text(value, transform)
+    result = dict(value)
+    if "state" in result:
+        result["state"] = _transform_jev_text(result["state"], transform)
+    questions = result.get("questions")
+    if isinstance(questions, dict):
+        result["questions"] = {
+            name: _transform_jev_question(question, transform)
+            for name, question in questions.items()
+        }
+    answers = result.get("answers")
+    if isinstance(answers, dict):
+        result["answers"] = _transform_jev_text(answers, transform)
+    return result
+
+
 def transform_content(
     value: Any,
     protocol: ProtocolKind,
@@ -157,6 +198,9 @@ def transform_content(
     *,
     preserve_signed_tokens: tuple[str, ...] = (),
 ) -> Any:
+    if protocol == ProtocolKind.JEV:
+        return _transform_jev_content(value, transform)
+
     def schema_descriptions(schema: Any) -> Any:
         if isinstance(schema, dict):
             return {

@@ -27,6 +27,8 @@ def extract_site_model_output(
         return _extract_embedding_output(raw_payload)
     if protocol == ProtocolKind.RERANK:
         return _summarize_rerank_result(raw_payload)
+    if protocol == ProtocolKind.JEV:
+        return _summarize_jev_result(raw_payload)
     if protocol == ProtocolKind.ANTHROPIC:
         return _extract_anthropic_output(raw_payload)
     if protocol == ProtocolKind.GEMINI:
@@ -205,3 +207,30 @@ def _coerce_relevance_score(value: Any) -> float:
         return float(value)
     except TypeError, ValueError:
         return float("-inf")
+
+
+def _summarize_jev_result(raw_payload: dict[str, Any]) -> str:
+    answers = raw_payload.get("answers")
+    if not isinstance(answers, dict):
+        return ""
+    parts: list[str] = []
+    for name, answer in answers.items():
+        if not isinstance(answer, dict):
+            continue
+        kind = answer.get("type")
+        if kind == "noul":
+            parts.append(f"{name}: noul={answer.get('noul')}")
+        elif kind == "choice":
+            parts.append(f"{name}: choice={answer.get('choice')}")
+        elif kind == "score":
+            parts.append(f"{name}: score={answer.get('score')}")
+        elif kind == "box":
+            box = answer.get("box")
+            if isinstance(box, dict):
+                parts.append(
+                    f"{name}: box=({box.get('left')},{box.get('top')})"
+                    f"-({box.get('right')},{box.get('bottom')})"
+                )
+            else:
+                parts.append(f"{name}: box")
+    return "; ".join(parts)

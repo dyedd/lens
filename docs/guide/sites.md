@@ -25,6 +25,7 @@
 | Anthropic | `https://api.anthropic.com` | 网关自动拼接 `/v1/messages` 并注入 `x-api-key` 与 `anthropic-version` |
 | Gemini | `https://generativelanguage.googleapis.com` | 网关自动拼接 `/v1beta/models/...` 并使用 `x-goog-api-key` |
 | Rerank（Cohere v2 等） | `https://api.example.com` 或 `https://api.cohere.com/v2` | 若地址以 `/v2` 结尾，Lens 自动复用该前缀拼接 `/rerank` |
+| Jev（TypeSafe System One） | `https://api.typesafe.ai` | 网关自动拼接 `/v1/systemone` 与 `/v1/models`；地址用途可选 Jev 或默认 |
 
 ## 新建与配置渠道
 
@@ -54,7 +55,7 @@
    - 勾选名称会加入它展示的可用地址与凭证组合；
    - **部分已添加** 表示同名模型还有其他地址或 Key 可添加。
 3. 点击 **加入所选**，在渠道模型列表中检查以下设置。
-   - **上游协议** 下方显示本次编辑中的选择依据。专用地址固定协议。图片生成、向量和重排模型根据目录声明或模型名特征识别，自动探测不会调用这三类接口。上游目录明确声明的多个对话协议会一并保留。
+   - **上游协议** 下方显示本次编辑中的选择依据。专用地址固定协议。图片生成、向量、重排和 Jev 模型根据目录声明或模型名特征识别，自动探测不会调用这些接口。上游目录明确声明的多个对话协议会一并保留。
    - 点击 **加入所选** 后，Lens 只探测当前地址和 Key 下新加入且缺少协议依据的对话模型。默认先尝试 OpenAI Responses，再尝试 OpenAI Chat、Anthropic Messages 和 Gemini。Claude 和 Gemini 系列优先尝试各自的原生协议。首个有效响应返回后停止。探测可能产生上游费用，取消或失败时保留预选值。
    - 手动录入且缺少协议依据时，默认选择 **OpenAI Responses**。可以直接修改协议，或点击 **探测协议**、批量 **识别协议** 主动验证。再次获取列表会保留已有配置。保存后重新打开时，来源显示为“已保存”。
    - **上下文** 留空时由上游决定。需要指定窗口大小时，可手动填写，或点击输入框旁的 **自动识别** 按钮从 LiteLLM 查询。手动设置的值优先于上游提供的值。
@@ -105,6 +106,8 @@
 | **Claude Code 模拟** | 仅支持 Anthropic：附带 `claude-cli` 请求头、系统提示词与会话 `metadata`，排查中转站对 Claude Code 特征校验 |
 
 测试结果窗格提供请求与响应的 Debug 详情（Path、Header 与 Body），便于快速定位上游报错。
+
+Jev 的模型目录只返回别名（如 `jev-latest`），版本模型（如 `jev-1.16.0`）可直接手动录入；其直通测试始终使用非流式请求，图片/Box 请求需携带 `TypeSafe-Danger-Zone-Images: true`。
 
 ## 渠道批导入与跨平台迁移
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request, Response
@@ -29,6 +30,116 @@ async def _read_json_object(request: Request, body_name: str) -> dict[str, Any]:
             detail=f"{body_name} request body must be a JSON object",
         )
     return body
+
+
+def _strip_jev_stream(body: dict[str, Any]) -> dict[str, Any]:
+    stream = body.pop("stream", None)
+    if stream:
+        raise HTTPException(
+            status_code=400, detail="Jev requests do not support streaming"
+        )
+    return body
+
+
+def _parse_jev_multipart_request(raw_request: object) -> dict[str, Any]:
+    if not isinstance(raw_request, str):
+        raise HTTPException(
+            status_code=400,
+            detail="Jev multipart request must include a JSON request part",
+        )
+    try:
+        body = json.loads(raw_request)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Jev multipart request part must be valid JSON",
+        ) from exc
+    if not isinstance(body, dict):
+        raise HTTPException(
+            status_code=400, detail="Jev request body must be a JSON object"
+        )
+    return _strip_jev_stream(body)
+
+
+def _validate_jev_multipart_assets(body: dict[str, Any], file_names: list[str]) -> None:
+    if not file_names:
+        raise HTTPException(
+            status_code=400,
+            detail="Jev multipart request requires at least one image part",
+        )
+    assets = body.get("assets")
+    if not isinstance(assets, dict):
+        raise HTTPException(
+            status_code=400,
+            detail="Jev multipart request requires assets for image parts",
+        )
+    referenced: list[str] = []
+    for asset in assets.values():
+        if not isinstance(asset, dict):
+            raise HTTPException(status_code=400, detail="Jev assets must be objects")
+        part = asset.get("part")
+        if part is None:
+            continue
+        if not isinstance(part, str) or not part.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Jev asset part must be a non-empty string",
+            )
+        referenced.append(part.strip())
+    if sorted(referenced) != sorted(file_names) or len(set(referenced)) != len(
+        referenced
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Jev image parts must match asset part references one-to-one",
+        )
+
+
+async def _read_jev_multipart(
+    request: Request,
+) -> tuple[dict[str, Any], list[tuple[str, tuple[str, bytes, str]]]]:
+    async with request.form() as form:
+        items = list(form.multi_items())
+        if not items or items[0][0] != "request" or isinstance(items[0][1], UploadFile):
+            raise HTTPException(
+                status_code=400,
+                detail="Jev multipart request must start with a JSON request part",
+            )
+        body = _parse_jev_multipart_request(items[0][1])
+        files: list[tuple[str, tuple[str, bytes, str]]] = []
+        file_names: list[str] = []
+        seen: set[str] = set()
+        for name, value in items[1:]:
+            if not isinstance(value, UploadFile):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unexpected Jev multipart field: {name}",
+                )
+            clean_name = name.strip()
+            if not clean_name:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Jev multipart image part name cannot be empty",
+                )
+            if clean_name in seen:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Duplicate Jev multipart image part: {clean_name}",
+                )
+            seen.add(clean_name)
+            file_names.append(clean_name)
+            files.append(
+                (
+                    clean_name,
+                    (
+                        value.filename or clean_name,
+                        await value.read(),
+                        value.content_type or "application/octet-stream",
+                    ),
+                )
+            )
+    _validate_jev_multipart_assets(body, file_names)
+    return body, files
 
 
 async def _proxy_json_request(
@@ -152,6 +263,28 @@ async def proxy_rerank(
         protocol=ProtocolKind.RERANK,
         body_name="Rerank",
         strip_stream=True,
+    )
+
+
+async def proxy_jev_systemone(
+    request: Request, gateway_key: GatewayApiKey = Depends(get_current_gateway_key)
+) -> Response:
+    """Proxy an authenticated TypeSafe System One request."""
+    content_type = (
+        request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    )
+    multipart_files: list[tuple[str, tuple[str, bytes, str]]] | None = None
+    if content_type == "multipart/form-data":
+        body, multipart_files = await _read_jev_multipart(request)
+    else:
+        body = _strip_jev_stream(await _read_json_object(request, "Jev"))
+    return await proxy_protocol(
+        ProtocolKind.JEV,
+        body,
+        gateway_key,
+        request.headers.get("user-agent"),
+        request.headers,
+        multipart_files=multipart_files,
     )
 
 

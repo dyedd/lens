@@ -8,13 +8,14 @@ _DATA_URL_METADATA_SCAN_LIMIT = 256
 _BASE64_CHARS = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
 )
-_BASE64_PAYLOAD_KEYS = frozenset({"b64_json", "image_base64"})
+_BASE64_PAYLOAD_KEYS = frozenset({"b64_json", "image_base64", "data_base64"})
 _MIME_KEYS = frozenset({"media_type", "mime_type", "mimetype"})
 _INLINE_BASE64_CONTENT_MARKERS = (
     b";base64,",
     b";BASE64,",
     b"b64_json",
     b"image_base64",
+    b"data_base64",
     b"image_generation_call",
 )
 
@@ -135,6 +136,8 @@ def _sanitize_log_string(
     redacted_data_url = _redact_data_url(value)
     if redacted_data_url is not None:
         return redacted_data_url
+    if key == "data_base64" and value:
+        return _base64_placeholder(value)
     if _should_redact_base64_string(
         value,
         key=key,

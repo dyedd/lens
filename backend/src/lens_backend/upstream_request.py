@@ -34,6 +34,7 @@ _PROTOCOL_PATHS = {
     ProtocolKind.OPENAI_IMAGE: "images/generations",
     ProtocolKind.RERANK: "rerank",
     ProtocolKind.ANTHROPIC: "messages",
+    ProtocolKind.JEV: "systemone",
 }
 
 _OPENAI_COMPATIBLE_PROTOCOLS = frozenset(
@@ -159,6 +160,14 @@ def build_upstream_request(
 def _forward_client_headers(
     headers: Mapping[str, str], protocol: ProtocolKind
 ) -> dict[str, str]:
+    if protocol == ProtocolKind.JEV:
+        return {
+            name.lower(): "true"
+            for name, value in headers.items()
+            if name.lower()
+            in {"typesafe-danger-zone-images", "typesafe-danger-zone-long-context"}
+            and value.strip().lower() == "true"
+        }
     if protocol == ProtocolKind.ANTHROPIC:
         allowed = _ANTHROPIC_FORWARD_HEADERS
         prefixes = _ANTHROPIC_FORWARD_HEADER_PREFIXES
@@ -245,10 +254,10 @@ def _protocol_base_url(channel: ChannelConfig) -> str:
     ):
         return root
 
-    if (
-        channel.protocol in _OPENAI_COMPATIBLE_PROTOCOLS
-        or channel.protocol == ProtocolKind.ANTHROPIC
-    ):
+    if channel.protocol in _OPENAI_COMPATIBLE_PROTOCOLS or channel.protocol in {
+        ProtocolKind.ANTHROPIC,
+        ProtocolKind.JEV,
+    }:
         return append_url_path(root, "v1")
     if channel.protocol == ProtocolKind.GEMINI:
         return append_url_path(root, "v1beta")

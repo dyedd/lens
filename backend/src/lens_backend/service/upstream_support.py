@@ -30,6 +30,8 @@ _DIRECT_HOSTS = {
     "generativelanguage.googleapis.com": "Google AI Studio",
     "api.deepseek.com": "DeepSeek",
     "api.siliconflow.cn": "SiliconFlow",
+    "api.typesafe.ai": "TypeSafe AI",
+    "api.us.typesafe.ai": "TypeSafe AI",
 }
 
 

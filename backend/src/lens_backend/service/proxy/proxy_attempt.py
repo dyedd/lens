@@ -262,7 +262,11 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
     except UpstreamRequestError as exc:
         return await _record_target_failure(run, exc, upstream_body=upstream_body)
 
-    if request.protocol in {ProtocolKind.OPENAI_EMBEDDING, ProtocolKind.RERANK}:
+    if request.protocol in {
+        ProtocolKind.OPENAI_EMBEDDING,
+        ProtocolKind.RERANK,
+        ProtocolKind.JEV,
+    }:
         upstream_body.pop("stream", None)
 
     if protocol_converted or override_rules:

@@ -42,6 +42,7 @@ export function ChannelBaseUrlSection({
       openai_image: ["OpenAI Images 地址", "OpenAI Images"],
       anthropic: ["Anthropic 地址", "Anthropic"],
       gemini: ["Gemini 地址", "Gemini"],
+      jev: ["Jev 地址", "Jev"],
       rerank: ["Rerank 地址", "Rerank"],
       models: ["模型列表地址", "Model list"],
       china: ["国内地址", "China"],
@@ -140,6 +141,7 @@ export function ChannelBaseUrlSection({
                       </SelectItem>
                       <SelectItem value="anthropic">Anthropic</SelectItem>
                       <SelectItem value="gemini">Gemini</SelectItem>
+                      <SelectItem value="jev">Jev</SelectItem>
                       <SelectItem value="rerank">Rerank</SelectItem>
                       <SelectItem value="models">
                         {locale === "zh-CN" ? "模型列表" : "Model list"}

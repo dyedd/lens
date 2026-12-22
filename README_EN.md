@@ -20,7 +20,7 @@ Lens centralizes upstream sites, API keys, model catalogs, routing, protocol con
 
 ## Key capabilities
 
-- Multi-protocol ingress and conversion for OpenAI Chat / Responses / Embeddings / Images, Anthropic Messages, Gemini, and Rerank.
+- Multi-protocol ingress and conversion for OpenAI Chat / Responses / Embeddings / Images, Anthropic Messages, Gemini, and Rerank, plus direct Jev (TypeSafe System One) passthrough.
 - Model groups, failover, health scoring, circuit breaking, cooldowns, and multimodal fallback groups.
 - Site and credential management, header and parameter overrides, plus migration from Metapi, Sub2API, ccLoad, All API Hub, Octopus, and CLIProxyAPI.
 - Request logs, upstream attempt chains, usage and cost accounting, and local privacy rules.

@@ -15,6 +15,7 @@ export type SiteBaseUrlKind =
   | "openai_image"
   | "anthropic"
   | "gemini"
+  | "jev"
   | "rerank"
   | "models"
   | "protocol"

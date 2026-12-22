@@ -16,6 +16,7 @@ ENDPOINT_KIND_PROTOCOLS: dict[str, ProtocolKind] = {
     "openai_image": ProtocolKind.OPENAI_IMAGE,
     "anthropic": ProtocolKind.ANTHROPIC,
     "gemini": ProtocolKind.GEMINI,
+    "jev": ProtocolKind.JEV,
     "rerank": ProtocolKind.RERANK,
 }
 
@@ -23,6 +24,7 @@ NON_CHAT_PROTOCOL_ORDER: tuple[ProtocolKind, ...] = (
     ProtocolKind.OPENAI_IMAGE,
     ProtocolKind.OPENAI_EMBEDDING,
     ProtocolKind.RERANK,
+    ProtocolKind.JEV,
 )
 
 _DEFAULT_CHAT_ORDER: tuple[ProtocolKind, ...] = (
@@ -34,6 +36,7 @@ _DEFAULT_CHAT_ORDER: tuple[ProtocolKind, ...] = (
 
 _RERANK_NAME_RE = re.compile(r"rerank")
 _EMBEDDING_NAME_RE = re.compile(r"embed|^(?:bge|gte|m3e|voyage)-")
+_JEV_NAME_RE = re.compile(r"^jev(?:-|$)")
 _IMAGE_NAME_RE = re.compile(
     r"gpt-image|dall-e|imagen|flux|seedream|cogview|kolors|hidream"
     r"|stable-diffusion|sdxl|wanx|qwen-image|grok-imagine-image"
@@ -70,6 +73,9 @@ _DECLARED_ENDPOINT_PROTOCOLS: dict[str, ProtocolKind] = {
     "gemini": ProtocolKind.GEMINI,
     "generatecontent": ProtocolKind.GEMINI,
     "streamgeneratecontent": ProtocolKind.GEMINI,
+    "jev": ProtocolKind.JEV,
+    "systemone": ProtocolKind.JEV,
+    "/v1/systemone": ProtocolKind.JEV,
 }
 
 
@@ -105,6 +111,7 @@ def non_chat_model_protocol(model_name: str) -> ProtocolKind | None:
         (_RERANK_NAME_RE, ProtocolKind.RERANK),
         (_EMBEDDING_NAME_RE, ProtocolKind.OPENAI_EMBEDDING),
         (_IMAGE_NAME_RE, ProtocolKind.OPENAI_IMAGE),
+        (_JEV_NAME_RE, ProtocolKind.JEV),
     ):
         if pattern.search(normalized_name):
             return protocol

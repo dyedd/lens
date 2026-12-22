@@ -31,6 +31,7 @@ Lens 默认监听 `http://127.0.0.1:3000`（Docker 部署），支持三种网�
 | **Embeddings** | `POST /v1/embeddings` | 仅直通具备向量能力的上游模型 |
 | **Images** | `POST /v1/images/generations`<br>`POST /v1/images/edits`（支持 JSON 与 multipart 文件上传） | 仅直通具备图像能力的上游模型 |
 | **Rerank** | `POST /v1/rerank` | 仅直通重排上游（上游地址以 `/v2` 结尾时自动适配 Cohere v2） |
+| **Jev** | `POST /v1/systemone` | 仅直通 Jev（TypeSafe System One）非流式结构化问答，不能转换为对话协议 |
 | **模型目录** | `GET /v1/models` · `GET /v1beta/models` | 按当前网关密钥权限动态返回可用模型组 |
 
 > [!TIP]
@@ -178,6 +179,26 @@ curl http://127.0.0.1:3000/v1/rerank \
 ```
 
 :::
+
+### Jev（TypeSafe System One）
+
+```bash
+curl http://127.0.0.1:3000/v1/systemone \
+  -H "Authorization: Bearer sk-lens-..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "your-jev-group",
+    "state": "I was charged twice. Please help.",
+    "questions": {
+      "billing": {
+        "type": "noul",
+        "instructions": "Is this message about billing?"
+      }
+    }
+  }'
+```
+
+Jev 只支持非流式请求；图片请求可继续使用 `application/json` 的 `assets` 内联 `data_base64`，或使用 `multipart/form-data`（第一个名为 `request` 的 JSON part，后接图片 part，并携带 `TypeSafe-Danger-Zone-Images: true`）。
 
 ## 编程工具接入
 
