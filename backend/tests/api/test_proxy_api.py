@@ -10,19 +10,18 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 import pytest
 from conftest import gateway_headers, json_response, valid_site_payload
 from fastapi.testclient import TestClient
-
-import app.gateway.service.proxy.proxy_upstream as proxy_upstream
-from app.gateway.router import cooldown, gateway, routing
-from app.gateway.router import health as health_router
-from app.gateway.router.cooldown import parse_cooldown_seconds
-from app.gateway.service.proxy import proxy_flow
-from app.gateway.service.streaming.restore import distill_stream_response_content
-from app.gateway.service.streaming.types import parse_sse_payloads
-from app.gateway.upstream_request import UpstreamRequest
-from app.models.protocols import ProtocolKind
+from lens_backend.service.proxy import proxy_flow
+from lens_backend.service.streaming.capture import parse_sse_payloads
+from lens_backend.service.streaming.restore import distill_stream_response_content
+from lens_backend.upstream_request import UpstreamRequest
+from lens_gateway.models.protocols import ProtocolKind
+from lens_gateway.router import cooldown, gateway, routing
+from lens_gateway.router import health as health_router
+from lens_gateway.router.cooldown import parse_cooldown_seconds
 
 
 @pytest.mark.parametrize(
@@ -102,7 +101,7 @@ def test_proxy_preserves_client_identity_and_uses_upstream_credentials(
     create_gateway_key,
     protocol,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     identity_headers = {
         "accept": "application/json, text/event-stream",
@@ -272,7 +271,7 @@ def test_failed_stream_closes_upstream_and_finalizes_logs(
     failure,
     status,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key()
     settings = client.put(
@@ -347,7 +346,7 @@ def test_stream_with_wrong_content_type_delivers_output_within_first_token_budge
     client_protocol,
     compressed,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key()
     settings = client.put(
@@ -431,7 +430,7 @@ def test_stream_with_wrong_content_type_delivers_output_within_first_token_budge
 def test_upstream_error_body_respects_first_token_budget(
     client, admin_headers, monkeypatch, create_site_group_and_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key()
     settings = client.put(
@@ -518,7 +517,9 @@ def test_nonfinite_retry_after_preserves_gateway_error(
             request=httpx.Request("POST", upstream.url),
         )
 
-    monkeypatch.setattr("app.gateway.service.proxy.proxy_upstream._send_upstream", send)
+    monkeypatch.setattr(
+        "lens_backend.service.proxy.proxy_upstream._send_upstream", send
+    )
     response = client.post(
         "/v1/chat/completions",
         headers=gateway_headers(gateway_key),
@@ -550,7 +551,7 @@ def test_proxy_log_failure_preserves_unexpected_proxy_error(
 
     monkeypatch.setattr(proxy_flow, "_resolve_proxy_route", fail_route)
     monkeypatch.setattr(
-        "app.gateway.service.request_logger.RequestLogger.record_failure", fail_log
+        "lens_backend.service.request_logger.RequestLogger.record_failure", fail_log
     )
 
     response = client.post(
@@ -566,7 +567,7 @@ def test_proxy_log_failure_preserves_unexpected_proxy_error(
 def test_upstream_retry_after_and_single_recovery_probe(
     client, admin_headers, monkeypatch, create_site_group_and_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key()
     clock = 1_000.0
@@ -683,7 +684,7 @@ def test_cooldown_retry_uses_the_new_upstream_wait(
 def test_chat_stream_accepts_empty_tool_deltas(
     client, admin_headers, monkeypatch, create_site_group_and_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key()
     chunks = [
@@ -744,7 +745,7 @@ def test_chat_stream_accepts_empty_tool_deltas(
 def test_upstream_header_change_clears_cooldown(
     client, admin_headers, monkeypatch, create_site_group_and_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, _, key = create_site_group_and_key()
     calls = []
@@ -810,7 +811,7 @@ def test_upstream_header_change_clears_cooldown(
 def test_context_window_routing_keeps_executable_endpoints(
     client, monkeypatch, create_site, create_model_group, create_gateway_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     members = []
     for suffix, protocol, size in [
@@ -870,7 +871,7 @@ def test_upstream_error_uses_fallback(
     status_code,
     stream,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     members = []
     for suffix in ("first", "second"):
@@ -1150,7 +1151,7 @@ def test_proxy_routes_accept_supported_request_shapes(
         )
         return json_response({"ok": True, "protocol": protocol.value})
 
-    import app.gateway.service.proxy_routes as proxy_routes
+    import lens_backend.service.proxy_routes as proxy_routes
 
     monkeypatch.setattr(proxy_routes, "proxy_protocol", fake_proxy)
     headers = {**gateway_headers(key), "User-Agent": "lens-tests"}
@@ -1314,7 +1315,7 @@ def test_native_embedding_and_rerank_forward_payload_and_record_usage(
     usage,
     input_tokens,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     site = valid_site_payload(protocols=[protocol], model_name="native-model")
     site["base_urls"][0]["url"] = base_url
@@ -1387,7 +1388,7 @@ def test_image_request_with_infinite_count_uses_default_count(
     create_model_group: Callable[..., dict[str, Any]],
     create_gateway_key: Callable[..., dict[str, Any]],
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(
         valid_site_payload(protocols=["openai_image"], model_name="image-model")
@@ -1472,7 +1473,7 @@ def test_native_openai_stream_errors_are_logged_as_failed(
     body,
     first_event,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     settings = client.put(
         "/api/admin/settings",

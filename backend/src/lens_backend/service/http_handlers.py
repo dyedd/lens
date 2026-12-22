@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Awaitable, Callable, Mapping
+
+import jwt
+from fastapi import FastAPI, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from lens_gateway.core.errors import LensError
+from sqlalchemy.exc import OperationalError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from lens_backend.cronjob_runner import CronjobAlreadyRunningError
+from lens_backend.service.app_state import app_state, bind_app_state, reset_app_state
+from lens_backend.service.error_responses import (
+    build_database_error_response,
+    build_error_response,
+    detail_message,
+    status_error_type,
+    status_message,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    exception_mapping: list[tuple[type[Exception], Callable]] = [
+        (StarletteHTTPException, handle_http_exception),
+        (RequestValidationError, handle_validation_error),
+        (OperationalError, handle_operational_error),
+        (jwt.InvalidTokenError, handle_invalid_token_error),
+        (LensError, handle_lens_error),
+        (CronjobAlreadyRunningError, handle_cronjob_already_running),
+        (json.JSONDecodeError, handle_json_decode_error),
+        (Exception, handle_unexpected_error),
+    ]
+    for exc_class, handler in exception_mapping:
+        app.add_exception_handler(exc_class, handler)
+
+
+async def handle_http_exception(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    status_code = int(exc.status_code)
+    detail = getattr(exc, "detail", None)
+    details = None
+    if isinstance(detail, Mapping) and "details" in detail:
+        details = detail["details"]
+    return build_error_response(
+        status_code=status_code,
+        error_type=status_error_type(status_code),
+        message=detail_message(detail, status_message(status_code)),
+        details=details,
+        headers=getattr(exc, "headers", None),
+        request=request,
+    )
+
+
+async def handle_validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    return build_error_response(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        error_type="validation_error",
+        message="Request validation failed",
+        details=exc.errors(),
+        request=request,
+    )
+
+
+async def handle_invalid_token_error(
+    request: Request, __: jwt.InvalidTokenError
+) -> JSONResponse:
+    return build_error_response(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        error_type="unauthorized",
+        message="Invalid token",
+        request=request,
+    )
+
+
+async def handle_cronjob_already_running(
+    request: Request, exc: CronjobAlreadyRunningError
+) -> JSONResponse:
+    task_id = exc.args[0] if exc.args else ""
+    message = f"Cron job is already running: {task_id}" if task_id else str(exc)
+    return build_error_response(
+        status_code=status.HTTP_409_CONFLICT,
+        error_type="conflict",
+        message=message,
+        request=request,
+    )
+
+
+async def handle_lens_error(request: Request, exc: LensError) -> JSONResponse:
+    return build_error_response(
+        status_code=exc.status_code,
+        error_type=exc.error_type,
+        message=exc.public_message,
+        request=request,
+    )
+
+
+async def handle_json_decode_error(
+    request: Request, __: json.JSONDecodeError
+) -> JSONResponse:
+    return build_error_response(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        error_type="bad_request",
+        message="Invalid JSON payload",
+        request=request,
+    )
+
+
+async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled API error")
+    return build_error_response(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_type="server_error",
+        message="Internal server error",
+        request=request,
+    )
+
+
+async def handle_operational_error(
+    request: Request, exc: OperationalError
+) -> JSONResponse:
+    return build_database_error_response(exc, request)
+
+
+async def dynamic_cors_middleware(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    token = bind_app_state(request.app.state.app_state)
+    try:
+        if request.method == "OPTIONS":
+            # Answered here rather than through a catch-all `/{path:path}` route: such
+            # a route partially matches every path, which pre-empts the low-priority
+            # frontend fallback and turns unmatched paths into 405s.
+            try:
+                return await _cors_preflight_response(request)
+            except OperationalError as exc:
+                return build_database_error_response(exc, request)
+        try:
+            runtime = await app_state.settings_repo.get_runtime_settings()
+        except OperationalError as exc:
+            return build_database_error_response(exc, request)
+        response = await call_next(request)
+        allow_origins = runtime["cors_allow_origins"]
+        origin = request.headers.get("origin", "")
+        if allow_origins == ["*"]:
+            response.headers["access-control-allow-origin"] = "*"
+        else:
+            if origin and origin in allow_origins:
+                response.headers["access-control-allow-origin"] = origin
+            response.headers.add_vary_header("Origin")
+        response.headers.setdefault("access-control-allow-credentials", "true")
+        response.headers.setdefault("access-control-allow-methods", "*")
+        response.headers.setdefault("access-control-allow-headers", "*")
+        return response
+    finally:
+        reset_app_state(token)
+
+
+async def _cors_preflight_response(request: Request) -> Response:
+    runtime = await app_state.settings_repo.get_runtime_settings()
+    allow_origins = runtime["cors_allow_origins"]
+    origin = request.headers.get("origin", "")
+    headers = {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-methods": "*",
+        "access-control-allow-headers": request.headers.get(
+            "access-control-request-headers", "*"
+        ),
+        "vary": (
+            "Access-Control-Request-Headers"
+            if allow_origins == ["*"]
+            else "Origin, Access-Control-Request-Headers"
+        ),
+    }
+    if allow_origins == ["*"]:
+        headers["access-control-allow-origin"] = "*"
+    elif origin and origin in allow_origins:
+        headers["access-control-allow-origin"] = origin
+    return Response(status_code=204, headers=headers)

@@ -10,10 +10,9 @@ from conftest import (
     run_async,
     valid_site_payload,
 )
-
-from app.core.runtime_channel_ids import compose_runtime_channel_id
-from app.models.protocols import ProtocolKind
-from app.persistence.backup_store import BackupStore
+from lens_backend.persistence.backup_store import BackupStore
+from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
+from lens_gateway.models.protocols import ProtocolKind
 
 
 def _member(
@@ -87,7 +86,7 @@ def test_model_group_model_test_uses_persisted_image_credential(
         )
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     monkeypatch.setattr(probe, "app_state", app_state)
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream_client)
@@ -210,7 +209,7 @@ def test_model_group_test_uses_member_and_rules_with_client_identity(
             content=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n",
         )
 
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream)

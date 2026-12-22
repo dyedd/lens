@@ -55,7 +55,7 @@ def test_gateway_key_enforces_model_identity_and_limits(
     create_gateway_key,
     monkeypatch,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _site, _group, key = create_site_group_and_key(
         model_name="team",

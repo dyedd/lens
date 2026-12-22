@@ -6,7 +6,7 @@ ARG UV_VERSION=0.11.28
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS ui-base
 
-WORKDIR /app/frontend
+WORKDIR /app/front
 
 ARG PNPM_VERSION
 ENV PNPM_HOME=/pnpm
@@ -17,16 +17,16 @@ RUN corepack enable pnpm \
 
 FROM ui-base AS ui-deps
 
-COPY frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+COPY front/pnpm-lock.yaml front/pnpm-workspace.yaml ./
 RUN pnpm fetch
 
-COPY frontend/package.json ./
+COPY front/package.json ./
 RUN pnpm install --frozen-lockfile --offline
 
 FROM ui-base AS ui-builder
 
-COPY --from=ui-deps /app/frontend/node_modules ./node_modules
-COPY frontend ./
+COPY --from=ui-deps /app/front/node_modules ./node_modules
+COPY front ./
 
 ENV NODE_ENV=production
 
@@ -50,22 +50,24 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml uv.lock ./
+COPY packages/lens-gateway/pyproject.toml packages/lens-gateway/README.md ./packages/lens-gateway/
 COPY backend/pyproject.toml ./backend/
+# Resolving workspace metadata reads the dynamic version files.
+COPY packages/lens-gateway/src/lens_gateway/VERSION.txt ./packages/lens-gateway/src/lens_gateway/
+COPY backend/src/lens_backend/VERSION.txt ./backend/src/lens_backend/
 RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-install-workspace --package lens --link-mode=copy \
+    uv sync --locked --no-dev --no-install-workspace --package lens-backend --link-mode=copy \
     && mkdir -p /app/data
 
-# Installed editable on purpose: `app.cli` resolves `alembic.ini` and the Alembic
-# script directory relative to the package, so the source tree must stay in place.
-COPY backend/alembic.ini ./backend/
-COPY backend/app ./backend/app
+COPY packages/lens-gateway/src ./packages/lens-gateway/src
+COPY backend/src ./backend/src
 RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --package lens --link-mode=copy
+    uv sync --locked --no-dev --no-editable --package lens-backend --link-mode=copy
 
 COPY --chmod=755 scripts/docker/app-entrypoint.sh /usr/local/bin/app-entrypoint
-COPY --from=ui-builder /app/backend/app/frontend /app/backend/app/frontend
+COPY --from=ui-builder /app/front/dist /app/front/dist
 
 EXPOSE 3000
 

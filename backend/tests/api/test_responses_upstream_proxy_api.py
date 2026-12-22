@@ -6,12 +6,13 @@ from typing import Any
 import httpx
 import pytest
 from conftest import gateway_headers, run_async, valid_site_payload
-
-from app.core.runtime_channel_ids import compose_runtime_channel_id
-from app.models.protocols import ProtocolKind
-from app.models.settings import SettingItem
-from app.persistence.repositories.model_price_repository import ModelCostEstimate
-from app.persistence.settings_keys import SETTING_RELAY_LOG_BODY_ENABLED
+from lens_backend.models.settings import SettingItem
+from lens_backend.persistence.repositories.model_price_repository import (
+    ModelCostEstimate,
+)
+from lens_backend.persistence.settings_keys import SETTING_RELAY_LOG_BODY_ENABLED
+from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
+from lens_gateway.models.protocols import ProtocolKind
 
 _RESPONSES_CHANNEL_ID = compose_runtime_channel_id(
     "pc-1", ProtocolKind.OPENAI_RESPONSES
@@ -55,7 +56,7 @@ def _stub_upstream(
     json_body: dict[str, Any] | None = None,
     sse_frames: list[dict[str, Any]] | None = None,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     async def fake_send_upstream(
         _client: httpx.AsyncClient,
@@ -88,8 +89,8 @@ def _stub_upstream(
 
 
 def _enable_body_logging(monkeypatch: Any, app_state: Any) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
-    import app.gateway.service.streaming.logging as stream_logging
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.streaming.logging as stream_logging
 
     monkeypatch.setattr(proxy_upstream, "safe_estimate_cost", _no_cost)
     monkeypatch.setattr(stream_logging, "safe_estimate_cost", _no_cost)

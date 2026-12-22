@@ -1,0 +1,26 @@
+[project]
+name = "lens-gateway"
+dynamic = ["version"]
+description = "Gateway engine for Lens: protocol conversion, routing, privacy, and upstream rules"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = [
+    "httpx>=0.28.0",
+    "pydantic>=2.8.0",
+    "regex>=2026.1.15",
+]
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["lens_gateway*"]
+
+[tool.setuptools.dynamic]
+version = {file = ["src/lens_gateway/VERSION.txt"]}
+
+[tool.setuptools.package-data]
+lens_gateway = ["VERSION.txt"]

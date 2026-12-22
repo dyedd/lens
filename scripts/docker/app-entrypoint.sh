@@ -9,4 +9,4 @@ else
   lens migrate
 fi
 
-exec lens serve --host 0.0.0.0 --port "${LENS_PORT:-3000}"
+exec lens serve --host 0.0.0.0 --port "${LENS_PORT:-3000}" --ui-static-dir /app/front/dist

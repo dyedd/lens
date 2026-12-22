@@ -18,7 +18,7 @@ repos:
 
       - id: biome-format
         name: biome format
-        entry: pnpm --dir frontend run format
+        entry: pnpm --dir front run format
         language: unsupported
-        files: ^frontend/
+        files: ^front/
         pass_filenames: false

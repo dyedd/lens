@@ -22,7 +22,7 @@ def test_gemini_tool_result_media_survives_protocol_conversion(
     source,
     media,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     target = "gemini" if source == "anthropic" else "anthropic"
     model = "gemini-2.5-flash" if target == "gemini" else "claude-sonnet-4"

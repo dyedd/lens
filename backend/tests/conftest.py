@@ -9,13 +9,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
-
-from app.api.app import create_app
-from app.core.config import settings
-from app.core.db import Base
-from app.core.runtime_channel_ids import compose_runtime_channel_id
-from app.models.protocols import ProtocolKind, RequestLogLifecycleStatus
-from app.models.request_logs import RequestLogInput
+from lens_backend.api.app import create_app
+from lens_backend.core.config import settings
+from lens_backend.core.db import Base
+from lens_backend.models.request_logs import RequestLogInput
+from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
+from lens_gateway.models.protocols import ProtocolKind, RequestLogLifecycleStatus
 
 
 def run_async(awaitable: Any) -> Any:
@@ -207,8 +206,8 @@ def app_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> Iterator[Any]:
     monkeypatch.setattr(
         settings, "database_url", f"sqlite+aiosqlite:///{db_path.as_posix()}"
     )
-    import app.api.app as api_app
-    import app.gateway.service.app_state as state_mod
+    import lens_backend.api.app as api_app
+    import lens_backend.service.app_state as state_mod
 
     state = state_mod.AppState()
     monkeypatch.setattr(api_app, "lifespan", _noop_lifespan)
@@ -233,7 +232,7 @@ def client(app_state: Any) -> Iterator[TestClient]:
 
 @pytest.fixture
 def peer_client(app_state: Any) -> Iterator[TestClient]:
-    from app.gateway.service.app_state import AppState
+    from lens_backend.service.app_state import AppState
 
     state = AppState()
     try:

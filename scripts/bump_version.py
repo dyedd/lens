@@ -12,36 +12,52 @@ def parse_version(value: str) -> tuple[int, int, int]:
     return int(match[1]), int(match[2]), int(match[3])
 
 
+def _read_version(path: Path) -> str:
+    return path.read_text(encoding="utf-8").strip()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Update the application and documentation versions together."
+        description="Update the release and application versions together."
     )
     parser.add_argument(
         "--base-version", type=parse_version, help="Latest published version for CI"
+    )
+    parser.add_argument(
+        "--package-changed",
+        action="store_true",
+        help="Also update the lens-gateway package version",
     )
     parser.add_argument("--dry-run", action="store_true", help="Print without writing")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
-    source_path = root / "backend/app/__init__.py"
+    release_version_path = root / "VERSION.txt"
+    app_version_path = root / "backend/src/lens_backend/VERSION.txt"
+    package_version_path = root / "packages/lens-gateway/src/lens_gateway/VERSION.txt"
     feed_path = root / "docs/public/version.txt"
-    source = source_path.read_text(encoding="utf-8")
-    match = re.search(r"""__version__\s*=\s*["']([^"']+)["']""", source)
-    if match is None:
-        parser.error("Could not find __version__ in backend/app/__init__.py")
-    current = parse_version(match[1])
+    release_version = _read_version(release_version_path)
+    app_version = _read_version(app_version_path)
+    if release_version != app_version:
+        parser.error(
+            "Release and application versions differ. "
+            f"Release={release_version}, application={app_version}"
+        )
+    current = parse_version(release_version)
     base = args.base_version or current
     if current < base:
         parser.error(
-            f"Source version {match[1]} is behind the latest published version"
+            f"Release version {release_version} is behind the latest published version"
         )
     major, minor, patch = base
-    next_version = match[1] if current > base else f"{major}.{minor}.{patch + 1}"
+    next_version = release_version if current > base else f"{major}.{minor}.{patch + 1}"
 
     if not args.dry_run:
-        updated = source[: match.start(1)] + next_version + source[match.end(1) :]
-        source_path.write_text(updated, encoding="utf-8")
+        release_version_path.write_text(next_version + "\n", encoding="utf-8")
+        app_version_path.write_text(next_version + "\n", encoding="utf-8")
         feed_path.write_text(next_version + "\n", encoding="utf-8")
+        if args.package_changed:
+            package_version_path.write_text(next_version + "\n", encoding="utf-8")
     print(next_version)
 
 

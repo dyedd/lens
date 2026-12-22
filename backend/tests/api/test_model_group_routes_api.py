@@ -7,9 +7,8 @@ from typing import Any
 import httpx
 import pytest
 from conftest import gateway_headers, valid_site_payload
-
-from app.core.runtime_channel_ids import compose_runtime_channel_id
-from app.models.protocols import ProtocolKind
+from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
+from lens_gateway.models.protocols import ProtocolKind
 
 
 def _two_credential_site_payload() -> dict[str, Any]:
@@ -44,7 +43,7 @@ def test_route_group_uses_execution_group_fallbacks(
     create_model_group,
     create_gateway_key,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(
         valid_site_payload(
@@ -162,7 +161,7 @@ def test_rate_limit_retries_a_sibling_credential(
     create_model_group,
     create_gateway_key,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(_two_credential_site_payload())
     channel_id = compose_runtime_channel_id("pc-1", ProtocolKind.OPENAI_CHAT)
@@ -224,7 +223,7 @@ def test_model_requests_follow_endpoint_priority_and_key_binding(
     create_gateway_key,
     endpoint_mode,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     payload = _two_credential_site_payload()
     payload["base_urls"][0]["url"] = "https://main.example"
@@ -392,7 +391,7 @@ def test_round_robin_counts_keys_once_and_keeps_protocol_fallbacks(
     create_site,
     create_gateway_key,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     payload = _two_credential_site_payload()
     payload["protocols"][0]["models"].append(
@@ -529,7 +528,7 @@ def test_request_error_does_not_retry_another_target(
     create_model_group,
     create_gateway_key,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(_two_credential_site_payload())
     channel_id = compose_runtime_channel_id("pc-1", ProtocolKind.OPENAI_CHAT)
@@ -578,7 +577,7 @@ def test_cooldown_skips_target_on_the_next_request(
     create_model_group,
     create_gateway_key,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(
         valid_site_payload(

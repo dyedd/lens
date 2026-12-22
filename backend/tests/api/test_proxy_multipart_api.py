@@ -21,7 +21,7 @@ def test_proxy_images_forward_requests_responses_and_billing(
     request_kind,
     stream,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     create_site(
         valid_site_payload(protocols=["openai_image"], model_name="gpt-image-1")

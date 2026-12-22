@@ -3,7 +3,7 @@
 
 **Theme:** light-first (charcoal darkroom companion)
 
-Source of truth is CSS variables in `../frontend/src/globals.css`. Hex values below are normalized readings of those tokens for humans. Code conventions stay in [backend coding style](BACKEND-CODING-STYLE.md) and [frontend coding style](FRONTEND-CODING-STYLE.md); this file is the visual contract for any admin UI.
+Source of truth is CSS variables in `../front/src/globals.css`. Hex values below are normalized readings of those tokens for humans. Code conventions stay in [backend coding style](BACKEND-CODING-STYLE.md) and [frontend coding style](FRONTEND-CODING-STYLE.md); this file is the visual contract for any admin UI.
 
 Lens is an operations console for LLM routing and observability, not a consumer chat client or marketing page. The canvas is an airy warm alabaster (`#F9F8F5`) paired with soft paper cards (`#FCFBF8`), quiet oat-stone wells (`#EEEDE7`), and a subtle warm linen sidebar (`#F3F2EE`). Core typography relies on deep warm obsidian ink (`#24231E` in light, `#F3F2ED` in dark), while primary committing actions, switches, focus rings, and selection highlights use the Lens mark cobalt (`#2563EB`, matching `logo.svg`). Structure comes from 1px pencil hairlines (`#E5E4DE`) and gentle surface shifts. Chromatic color is reserved for primary actions (`--primary`), the Lens mark (`logo.svg`), and data visualizations (`--chart-*`). Typography is Geist for UI and Geist Mono for identifiers, versions, and JSON.
 
@@ -100,7 +100,7 @@ Use the matching Tailwind spacing utility such as `gap-control`, `p-section`, or
 
 ## Components
 
-Reuse the primitives in `../frontend/src/components/ui`. Do not restyle a one-off copy.
+Reuse the primitives in `../front/src/components/ui`. Do not restyle a one-off copy.
 
 ### Primary Button
 **Role:** One committing action per view or footer
@@ -165,4 +165,4 @@ Always `Tooltip` from `@/components/ui/Tooltip` (`TooltipTrigger asChild` + `Too
 
 ## Imagery
 
-No photography, no illustration, no decorative gradients. The mark is `logo.svg` on paper. Vendor identity is the small monochrome glyphs in `../frontend/public/brand-icons/` inside table/group rows. Lucide icons at `size-3.5`–`size-4`; use `stroke-1` on compact chrome. Charts stay in the optical `--chart-*` cobalt-slate family.
+No photography, no illustration, no decorative gradients. The mark is `logo.svg` on paper. Vendor identity is the small monochrome glyphs in `../front/public/brand-icons/` inside table/group rows. Lucide icons at `size-3.5`–`size-4`; use `stroke-1` on compact chrome. Charts stay in the optical `--chart-*` cobalt-slate family.

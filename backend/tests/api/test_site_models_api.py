@@ -7,29 +7,28 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+import lens_backend.service.tasks.model_discovery as model_discovery
+import lens_backend.service.tasks.model_protocol_detection as model_protocol_detection
+import lens_backend.service.tasks.site_model_probe as site_model_probe
 import pytest
 from conftest import assert_error, run_async
 from fastapi import Request
 from fastapi.testclient import TestClient
-
-import app.gateway.service.tasks.model_discovery as model_discovery
-import app.gateway.service.tasks.model_protocol_detection as model_protocol_detection
-import app.gateway.service.tasks.site_model_probe as site_model_probe
-from app.gateway.service.tasks.litellm_sync_tasks import (
-    _fetch_litellm_payload as _original_fetch_litellm_payload,
-)
-from app.models.protocols import ProtocolKind
-from app.models.settings import SettingItem
-from app.models.site_model_test import (
+from lens_backend.models.settings import SettingItem
+from lens_backend.models.site_model_test import (
     SiteModelProtocolDetectionRequest,
     SiteModelTestResult,
 )
-from app.persistence.settings_keys import SETTING_FIRST_TOKEN_TIMEOUT_SECONDS
+from lens_backend.persistence.settings_keys import SETTING_FIRST_TOKEN_TIMEOUT_SECONDS
+from lens_backend.service.tasks.litellm_sync_tasks import (
+    _fetch_litellm_payload as _original_fetch_litellm_payload,
+)
+from lens_gateway.models.protocols import ProtocolKind
 
 
 @pytest.fixture(autouse=True)
 def offline_model_metadata(monkeypatch):
-    import app.gateway.service.tasks.litellm_sync_tasks as metadata
+    import lens_backend.service.tasks.litellm_sync_tasks as metadata
 
     async def fetch(_proxy):
         return {
@@ -59,7 +58,7 @@ def test_fetch_site_models_uses_selected_credentials(
     admin_headers,
     monkeypatch,
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as model_discovery
+    import lens_backend.service.tasks.model_discovery as model_discovery
 
     seen: list[str] = []
 
@@ -175,7 +174,7 @@ def test_fetch_site_models_uses_protocol_native_model_list(
     expected_headers,
     upstream_body,
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as model_discovery
+    import lens_backend.service.tasks.model_discovery as model_discovery
 
     captured: list[httpx.Request] = []
 
@@ -217,7 +216,7 @@ def test_fetch_site_models_uses_protocol_native_model_list(
 def test_fetch_site_models_falls_back_to_a_native_model_list(
     client, admin_headers, monkeypatch
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as model_discovery
+    import lens_backend.service.tasks.model_discovery as model_discovery
 
     def handler(request: httpx.Request) -> httpx.Response:
         if "authorization" in request.headers:
@@ -252,7 +251,7 @@ def test_fetch_site_models_falls_back_to_a_native_model_list(
 def test_model_sync_reads_all_catalog_pages_before_replacing_models(
     client, admin_headers, monkeypatch, protocol, outcome
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(
         models=[_model(name, protocol=protocol) for name in ("model-last", "retired")],
@@ -1343,7 +1342,7 @@ def test_fetch_site_models_returns_bad_gateway_when_all_upstreams_fail(
     admin_headers,
     monkeypatch,
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as model_discovery
+    import lens_backend.service.tasks.model_discovery as model_discovery
 
     upstream = httpx.AsyncClient(
         transport=httpx.MockTransport(
@@ -1472,7 +1471,7 @@ def test_test_site_model_returns_probe_result(
             }
         return httpx.Response(200, json=upstream_payload, request=request)
 
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(probe, "app_state", app_state)
@@ -1507,7 +1506,7 @@ def test_test_site_model_returns_sanitized_probe_debug(
         )
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     monkeypatch.setattr(probe, "app_state", app_state)
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream_client)
@@ -1615,7 +1614,7 @@ def test_model_test_uses_client_identity_and_reads_stream(
             stream=ProbeStream(),
         )
 
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream)
@@ -1692,7 +1691,7 @@ def test_model_test_reports_failed_or_empty_stream(
             + "data: [DONE]\n\n",
         )
 
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     upstream = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream)
@@ -1814,7 +1813,7 @@ def test_test_gemini_probe_debug_hides_api_key(
         )
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     monkeypatch.setattr(probe, "app_state", app_state)
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream_client)
@@ -1846,7 +1845,7 @@ def test_test_site_model_returns_timeout_result(
         return httpx.Response(200, json={}, request=request)
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     monkeypatch.setattr(probe, "app_state", app_state)
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream_client)
@@ -1903,7 +1902,7 @@ def test_test_site_model_omits_unsupported_upstream_fields(
             credential_id=kwargs["credential_id"],
         )
 
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     monkeypatch.setattr(probe, "_call_site_model_probe_channel", fake_probe)
 
@@ -1927,7 +1926,7 @@ def test_test_site_model_rejects_non_object_success_payload(
         return httpx.Response(200, json=[], request=request)
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    import app.gateway.service.tasks.site_model_probe as probe
+    import lens_backend.service.tasks.site_model_probe as probe
 
     monkeypatch.setattr(probe, "app_state", app_state)
     monkeypatch.setattr(probe, "resolve_http_client", lambda _proxy: upstream_client)
@@ -2002,8 +2001,8 @@ def _create_sync_site(client, admin_headers, payload: dict[str, Any]) -> str:
 
 
 def _patch_upstream_models(monkeypatch, fetch: Any) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
-    from app.gateway.service.tasks.model_discovery import UpstreamModel
+    import lens_backend.service.tasks.model_discovery as discovery
+    from lens_backend.service.tasks.model_discovery import UpstreamModel
 
     async def fetch_models(channel: Any) -> list[UpstreamModel]:
         return [
@@ -2064,8 +2063,8 @@ def test_model_sync_tracks_saved_models_and_keeps_cleared_lists_empty(
 def test_model_context_defaults_and_manual_detection(
     client, admin_headers, monkeypatch
 ) -> None:
-    import app.gateway.service.tasks.litellm_sync_tasks as metadata
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.litellm_sync_tasks as metadata
+    import lens_backend.service.tasks.model_discovery as discovery
 
     catalog = {
         "gpt-4o": {
@@ -2204,7 +2203,7 @@ def test_model_context_defaults_and_manual_detection(
 def test_site_without_model_listing_keeps_manual_models_and_skips_sync(
     client, admin_headers, monkeypatch
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(
         supports_model_listing=False,
@@ -2356,7 +2355,7 @@ def test_multi_url_models_keep_each_source_through_save_and_sync(
     monkeypatch,
     china_mode,
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload()
     payload["credentials"] = payload["credentials"][:1]
@@ -2603,7 +2602,7 @@ def test_channel_model_sync_deletes_models_that_leave_the_catalog(
     admin_headers,
     monkeypatch,
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     _create_sync_site(
         client,
@@ -2806,7 +2805,7 @@ def test_channel_model_sync_can_limit_the_credential_scope(
 def test_model_rules_preview_save_and_sync_explicit_names(
     client, admin_headers, monkeypatch
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(models=[_model("other-key", credential_id="cred-b")])
     site_id = _create_sync_site(client, admin_headers, payload)
@@ -2956,7 +2955,7 @@ def test_channel_model_sync_handles_each_key_catalog_independently(
     monkeypatch,
     catalog_mode: str,
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(
         models=[
@@ -3141,10 +3140,9 @@ def test_sync_removes_group_members_when_models_leave_the_catalog(
 def test_credential_address_scopes_keep_sources_and_restrict_requests(
     client, admin_headers, monkeypatch, create_gateway_key
 ) -> None:
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.tasks.model_discovery as discovery
     from conftest import gateway_headers
-
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
-    import app.gateway.service.tasks.model_discovery as discovery
 
     payload = {
         "name": "Scoped keys",
@@ -3399,7 +3397,7 @@ def test_detect_site_model_protocols_stops_after_first_successful_responses_prob
 def test_model_sync_keeps_address_catalogs_and_reuses_only_allowed_listing(
     client, admin_headers, monkeypatch, use_catalog
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = {
         "name": "Address catalogs",
@@ -3573,7 +3571,7 @@ def test_model_sync_keeps_address_catalogs_and_reuses_only_allowed_listing(
 def test_model_sync_handles_null_pagination_fields(
     client, admin_headers, monkeypatch, protocol: str, upstream_body: dict[str, Any]
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(
         models=[_model(name, protocol=protocol) for name in ("kept", "retired")]
@@ -3608,7 +3606,7 @@ def test_model_sync_handles_null_pagination_fields(
 def test_model_sync_pinned_native_endpoint_falls_back_to_openai_catalog(
     client, admin_headers, monkeypatch, endpoint_kind: str, protocol: str
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(
         models=[_model(name, protocol=protocol) for name in ("kept", "retired")]
@@ -3651,7 +3649,7 @@ def test_model_sync_pinned_native_endpoint_falls_back_to_openai_catalog(
 def test_model_sync_models_endpoint_with_root_url_queries_models_path(
     client, admin_headers, monkeypatch
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(models=[_model("kept"), _model("retired")])
     payload["credentials"] = payload["credentials"][:1]
@@ -3685,7 +3683,7 @@ def test_model_sync_models_endpoint_with_root_url_queries_models_path(
 def test_model_sync_fails_fast_on_transport_error_and_rate_limit(
     client, admin_headers, monkeypatch, failure_mode: str
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     payload = _sync_site_payload(models=[_model("gpt-4o")])
     payload["credentials"] = payload["credentials"][:1]
@@ -3715,7 +3713,7 @@ def test_model_sync_fails_fast_on_transport_error_and_rate_limit(
 def test_channel_model_sync_cronjob_surfaces_partial_failure_while_updating_healthy_sites(
     client, admin_headers, monkeypatch
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
+    import lens_backend.service.tasks.model_discovery as discovery
 
     healthy = _sync_site_payload(
         models=[_model("kept"), _model("retired")], name="Healthy Site"
@@ -3846,8 +3844,8 @@ def test_model_sync_purges_orphaned_excluded_group_members_when_model_leaves(
 def test_model_sync_skips_delete_when_site_disabled_or_listing_turned_off_inflight(
     client, admin_headers, app_state, monkeypatch, mutation: str
 ) -> None:
-    import app.gateway.service.tasks.model_discovery as discovery
-    from app.models.sites import SiteEnabledUpdate, SiteUpdate
+    import lens_backend.service.tasks.model_discovery as discovery
+    from lens_backend.models.sites import SiteEnabledUpdate, SiteUpdate
 
     payload = _sync_site_payload(models=[_model("gpt-4o")])
     payload["credentials"] = payload["credentials"][:1]
@@ -3881,9 +3879,8 @@ def test_model_sync_updates_site_updated_at_when_models_removed(
 ) -> None:
     from datetime import datetime
 
+    from lens_backend.persistence.entities import SiteEntity
     from sqlalchemy import update
-
-    from app.persistence.entities import SiteEntity
 
     payload = _sync_site_payload(models=[_model("kept"), _model("retired")])
     payload["credentials"] = payload["credentials"][:1]

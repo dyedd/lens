@@ -86,7 +86,7 @@ def test_same_protocol_history_keeps_compatible_sealed_reasoning(
     protocol,
     model,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, protocol, model)
     if protocol == "anthropic":
@@ -176,7 +176,7 @@ def test_deepseek_tool_history_includes_empty_thinking(
     create_gateway_key,
     protocol,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, protocol, "deepseek-reasoner")
     if protocol == "openai_chat":
@@ -235,7 +235,7 @@ def test_deepseek_tool_history_includes_empty_thinking(
 def test_glm_chat_maps_effort_and_keeps_thinking_enabled(
     client, monkeypatch, create_site, create_model_group, create_gateway_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, "openai_chat", "zai/GLM-5.2")
     sent: list[dict[str, Any]] = []
@@ -282,7 +282,7 @@ def test_model_effort_suffix_routes_and_configures_each_upstream_protocol(
     reasoning_field,
     reasoning,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _route(create_site, create_model_group, protocol, "upstream-model")
     sent: list[dict[str, Any]] = []

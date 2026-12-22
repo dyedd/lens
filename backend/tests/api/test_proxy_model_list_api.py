@@ -3,9 +3,8 @@ from __future__ import annotations
 from typing import Any
 
 from conftest import gateway_headers, valid_site_payload
-
-from app.core.runtime_channel_ids import compose_runtime_channel_id
-from app.models.protocols import ProtocolKind
+from lens_gateway.core.runtime_channel_ids import compose_runtime_channel_id
+from lens_gateway.models.protocols import ProtocolKind
 
 
 def _protocol_group_item(

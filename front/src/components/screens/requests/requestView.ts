@@ -1,0 +1,319 @@
+import type {
+  RequestLogFilterOption,
+  RequestLogItem,
+} from "@/lib/api/requests";
+import { RELAY_LOG_BODY_ENABLED, type SettingItem } from "@/lib/api/settings";
+import { formatCredentialDisplayName } from "@/lib/credentialLabels";
+import { type Locale, titleForLocale } from "@/lib/I18nContext";
+import { protocolLabel } from "@/lib/protocols";
+import {
+  TIME_RANGE_OPTIONS,
+  type TimeRange,
+} from "../overview/overviewMetrics";
+
+export const REQUEST_LOG_DETAIL_GC_TIME = 60_000;
+const EMPTY_FILTER_OPTION_ID = "n/a";
+
+export function formatProtocolSummary(
+  item: Pick<RequestLogItem, "protocol" | "upstream_protocol">,
+  locale: Locale,
+): string {
+  const client = protocolLabel(item.protocol, locale);
+  if (!item.upstream_protocol || item.upstream_protocol === item.protocol) {
+    return client;
+  }
+  return `${client} → ${protocolLabel(item.upstream_protocol, locale)}`;
+}
+
+export type StatusFilter =
+  | "all"
+  | "running"
+  | "success"
+  | "failed"
+  | "cancelled";
+export type SortMode = "latest" | "cost" | "latency" | "tokens";
+export type PrivacyFilter =
+  | "all"
+  | "handled"
+  | "masked"
+  | "warned"
+  | "blocked"
+  | "failed_masked";
+export type RequestLogAgent =
+  | "codex"
+  | "agy"
+  | "claude_code"
+  | "other"
+  | "unknown";
+
+export function privacyActionLabel(
+  action: RequestLogItem["privacy_action"],
+  locale: Locale,
+) {
+  switch (action) {
+    case "mask":
+      return titleForLocale(locale, "已脱敏", "Masked");
+    case "warn":
+      return titleForLocale(locale, "仅告警", "Warned");
+    case "block":
+      return titleForLocale(locale, "拦截策略命中", "Block rule matched");
+    default:
+      return titleForLocale(locale, "命中", "Matched");
+  }
+}
+
+const PRIVACY_PLACEHOLDER_PATTERN = /^\[\[L([ceijkpsx])\d{9,18}\]\]$/;
+
+export function privacyPlaceholderKindLabel(
+  placeholder: string,
+  locale: Locale,
+): string | null {
+  const match = PRIVACY_PLACEHOLDER_PATTERN.exec(placeholder);
+  if (!match) return null;
+  const code = match[1];
+  const labels: Record<string, [string, string]> = {
+    k: ["API 密钥", "API key"],
+    j: ["JWT", "JWT"],
+    s: ["密钥或密码", "Secret"],
+    e: ["邮箱", "Email"],
+    p: ["手机号", "Phone"],
+    i: ["身份证号", "ID number"],
+    c: ["银行卡号", "Card"],
+    x: ["自定义", "Custom"],
+  };
+  const pair = labels[code];
+  return pair ? titleForLocale(locale, ...pair) : null;
+}
+
+export function privacyOutcomeLabel(
+  item: Pick<
+    RequestLogItem,
+    "privacy_status" | "privacy_action" | "privacy_count"
+  >,
+  locale: Locale,
+) {
+  if (item.privacy_status === "blocked")
+    return titleForLocale(locale, "已拦截", "Blocked");
+  if (item.privacy_status === "detection_error")
+    return titleForLocale(locale, "隐私检测失败", "Privacy detection failed");
+  if (item.privacy_status === "history_error")
+    return titleForLocale(
+      locale,
+      "隐私历史校验失败",
+      "Privacy history check failed",
+    );
+  if (item.privacy_status === "restoration_error")
+    return titleForLocale(
+      locale,
+      "响应内容还原失败",
+      "Response restoration failed",
+    );
+  if (item.privacy_status === "disabled")
+    return titleForLocale(locale, "规则未启用", "Rules disabled");
+  if (item.privacy_count > 0)
+    return privacyActionLabel(item.privacy_action, locale);
+  if (item.privacy_status === "checked")
+    return titleForLocale(locale, "无命中", "No matches");
+  return titleForLocale(locale, "无处理记录", "No privacy record");
+}
+
+export function isPrivacyFilter(value: string): value is PrivacyFilter {
+  return (
+    value === "all" ||
+    value === "handled" ||
+    value === "masked" ||
+    value === "warned" ||
+    value === "blocked" ||
+    value === "failed_masked"
+  );
+}
+
+export function isTimeRange(value: string | null): value is TimeRange {
+  return TIME_RANGE_OPTIONS.some((option) => option.value === value);
+}
+
+export function isRequestLogAgent(
+  value: string | null,
+): value is RequestLogAgent {
+  return (
+    value === "codex" ||
+    value === "agy" ||
+    value === "claude_code" ||
+    value === "other" ||
+    value === "unknown"
+  );
+}
+
+export function parseRelayLogBodyEnabled(settings: SettingItem[] | undefined) {
+  const item = settings?.find(
+    (setting) => setting.key === RELAY_LOG_BODY_ENABLED,
+  );
+  return item?.value.trim().toLowerCase() === "true";
+}
+
+export function formatMs(value: number | null | undefined) {
+  if (value === null || value === undefined) return "-";
+  if (value < 1000) return `${value} ms`;
+  return `${(value / 1000).toFixed(2)} s`;
+}
+
+export function formatOutputTps(
+  item: Pick<
+    RequestLogItem,
+    | "billing_mode"
+    | "lifecycle_status"
+    | "is_stream"
+    | "first_token_latency_ms"
+    | "output_tokens"
+  >,
+  elapsedMs: number,
+) {
+  if (
+    item.billing_mode === "non_tokens" ||
+    item.lifecycle_status === "connecting" ||
+    item.lifecycle_status === "streaming" ||
+    item.output_tokens <= 0 ||
+    (item.is_stream && item.first_token_latency_ms <= 0)
+  ) {
+    return "-";
+  }
+  const outputMs = item.is_stream
+    ? elapsedMs - item.first_token_latency_ms
+    : elapsedMs;
+  return outputMs > 0
+    ? `${((item.output_tokens * 1000) / outputMs).toFixed(1)} tok/s`
+    : "-";
+}
+
+export function formatMoney(value: number | null | undefined) {
+  return `$${(value ?? 0).toFixed(6)}`;
+}
+
+export function formatMaybeMoney(
+  value: number | null | undefined,
+  pending: boolean,
+) {
+  if (pending && !value) return "-";
+  return formatMoney(value);
+}
+
+export function formatCount(value: number) {
+  return value.toLocaleString();
+}
+
+export function formatMaybeCount(value: number, pending: boolean) {
+  if (pending && !value) return "-";
+  return formatCount(value);
+}
+
+/** Format cache reads as a share of input_tokens, which includes cache tokens. */
+export function formatCacheHitRate(
+  item: Pick<RequestLogItem, "input_tokens" | "cache_read_input_tokens">,
+) {
+  if (!item.input_tokens) return "-";
+  return `${Math.round((item.cache_read_input_tokens / item.input_tokens) * 100)}%`;
+}
+
+function shortenGatewayKeyId(value?: string | null) {
+  if (!value) return "";
+  if (value.length <= 10) return value;
+  return `${value.slice(0, 4)}...${value.slice(-4)}`;
+}
+
+export function formatGatewayKeyLabel(
+  item: Pick<RequestLogItem, "gateway_key_id" | "gateway_key_remark">,
+  locale: "zh-CN" | "en-US",
+) {
+  return (
+    item.gateway_key_remark?.trim() ||
+    shortenGatewayKeyId(item.gateway_key_id) ||
+    titleForLocale(locale, "未绑定网关密钥", "No gateway key")
+  );
+}
+
+export function formatInternalCredentialLabel(
+  item: Pick<
+    RequestLogItem,
+    "credential_id" | "credential_name" | "credential_number"
+  >,
+  locale: "zh-CN" | "en-US",
+) {
+  const credentialName = item.credential_name?.trim();
+  if (item.credential_number > 0 || credentialName) {
+    return formatCredentialDisplayName(
+      credentialName,
+      item.credential_number,
+      locale,
+    );
+  }
+  return credentialName || shortenGatewayKeyId(item.credential_id);
+}
+
+export function formatChannelLabel(
+  item: Pick<RequestLogItem, "channel_name" | "channel_id">,
+  locale: "zh-CN" | "en-US",
+) {
+  return (
+    item.channel_name ||
+    item.channel_id ||
+    titleForLocale(locale, "未选择渠道", "No channel")
+  );
+}
+
+export function channelFilterOptionLabel(
+  item: RequestLogFilterOption,
+  locale: "zh-CN" | "en-US",
+) {
+  if (item.id === EMPTY_FILTER_OPTION_ID) {
+    return titleForLocale(locale, "未选择渠道", "No channel");
+  }
+  return item.label.trim() || item.id;
+}
+
+export function gatewayKeyFilterOptionLabel(
+  item: RequestLogFilterOption,
+  locale: "zh-CN" | "en-US",
+) {
+  if (item.id === EMPTY_FILTER_OPTION_ID) {
+    return titleForLocale(locale, "未绑定网关密钥", "No gateway key");
+  }
+  const label = item.label.trim();
+  return label && label !== item.id ? label : shortenGatewayKeyId(item.id);
+}
+
+/** Preserve a selected filter identifier when it is absent from options. */
+export function filterOptionsWithSelected(
+  items: RequestLogFilterOption[] | undefined,
+  selectedId: string | null,
+) {
+  const options = items ?? [];
+  if (!selectedId || options.some((item) => item.id === selectedId)) {
+    return options;
+  }
+  return [{ id: selectedId, label: selectedId }, ...options];
+}
+
+export function getRequestModelDisplayName(
+  item: Pick<
+    RequestLogItem,
+    "requested_group_name" | "resolved_group_name" | "upstream_model_name"
+  >,
+) {
+  return (
+    item.resolved_group_name ||
+    item.requested_group_name ||
+    item.upstream_model_name ||
+    "n/a"
+  );
+}
+
+export function getDistinctUpstreamModelName(
+  item: Pick<
+    RequestLogItem,
+    "requested_group_name" | "resolved_group_name" | "upstream_model_name"
+  >,
+) {
+  const primary = getRequestModelDisplayName(item).trim();
+  const upstream = item.upstream_model_name?.trim();
+  return upstream && upstream !== primary ? upstream : null;
+}

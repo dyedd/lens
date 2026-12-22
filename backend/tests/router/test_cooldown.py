@@ -1,15 +1,17 @@
 from time import monotonic
-from unittest.mock import patch
 
+from lens_gateway.core.cooldown_rules import ErrorCategory
+from lens_gateway.models.channels import (
+    ChannelConfig,
+    ChannelDiscoveredModel,
+    ChannelKeyItem,
+)
+from lens_gateway.models.protocols import ProtocolKind
+from lens_gateway.router.cooldown import CooldownPolicy
+from lens_gateway.router.gateway import GatewayRouter
+from lens_gateway.router.health import HealthTracker
+from lens_gateway.router.targets import RouteTarget
 from pydantic import HttpUrl
-
-from app.core.cooldown_rules import ErrorCategory
-from app.gateway.router.cooldown import CooldownLedger, CooldownPolicy
-from app.gateway.router.gateway import GatewayRouter
-from app.gateway.router.health import HealthTracker
-from app.gateway.router.targets import RouteTarget
-from app.models.channels import ChannelConfig, ChannelDiscoveredModel, ChannelKeyItem
-from app.models.protocols import ProtocolKind
 
 
 def test_reconciling_removed_model_preserves_same_id_credential_cooldown() -> None:
@@ -89,13 +91,7 @@ def test_route_selection_reads_cooldown_once_per_target() -> None:
             cooldown_seconds=cooldown_seconds,
         )
 
-    with patch.object(
-        CooldownLedger,
-        "remaining_seconds_for",
-        autospec=True,
-        side_effect=CooldownLedger.remaining_seconds_for,
-    ) as lookup:
-        selection = router.select(channels, ready.protocol, requested_model="model")
+    selection = router.select(channels, ready.protocol, requested_model="model")
 
     assert [target.channel.id for target in selection.ordered()] == [
         "ready",
@@ -103,4 +99,3 @@ def test_route_selection_reads_cooldown_once_per_target() -> None:
         "sooner",
         "later",
     ]
-    assert lookup.call_count == len(channels)

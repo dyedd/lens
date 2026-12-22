@@ -5,12 +5,42 @@ import hashlib
 import pathlib
 import re
 import subprocess
+import tomllib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-BACKEND_APP_DIR = REPO_ROOT / "backend" / "app"
+RELEASE_VERSION_PATH = REPO_ROOT / "VERSION.txt"
+PACKAGE_SRC_DIR = REPO_ROOT / "packages" / "lens-gateway" / "src" / "lens_gateway"
+BACKEND_SRC_DIR = REPO_ROOT / "backend" / "src" / "lens_backend"
 BACKEND_TESTS_DIR = REPO_ROOT / "backend" / "tests"
-ALEMBIC_VERSIONS_DIR = BACKEND_APP_DIR / "alembic" / "versions"
+ALEMBIC_VERSIONS_DIR = BACKEND_SRC_DIR / "alembic" / "versions"
 UV_LOCK_PATH = REPO_ROOT / "uv.lock"
+FORBIDDEN_PACKAGE_IMPORTS = (
+    "aiosqlite",
+    "alembic",
+    "fastapi",
+    "ijson",
+    "jwt",
+    "lens_backend",
+    "psycopg",
+    "pydantic_settings",
+    "sqlalchemy",
+    "starlette",
+)
+FORBIDDEN_GATEWAY_DEPENDENCIES = frozenset(
+    {
+        "aiosqlite",
+        "alembic",
+        "fastapi",
+        "ijson",
+        "psycopg",
+        "psycopg-binary",
+        "pydantic-settings",
+        "pyjwt",
+        "sqlalchemy",
+        "starlette",
+        "uvicorn",
+    }
+)
 
 OFFICIAL_PYPI_URL_RE = re.compile(r"^https://(?:pypi\.org|files\.pythonhosted\.org)/")
 NOQA_RE = re.compile(r"#\s*noqa(?:\s|:|$)")
@@ -23,7 +53,7 @@ PINNED_ALEMBIC_VERSIONS: dict[str, str] = {
     "a1b2c3d4e5f6_remove_site_sync_rules.py": "2c318ba4d686068327864f827b4c5816b83e77da168bb8bbf94e85182e3c0154",
     "a1b9c3d5e7f0_site_updated_at.py": "c8df6485340162b544081e43f3149226e3d31911de585287b62ddbc416167e25",
     "a2c4e6f8b0d1_site_endpoint_model.py": "7e79049cfd60148563ca875617d706f110e162c4e22f4572a7ce71e7595db868",
-    "a2e4b7c98f10_request_log_summary.py": "59744085ea4a8e0b7b50cb7d583714b1e426fcb4ee07c55bca125b473780dce0",
+    "a2e4b7c98f10_request_log_summary.py": "b73e46590ba0cba61becd30755b0d8f2ae230c6d41b12d84f59ad6e114583dc3",
     "a3c5e7f9b1d2_drop_model_name_prefixes.py": "a5fef6b96ff2f08fd3345a69f6c507062b15fcaebbd139f662e6188310c0bd47",
     "a4c8e2f6b1d9_request_log_billing_units.py": "7032dc8628c00ba0949bbb717b0a71db849e464ae9d5cd874129567d480fb271",
     "a6b7c9d1e3f0_inline_model_group_regex.py": "05c91e4a1067cabdb47b535370a4a3d5ce6cfccc594c91aa583d7d4c75f4a18c",
@@ -47,7 +77,7 @@ PINNED_ALEMBIC_VERSIONS: dict[str, str] = {
     "c8d4e6f0a1b2_model_group_multimodal_fallbacks.py": "f9913fe4d34f0c3f5181f18a60a49ad2a7f27097760c2e6d9ac2a59b98f7e166",
     "c9f2a4b6d8e0_remove_auto_protocol.py": "e2cd4727a15db665589b3459816f7bdfba30cdc60dce850ea2b298cbccd79622",
     "d1e2f3a4b5c6_overview_agent.py": "2b4b97f4b712cb84dcb95b51ffeb3efd04ac098e1273fe5a5b78d81a223e7752",
-    "d2f4a6b8c0e1_scope_model_group_regex.py": "826c1354589485c888b1030b86a2d8429735e5a4f00999c0471a661c4ea46b30",
+    "d2f4a6b8c0e1_scope_model_group_regex.py": "6e9ebad555d81a8740c257ae09c86122141ae36419bcf5c477b1cdfbf7193337",
     "d3e5f7a9b1c4_request_log_privacy_blocked.py": "84967d8e6400ffa239a5d3257fa6178ccf2f206dca26b3ce163860d5f73fd7ae",
     "d4e5f6a7b8c9_protocol_model_auto_sync.py": "c70f37089ff9191a143da5b7c6b64dabc6323fff127ebda64a9024827fb2face",
     "d5a8b3c1e9f7_imported_stats_cutoff.py": "429bda4eed1a13e58bd33dc9a2f45662da86021d20484db3022f023b2011beee",
@@ -60,7 +90,7 @@ PINNED_ALEMBIC_VERSIONS: dict[str, str] = {
     "e3f5a7b9c1d2_remove_model_test_prompts.py": "41e27cfea340e7af6b66226d89d8378ec25f6c4db466f44856f78edb7701c82c",
     "e4a6c8b0d2f1_model_context_windows.py": "6c0b7ed072a03669c55170398c21c09af395e4446210074679b85cbec3fc521d",
     "e7a9b1c3d5f7_drop_group_match_rules.py": "61e56f785d6672428992aeef09d001c69a3f170767f3ce7a4a5bec86beb4913f",
-    "e8b5c2d9a4f7_request_log_protocol_config_id.py": "508a91b7e733fa16351f1a69ee76e20093b0eb2e948de8e28ebf4e01e557171c",
+    "e8b5c2d9a4f7_request_log_protocol_config_id.py": "c41c5c4cd461070f5382b4aef38c7ae35c972e444d8bd234194dfc92d5ae96b0",
     "e8f1a2b3c4d5_model_price_manual_override.py": "ed2af8d29a75dbad63db15596f58174af72bfb6943551ba8d418347f68a7f7eb",
     "f1a2b3c4d5e6_model_group_param_override.py": "66c8310144e126b8ce02fb4789dd9e35f5ad59289091e6882660993eb2f7678e",
     "f3b4c5d6e7a8_drop_model_group_origin.py": "928dc1c4ed77dccc586ee0109d3886af91b1dce9325b53469234d97ad1ec562f",
@@ -97,7 +127,7 @@ def find_app_hygiene_violations(rel_path: str, source: str) -> list[str]:
     if "sys.path" in source:
         violations.append(f"{rel_path} must not mutate sys.path")
     tree = ast.parse(source, filename=rel_path)
-    if rel_path != "backend/app/cli.py":
+    if rel_path != "backend/src/lens_backend/cli.py":
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Compare)
@@ -105,7 +135,7 @@ def find_app_hygiene_violations(rel_path: str, source: str) -> list[str]:
                 and node.left.id == "__name__"
             ):
                 violations.append(
-                    f"{rel_path}:{node.lineno} forbids '__name__ == \"__main__\"' outside backend/app/cli.py"
+                    f"{rel_path}:{node.lineno} forbids '__name__ == \"__main__\"' outside backend/src/lens_backend/cli.py"
                 )
     return violations
 
@@ -156,13 +186,14 @@ def test_existing_alembic_migrations_are_immutable() -> None:
 
 def test_backend_app_hygiene_guards() -> None:
     violations: list[str] = []
-    for path in sorted(BACKEND_APP_DIR.rglob("*.py")):
-        if "alembic" in path.parts:
-            continue
-        rel_path = path.relative_to(REPO_ROOT).as_posix()
-        violations.extend(
-            find_app_hygiene_violations(rel_path, path.read_text(encoding="utf-8"))
-        )
+    for source_dir in (PACKAGE_SRC_DIR, BACKEND_SRC_DIR):
+        for path in sorted(source_dir.rglob("*.py")):
+            if "alembic" in path.parts:
+                continue
+            rel_path = path.relative_to(REPO_ROOT).as_posix()
+            violations.extend(
+                find_app_hygiene_violations(rel_path, path.read_text(encoding="utf-8"))
+            )
     assert violations == []
 
     synthetic_bad = "\n".join(
@@ -178,9 +209,71 @@ def test_backend_app_hygiene_guards() -> None:
             "a = 4  # noqa: F401 required for re-export",
         ]
     )
-    caught = find_app_hygiene_violations("backend/app/example.py", synthetic_bad)
+    caught = find_app_hygiene_violations(
+        "backend/src/lens_backend/example.py", synthetic_bad
+    )
     assert len(caught) == 6
-    assert any("backend/app/example.py:8 requires" in violation for violation in caught)
+    assert any(
+        "backend/src/lens_backend/example.py:8 requires" in violation
+        for violation in caught
+    )
+
+
+def find_forbidden_package_imports(source_dir: pathlib.Path) -> list[str]:
+    violations: list[str] = []
+    for path in sorted(source_dir.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            imported: list[str] = []
+            if isinstance(node, ast.Import):
+                imported = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imported = [node.module]
+            for module in imported:
+                if module.split(".", 1)[0] in FORBIDDEN_PACKAGE_IMPORTS:
+                    violations.append(
+                        f"{path.relative_to(REPO_ROOT).as_posix()}:{node.lineno} "
+                        f"must not import {module}"
+                    )
+    return violations
+
+
+def test_lens_gateway_avoids_backend_and_web_frameworks() -> None:
+    assert find_forbidden_package_imports(PACKAGE_SRC_DIR) == []
+
+
+def test_lens_gateway_has_no_database_or_web_dependencies() -> None:
+    pyproject = tomllib.loads(
+        (REPO_ROOT / "packages/lens-gateway/pyproject.toml").read_text(encoding="utf-8")
+    )
+    dependency_names = {
+        re.split(r"[<>=!~;\[\s]", dependency, maxsplit=1)[0].lower().replace("_", "-")
+        for dependency in pyproject["project"]["dependencies"]
+    }
+    assert dependency_names.isdisjoint(FORBIDDEN_GATEWAY_DEPENDENCIES)
+    assert not (PACKAGE_SRC_DIR / "alembic").exists()
+    assert not (PACKAGE_SRC_DIR / "persistence").exists()
+
+
+def test_package_versions_are_txt_files() -> None:
+    for path in (
+        RELEASE_VERSION_PATH,
+        PACKAGE_SRC_DIR / "VERSION.txt",
+        BACKEND_SRC_DIR / "VERSION.txt",
+    ):
+        version = path.read_text(encoding="utf-8").strip()
+        assert re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version)
+
+
+def test_release_and_application_versions_are_synchronized() -> None:
+    release_version = RELEASE_VERSION_PATH.read_text(encoding="utf-8").strip()
+    application_version = (
+        (BACKEND_SRC_DIR / "VERSION.txt").read_text(encoding="utf-8").strip()
+    )
+    documentation_version = (
+        (REPO_ROOT / "docs/public/version.txt").read_text(encoding="utf-8").strip()
+    )
+    assert release_version == application_version == documentation_version
 
 
 def test_backend_test_conventions() -> None:

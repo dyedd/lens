@@ -10,15 +10,18 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import run_async
+from lens_backend.cronjob_runner import CronjobRunner
+from lens_backend.persistence.cronjob_store import (
+    CronjobRecord,
+    CronjobSpec,
+    CronjobStore,
+)
+from lens_backend.persistence.entities import CronjobEntity
+from lens_backend.service.app_state import AppState
+from lens_gateway.models.protocols import CronjobStatus
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import Update
-
-from app.gateway.cronjob_runner import CronjobRunner
-from app.gateway.service.app_state import AppState
-from app.models.protocols import CronjobStatus
-from app.persistence.cronjob_store import CronjobRecord, CronjobSpec, CronjobStore
-from app.persistence.entities import CronjobEntity
 
 
 def test_cronjob_finalization_preserves_handler_cancellation() -> None:

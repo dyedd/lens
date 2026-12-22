@@ -1,11 +1,10 @@
 import pytest
 from conftest import seed_request_log
 from fastapi.testclient import TestClient
-
-from app.api.app import create_app
-from app.core.config import settings
-from app.gateway.service.lifecycle import lifespan
-from app.models.protocols import RequestLogLifecycleStatus
+from lens_backend.api.app import create_app
+from lens_backend.core.config import settings
+from lens_backend.service.app_state import lifespan
+from lens_gateway.models.protocols import RequestLogLifecycleStatus
 
 
 @pytest.fixture

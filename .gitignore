@@ -9,7 +9,6 @@ build/
 data/
 *.tsbuildinfo
 .ccg/
-backend/app/frontend/
 .zcode/
 .ruff_cache/
 .uv-cache/

@@ -13,7 +13,7 @@ def test_endpoint_probe_times_the_address(
         return httpx.Response(404, request=request)
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    import app.gateway.service.tasks.endpoint_probe as endpoint_probe
+    import lens_backend.service.tasks.endpoint_probe as endpoint_probe
 
     monkeypatch.setattr(endpoint_probe, "app_state", app_state)
     monkeypatch.setattr(

@@ -6,22 +6,26 @@ Lens 的核心设计原则是 **控制面与执行面分离、客户端契约与
 
 ## 整体分层与进程模型
 
+Lens 仓库按发布边界划分为三个代码目录：`packages/lens-gateway/` 是唯一面向 PyPI 发布的纯网关引擎包（发行名 `lens-gateway`，导入名 `lens_gateway`，包版本读取自 `packages/lens-gateway/src/lens_gateway/VERSION.txt` 并暴露为 `lens_gateway.__version__`），包含 `core`、`models`、`converters`、`router` 与 `VERSION.txt`，仅依赖 `httpx`、`pydantic`、`regex`，不包含数据库/ORM/持久化、Alembic 迁移、CLI 或 FastAPI 依赖，也不包含前端产物；`backend/` 是仓库内 demo 后端（发行名 `lens-backend`，导入名 `lens_backend`，应用版本读取自 `backend/src/lens_backend/VERSION.txt` 并暴露为 `lens_backend.__version__`，源码位于 `backend/src/lens_backend`），通过 `lens-gateway` 包复用转换器、路由器与纯模型，并包含持久化与数据库、Alembic 迁移、`api/`、`service/` 与 `lens` CLI；`front/` 是 React 控制台，构建到 `front/dist`。`backend/` 与 `front/` 不发布到 PyPI，只随 Docker 镜像交付；核心包变更时由 Release workflow 通过 Trusted Publishing 发布 lens-gateway。
+
 管理控制台（React SPA）与推理客户端访问同一个 FastAPI 应用实例，共享同一个 `AppState` 与数据库，但通过不同路由前缀与鉴权链路隔离：
 
 [![管理界面通过管理服务保存配置，推理客户端通过请求编排访问路由器与上游，二者使用同一个数据库](/images/architecture.svg)](/images/architecture.svg)
 
 | 分层 | 职责与核心抽象 | 关键边界 |
 | --- | --- | --- |
-| **API 与静态资源层** (`backend/app/api/`) | 装配 FastAPI 实例、CORS 中间件、GZip、异常映射与前端静态资源托管 | 不包含业务规则，只做路由注册与协议入口映射 |
-| **网关编排层** (`backend/app/gateway/service/`) | 管理 `AppState`、认证鉴权、管理端 CRUD、请求编排（`proxy/`）、流式传输（`streaming/`）与后台任务（`tasks/`） | 持有请求级上下文（超时预算、隐私映射、日志上下文与尝试账本） |
-| **路由与熔断层** (`backend/app/gateway/router/`) | `GatewayRouter` 组合 `RoutePlanner`（SWRR / Failover / 亲和）与 `HealthTracker`（`CooldownLedger` + `HealthScores`） | 纯内存状态机，不直接读写数据库 |
-| **协议转换层** (`backend/app/gateway/converters/`) | 基于 Hub-and-Spoke（星型中间表示）在 OpenAI Chat / Responses / Anthropic / Gemini 间双向转换 | 无状态纯转换；同协议请求完全绕过此层直接透传 |
-| **核心领域层** (`backend/app/core/`) | 纯函数规则：模型名推理后缀解析、协议可达矩阵、模型组匹配、参数/Header 规则求值、隐私规则、价格计算 | 不依赖 FastAPI 或异步会话，便于单元测试 |
-| **持久化层** (`backend/app/persistence/`) | SQLAlchemy 异步 ORM、仓储（Repositories）、站点展平映射（`channel_store/`）、备份导入导出（`backup_store/`）、Alembic 迁移 | 唯一负责数据库读写与模型组归组落盘 |
+| **API 与静态资源层** (`backend/src/lens_backend/api/`) | 装配 FastAPI 实例、CORS 中间件、GZip、异常映射与前端静态资源托管 | 不包含业务规则，只做路由注册与协议入口映射；静态目录来自 `--ui-static-dir` 或向上查找 `front/dist` |
+| **网关编排层** (`backend/src/lens_backend/service/`) | 管理 `AppState`、认证鉴权、管理端 CRUD、请求编排（`proxy/`）、流式传输（`streaming/`）与后台任务（`tasks/`） | 持有请求级上下文（超时预算、隐私映射、日志上下文与尝试账本） |
+| **路由与熔断层** (`packages/lens-gateway/src/lens_gateway/router/`) | `GatewayRouter` 组合 `RoutePlanner`（SWRR / Failover / 亲和）与 `HealthTracker`（`CooldownLedger` + `HealthScores`） | 纯内存状态机，不直接读写数据库 |
+| **协议转换层** (`packages/lens-gateway/src/lens_gateway/converters/`) | 基于 Hub-and-Spoke（星型中间表示）在 OpenAI Chat / Responses / Anthropic / Gemini 间双向转换 | 无状态纯转换；同协议请求完全绕过此层直接透传 |
+| **核心领域层** (`packages/lens-gateway/src/lens_gateway/core/`) | 纯函数规则：模型名推理后缀解析、协议可达矩阵、模型组匹配、参数/Header 规则求值、隐私规则、价格计算 | 不依赖 FastAPI 或异步会话，便于单元测试 |
+| **模型与契约层** (`packages/lens-gateway/src/lens_gateway/models/`) | Pydantic 请求/响应模型、枚举与字段校验规则（渠道、健康、模型组、价格、隐私、协议、站点等共享纯模型） | 被核心包各层与 demo 后端复用，不依赖 FastAPI |
+| **后端基础与管理契约层** (`backend/src/lens_backend/core/`、`backend/src/lens_backend/models/`) | 环境配置（`config.py`）、JWT 与管理员凭据哈希（`auth.py`）、异步数据库引擎（`db.py`）、时区与 User-Agent 辅助；管理端、认证、日志、备份、设置与站点导入等 Pydantic 契约 | 仅由 demo 后端使用，不进入 `lens-gateway` 包 |
+| **持久化层** (`backend/src/lens_backend/persistence/`) | SQLAlchemy 异步 ORM、仓储（Repositories）、站点展平映射（`channel_store/`）、备份导入导出（`backup_store/`）、Alembic 迁移（`alembic/` 与 `migrations.py`，随 `lens-backend` wheel 分发） | 唯一负责数据库读写与模型组归组落盘 |
 
 ## 领域模型与配置展开机制
 
-界面里看到的“渠道”，在数据库中并非扁平单表，而是四层结构化实体；请求路由前，持久化层会通过 [`flatten_site`](https://github.com/dyedd/lens/blob/main/backend/app/persistence/channel_store/mapping.py) 将其展平为运行时可调度的 `ChannelConfig`。
+界面里看到的“渠道”，在数据库中并非扁平单表，而是四层结构化实体；请求路由前，持久化层会通过 [`flatten_site`](https://github.com/dyedd/lens/blob/main/backend/src/lens_backend/persistence/channel_store/mapping.py) 将其展平为运行时可调度的 `ChannelConfig`。
 
 ```text
 Site (站点：名称、启停、标签、代理、Headers、ParamOverride)
@@ -47,7 +51,7 @@ Lens 用两种组类型解耦“对外暴露的模型名”与“实际供应商
 [![daily-chat 别名引用 gpt-6.1-sol 执行组，执行组按顺序保存 A-Key 和 B-Key 的两个上游成员](/images/routing-example.svg)](/images/routing-example.svg)
 
 - **直接调度（执行组）**：`route_group_id == ""`。直接持有 `ModelGroupItem` 成员、分发策略（`FAILOVER` / `ROUND_ROBIN`）、默认上下文窗口以及多模态备用组列表（`fallback_group_ids`）。
-- **别名（路由组）**：`route_group_id != ""`。不持有成员，仅引用一个执行组。`resolve_routing_plan` 禁止别名链式嵌套（别名引用别名会直接报错），并在日志中同时保留 `requested_group_name`（调用名）和 `resolved_group_name`（执行组名，用于计费与统计归因）。
+- **别名（路由组）**：`route_group_id != ""`。不持有成员，仅引用一个执行组。路由解析（`GroupRepository.resolve_groups_for_routing` 与 `RequestRoutes.plans`）禁止别名链式嵌套（别名引用别名会直接报错），并在日志中同时保留 `requested_group_name`（调用名）和 `resolved_group_name`（执行组名，用于计费与统计归因）。
 
 ## Hub-and-Spoke 协议转换设计
 
@@ -90,5 +94,6 @@ Gemini            ◀──┘     StreamEvent     └──▶ Gemini
 
 ## 构建与发布边界
 
-- **应用镜像（`Dockerfile`）**：构建阶段独立编译 `frontend/` 至 `backend/app/frontend/`，再与后端打包进同一镜像；`docs/` 与截图通过 `.dockerignore` 排除，不进入应用容器。
-- **文档站与版本检测（`docs/`）**：由 VitePress 独立构建到 `docs/.vitepress/dist/` 并发布至 GitHub Pages。正式 Release 工作流会同步更新 `docs/public/version.txt` 供在线 Lens 实例的 `version_check` 任务检测新版本。
+- **PyPI 核心包（`packages/lens-gateway/`）**：纯网关引擎包，发行名 `lens-gateway`，导入名 `lens_gateway`，包版本读取自 `packages/lens-gateway/src/lens_gateway/VERSION.txt` 并暴露为 `lens_gateway.__version__`；包含 `core`、`models`、`converters`、`router` 与 `VERSION.txt`，仅依赖 `httpx`、`pydantic`、`regex`，不包含数据库/ORM/持久化、Alembic 迁移、CLI 或 FastAPI 依赖，也不包含前端产物。可在仓库根目录执行 `uv build --package lens-gateway` 构建；`build.yml` 校验其 wheel 包含 `lens_gateway/VERSION.txt` 且不含 `alembic` 与 `persistence`。核心包变更时由 Release workflow 通过 Trusted Publishing 发布 lens-gateway。
+- **应用镜像（`Dockerfile`）**：构建阶段独立编译 `front/` 至 `front/dist`；runner 阶段先复制根 `pyproject.toml`、`uv.lock`、两个成员的 `pyproject.toml` 与两个 `VERSION.txt` 进行依赖安装，再复制源码并以 `--no-editable` 安装 `lens-gateway` 与 `lens-backend` wheel；容器 entrypoint 通过 `--ui-static-dir /app/front/dist` 启动 `lens serve`。`docs/` 与截图通过 `.dockerignore` 排除，不进入应用容器。
+- **文档站与版本方案（`docs/`）**：由 VitePress 独立构建到 `docs/.vitepress/dist/` 并发布至 GitHub Pages。根目录 `VERSION.txt` 是统一 Release 版本（当前 `0.2.21`），`backend/src/lens_backend/VERSION.txt` 是由其同步的应用/demo 版本，`docs/public/version.txt` 与其同步，供在线 Lens 实例的 `version_check` 任务检测新版本；后端 API、版本检测、备份导出与 User-Agent 使用 `lens_backend` 应用版本。`packages/lens-gateway/src/lens_gateway/VERSION.txt` 是 PyPI 包版本（当前 `0.2.21`）。正式 Release 工作流通过 `scripts/bump_version.py` 递增根目录 `VERSION.txt` 中的统一 Release 版本，并同步 `backend/src/lens_backend/VERSION.txt` 与 `docs/public/version.txt`，仅当上个可达 `v*` tag 与 `HEAD` 之间 `packages/lens-gateway/` 有差异时才传入 `--package-changed` 同时更新 `packages/lens-gateway/src/lens_gateway/VERSION.txt`：只改前端/后端时应用版本与镜像/GitHub Release 递增，而 `lens-gateway` 包版本保持不变；核心包有改动时两者同步为新版本。bump 步骤输出 `package_changed` 与 `package_version` 供后续 PyPI 发布使用；核心包变更时通过 Trusted Publishing 发布 lens-gateway 到 PyPI。

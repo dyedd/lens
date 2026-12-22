@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import pytest
+from lens_gateway.models.channels import ChannelConfig
+from lens_gateway.models.protocols import ProtocolKind
+from lens_gateway.router.cooldown import ClaimDecision
+from lens_gateway.router.targets import (
+    RetryAction,
+    RouteTarget,
+    next_candidate,
+    target_key,
+)
 from pydantic import HttpUrl
-
-from app.gateway.router.cooldown import ClaimDecision
-from app.gateway.router.failover import RetryAction, next_candidate
-from app.gateway.router.targets import RouteTarget, target_key
-from app.models.channels import ChannelConfig
-from app.models.protocols import ProtocolKind
 
 
 @pytest.mark.parametrize("other_channel_available", [True, False])

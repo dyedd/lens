@@ -8,8 +8,7 @@ from time import monotonic, sleep
 import pytest
 from conftest import gateway_headers, run_async, valid_site_payload
 from fastapi.testclient import TestClient
-
-from app.gateway.service.app_state import AppState
+from lens_backend.service.app_state import AppState
 
 GROUPS = "/api/admin/model-groups"
 CHAT = "/v1/chat/completions"

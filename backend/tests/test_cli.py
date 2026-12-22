@@ -4,13 +4,12 @@ import argparse
 import os
 from pathlib import Path
 
+import lens_backend.cli as cli
 import pytest
 from conftest import run_async
+from lens_backend.persistence.entities import AdminUserEntity
+from lens_backend.service.app_state import AppState
 from sqlalchemy import delete
-
-import app.cli as cli
-from app.gateway.service.app_state import AppState
-from app.persistence.entities import AdminUserEntity
 
 
 def test_main_dispatches_database_upgrade_with_head_default(

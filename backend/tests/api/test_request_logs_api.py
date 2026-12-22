@@ -11,9 +11,8 @@ import anyio
 import httpx
 import pytest
 from conftest import gateway_headers, run_async, seed_request_log, valid_site_payload
-
-from app.models.privacy import PrivacyHit
-from app.persistence.entities import RequestLogEntity
+from lens_backend.persistence.entities import RequestLogEntity
+from lens_gateway.models.privacy import PrivacyHit
 
 
 def test_request_log_page_reports_client_and_upstream_protocols(
@@ -48,7 +47,7 @@ def test_request_log_page_reports_client_and_upstream_protocols(
 def test_cancel_request_stops_upstream_and_keeps_log(
     client, admin_headers, monkeypatch, create_site_group_and_key, phase, protocol
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, group, key = create_site_group_and_key()
     blocked = Event()
@@ -179,7 +178,7 @@ def test_cancel_request_stops_upstream_and_keeps_log(
 def test_cancel_request_during_cooldown_keeps_previous_failures(
     client, admin_headers, monkeypatch, create_site_group_and_key
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     _, group, key = create_site_group_and_key()
     calls = 0
@@ -291,7 +290,9 @@ def test_health_counts_requests_at_utc_bucket_boundaries(
                 row.created_at = timestamp.replace(tzinfo=None)
 
     run_async(set_times())
-    with patch("app.persistence.repositories.request_log.health.datetime") as clock:
+    with patch(
+        "lens_backend.persistence.repositories.request_log.health.datetime"
+    ) as clock:
         clock.now.return_value = end
         response = client.get(
             "/api/admin/model-health",
@@ -319,7 +320,7 @@ def test_health_cooldown_reset_restores_selected_routes(
     mode,
     scope,
 ) -> None:
-    import app.gateway.service.proxy.proxy_upstream as proxy_upstream
+    import lens_backend.service.proxy.proxy_upstream as proxy_upstream
 
     site, group, key = create_site_group_and_key()
     other_site = create_site(
