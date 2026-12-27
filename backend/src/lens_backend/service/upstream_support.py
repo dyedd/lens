@@ -11,6 +11,7 @@ import httpx
 
 from lens_backend import __version__
 from lens_backend.service.app_context import app_state
+from lens_backend.service.upstream_attribution import UpstreamAttribution
 
 GENERIC_USER_AGENT_TOKENS = (
     "python-httpx",
@@ -23,16 +24,6 @@ GENERIC_USER_AGENT_TOKENS = (
     "urllib",
 )
 
-_DIRECT_HOSTS = {
-    "api.openai.com": "OpenAI",
-    "api.anthropic.com": "Anthropic",
-    "generativelanguage.googleapis.com": "Google AI Studio",
-    "api.deepseek.com": "DeepSeek",
-    "api.siliconflow.cn": "SiliconFlow",
-    "api.typesafe.ai": "TypeSafe AI",
-    "api.us.typesafe.ai": "TypeSafe AI",
-}
-
 
 def provider_name(value: object) -> str | None:
     if isinstance(value, str):
@@ -43,34 +34,15 @@ def provider_name(value: object) -> str | None:
 
 
 def response_provider(payload: object) -> str | None:
-    if not isinstance(payload, dict):
-        return None
-    for envelope in (payload, payload.get("response"), payload.get("message")):
-        if isinstance(envelope, dict):
-            name = provider_name(envelope.get("provider"))
-            if name:
-                return name
-    return None
+    attribution = UpstreamAttribution()
+    attribution.observe_payload(payload)
+    return attribution.upstream_provider
 
 
 def endpoint_provider(headers: Mapping[str, str], host: str) -> str | None:
-    for key in ("x-openrouter-provider", "x-litellm-provider"):
-        name = provider_name(headers.get(key))
-        if name:
-            return name
-    if (
-        "x-amzn-bedrock-service-tier" in headers
-        or "x-amzn-bedrock-performanceconfig-latency" in headers
-    ):
-        return "AWS Bedrock"
-    if re.fullmatch(
-        r"bedrock-(?:runtime|mantle)\.[a-z0-9-]+\.(?:amazonaws\.com(?:\.cn)?|api\.aws)",
-        host,
-    ):
-        return "AWS Bedrock"
-    if host.partition(".")[0] == "vllm":
-        return "vLLM"
-    return _DIRECT_HOSTS.get(host)
+    attribution = UpstreamAttribution()
+    attribution.observe_endpoint(headers, host)
+    return attribution.upstream_provider
 
 
 def passthrough_headers(headers: httpx.Headers) -> dict[str, str]:

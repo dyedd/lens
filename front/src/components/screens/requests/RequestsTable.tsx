@@ -44,6 +44,7 @@ import {
   formatMaybeMoney,
   formatMs,
   formatOutputTps,
+  formatUpstreamAttribution,
   getDistinctUpstreamModelName,
   getRequestModelDisplayName,
 } from "./requestView";
@@ -214,8 +215,7 @@ function ChannelKeyCell({
   locale: Locale;
 }) {
   const channel = formatChannelLabel(item, locale);
-  const provider =
-    item.upstream_provider || titleForLocale(locale, "未识别", "Unknown");
+  const provider = formatUpstreamAttribution(item, locale);
   const credential = formatInternalCredentialLabel(item, locale) || "—";
   const gateway = formatGatewayKeyLabel(item, locale);
   return (

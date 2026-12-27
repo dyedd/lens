@@ -9,7 +9,7 @@ from lens_backend.service.streaming.capture import (
     StreamCapture,
     parse_sse_payloads,
 )
-from lens_backend.service.upstream_support import response_provider
+from lens_backend.service.upstream_attribution import UpstreamAttribution
 
 type StreamUsage = dict[str, int | str | None]
 
@@ -245,6 +245,8 @@ def extract_stream_usage(
     protocol: ProtocolKind,
     raw_content: str | None,
     parse_errors: list[str] | None = None,
+    *,
+    attribution: UpstreamAttribution | None = None,
 ) -> StreamUsage:
     if (
         protocol
@@ -263,9 +265,11 @@ def extract_stream_usage(
         "output_tokens",
         "total_tokens",
     )
+    local_attribution = (
+        attribution if attribution is not None else UpstreamAttribution()
+    )
     for payload in payloads:
-        if not merged.get("upstream_provider"):
-            merged["upstream_provider"] = response_provider(payload)
+        local_attribution.observe_payload(payload)
         parsed = extract_usage_from_payload(protocol, payload)
         if parsed["resolved_model"]:
             merged["resolved_model"] = parsed["resolved_model"]
@@ -274,6 +278,8 @@ def extract_stream_usage(
             assert isinstance(value, int)
             if value:
                 merged[key] = max(merged[key], value)
+    if local_attribution.upstream_provider is not None:
+        merged["upstream_provider"] = local_attribution.upstream_provider
     merged["total_tokens"] = max(
         int(merged["total_tokens"] or 0),
         int(merged["input_tokens"] or 0) + int(merged["output_tokens"] or 0),
