@@ -8,13 +8,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from lens_gateway.core.cooldown_rules import CompiledCooldownDetectionRule
+from lens_gateway.core.upstream_attribution import UpstreamAttribution
 from lens_gateway.router.cooldown import (
     ErrorCategory,
     ErrorClassification,
     classify_error,
 )
-
-from lens_backend.service.upstream_attribution import UpstreamAttribution
 
 if TYPE_CHECKING:
     from lens_backend.service.runtime_types import RequestDeadline

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from lens_gateway.core.upstream_attribution import UpstreamAttribution
 from lens_gateway.models.protocols import ProtocolKind
 
 from lens_backend.service.streaming.capture import (
@@ -9,7 +10,6 @@ from lens_backend.service.streaming.capture import (
     StreamCapture,
     parse_sse_payloads,
 )
-from lens_backend.service.upstream_attribution import UpstreamAttribution
 
 type StreamUsage = dict[str, int | str | None]
 

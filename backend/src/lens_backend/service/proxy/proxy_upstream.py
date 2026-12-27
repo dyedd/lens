@@ -17,6 +17,7 @@ from lens_gateway.converters import (
 from lens_gateway.converters.unified import ToolDefinition
 from lens_gateway.core.context_windows import is_context_window_exceeded_error
 from lens_gateway.core.privacy_rules import PrivacyError
+from lens_gateway.core.upstream_attribution import UpstreamAttribution
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule, UpstreamHeadersConfig
@@ -63,7 +64,6 @@ from lens_backend.service.streaming.usage import (
     extract_response_usage,
     extract_stream_usage,
 )
-from lens_backend.service.upstream_attribution import UpstreamAttribution
 from lens_backend.service.upstream_support import (
     format_http_response_error,
     format_transport_error,

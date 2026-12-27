@@ -8,10 +8,10 @@ from functools import lru_cache
 from html.parser import HTMLParser
 
 import httpx
+from lens_gateway.core.upstream_attribution import UpstreamAttribution
 
 from lens_backend import __version__
 from lens_backend.service.app_context import app_state
-from lens_backend.service.upstream_attribution import UpstreamAttribution
 
 GENERIC_USER_AGENT_TOKENS = (
     "python-httpx",
