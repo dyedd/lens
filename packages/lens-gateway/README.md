@@ -6,7 +6,7 @@
 
 ## English
 
-Standalone gateway engine for [Lens](https://github.com/dyedd/lens), providing LLM protocol conversion, model-group routing and failover, health scoring, cooldown policies, privacy rules, and upstream rules. It supports bidirectional conversion across OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Gemini (including streaming), as well as same-protocol routing for OpenAI Embeddings, OpenAI Images, Rerank, and Jev (TypeSafe System One).
+Standalone gateway engine for [Lens](https://github.com/dyedd/lens), providing LLM protocol conversion, upstream request building, upstream attribution (gateway, provider, and engine detection), model catalog parsing, usage extraction, model-group routing and failover, health scoring, cooldown policies, privacy masking/restoration (including streaming), and upstream rules. It supports bidirectional conversion across OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Gemini (including streaming), as well as same-protocol routing for OpenAI Embeddings, OpenAI Images, Rerank, and Jev (TypeSafe System One).
 
 This package requires Python 3.14+. If you want to use the full web application, visit the [Lens repository on GitHub](https://github.com/dyedd/lens).
 
@@ -35,9 +35,9 @@ The four chat protocols (`openai_chat`, `openai_responses`, `anthropic`, `gemini
 
 ### Main Modules
 
-- `lens_gateway.converters`: Request, response, and SSE stream conversion between chat protocols, tool-call stream repair, and foreign reasoning block stripping.
+- `lens_gateway.converters`: Request, response, and SSE stream conversion between chat protocols, provider compatibility transforms (`request_compat` for DeepSeek, GLM, and reasoning intent), pure SSE/NDJSON payload parsing and output detection (`stream_payloads`), tool-call stream repair, and foreign reasoning block stripping.
 - `lens_gateway.router`: `GatewayRouter`, round-robin and failover routing, health scoring, and cooldown tracking.
-- `lens_gateway.core`: Protocol reachability and inference, model name parsing, context windows, built-in privacy scanners and rules, upstream rewrite rules, error handling, and URL utilities.
+- `lens_gateway.core`: Upstream request construction (`upstream_request`), upstream gateway/provider/engine attribution (`upstream_attribution`), model catalog parsing (`model_catalog`), usage extraction (`usage`), protocol reachability and inference, model name parsing, context windows, built-in privacy scanners/rules/content traversal/context/stream restorer, upstream rewrite rules, error handling, and URL utilities.
 - `lens_gateway.models`: Pydantic models and enums for protocols, channels, health snapshots, model groups, privacy rules, sites, and upstream rules.
 
 ### Quick Example
@@ -64,7 +64,7 @@ See the [Lens repository](https://github.com/dyedd/lens) and [documentation](htt
 
 ## 简体中文
 
-[Lens](https://github.com/dyedd/lens) 的独立网关引擎，提供 LLM 协议转换、模型组路由与故障转移、健康评分、熔断冷却、隐私规则与上游规则能力。整体支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 Gemini 之间的双向转换（含流式），以及 OpenAI Embeddings、OpenAI Images、Rerank 和 Jev（TypeSafe System One）的同协议路由。
+[Lens](https://github.com/dyedd/lens) 的独立网关引擎，提供 LLM 协议转换、上游请求构造、上游归属识别（中转网关、后端服务与推理引擎）、模型目录解析、用量提取、模型组路由与故障转移、健康评分、熔断冷却、隐私脱敏与流式还原以及上游规则能力。整体支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 Gemini 之间的双向转换（含流式），以及 OpenAI Embeddings、OpenAI Images、Rerank 和 Jev（TypeSafe System One）的同协议路由。
 
 本包要求 Python 3.14+。如需使用完整的网站与控制台，请前往 [Lens 的 GitHub 仓库](https://github.com/dyedd/lens)。
 
@@ -93,9 +93,9 @@ pip install lens-gateway
 
 ### 主要模块
 
-- `lens_gateway.converters`：对话协议间的请求、响应与 SSE 流式转换，工具调用流修复，以及跨模型推理块清理。
+- `lens_gateway.converters`：对话协议间的请求、响应与 SSE 流式转换，厂商兼容变换（`request_compat`，覆盖 DeepSeek、GLM 与推理意图），纯 SSE/NDJSON 解析与输出判定（`stream_payloads`），工具调用流修复，以及跨模型推理块清理。
 - `lens_gateway.router`：`GatewayRouter`、轮询（`round_robin`）与故障转移（`failover`）路由、健康评分与冷却状态追踪。
-- `lens_gateway.core`：协议可达性判断与推断、模型名解析、上下文窗口、内置隐私扫描器与规则、上游重写规则、错误处理与 URL 工具。
+- `lens_gateway.core`：上游请求构造（`upstream_request`）、上游网关/服务/引擎归属识别（`upstream_attribution`）、模型目录解析（`model_catalog`）、用量提取（`usage`）、协议可达性判断与推断、模型名解析、上下文窗口、内置隐私扫描器/规则/内容遍历/上下文/流式还原、上游重写规则、错误处理与 URL 工具。
 - `lens_gateway.models`：协议、渠道、健康快照、模型组、隐私规则、站点与上游规则的 Pydantic 模型和枚举定义。
 
 ### 使用示例

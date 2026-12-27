@@ -24,7 +24,7 @@ Lens centralizes upstream sites, API keys, model catalogs, routing, protocol con
 - Multi-protocol ingress and conversion for OpenAI Chat / Responses / Embeddings / Images, Anthropic Messages, Gemini, and Rerank, plus direct Jev (TypeSafe System One) passthrough.
 - Model groups, failover, health scoring, circuit breaking, cooldowns, and multimodal fallback groups.
 - Site and credential management, header and parameter overrides, plus migration from Metapi, Sub2API, ccLoad, All API Hub, Octopus, and CLIProxyAPI.
-- Request logs, upstream attempt chains, usage and cost accounting, and local privacy rules.
+- Request logs, upstream attempt chains, three-dimensional upstream attribution (gateway, provider, and engine), usage and cost accounting, and local privacy rules.
 
 ## Interface preview
 
@@ -65,7 +65,7 @@ For 1Panel, PostgreSQL, Windows, upgrade, and security instructions, see the [Qu
 
 ## Python package (lens-gateway)
 
-If you only need protocol conversion, routing and failover, health scoring, cooldown policies, privacy rules, and upstream rules in a Python project, install the standalone gateway engine [lens-gateway](https://pypi.org/project/lens-gateway/) (requires Python 3.14+):
+If you only need protocol conversion, upstream request building, upstream attribution, model catalog parsing, usage extraction, routing and failover, health scoring, cooldown policies, privacy masking/streaming restoration, and upstream rules in a Python project, install the standalone gateway engine [lens-gateway](https://pypi.org/project/lens-gateway/) (requires Python 3.14+):
 
 ```bash
 pip install lens-gateway

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from lens_gateway.converters.stream_payloads import stream_payload_has_output
 from lens_gateway.models.protocols import ProtocolKind
 
 from lens_backend.service.payload_serialization import stringify_text_content
@@ -10,7 +11,6 @@ from lens_backend.service.streaming.capture import (
     parse_chat_stream_payload,
     parse_sse_payloads,
 )
-from lens_backend.service.streaming.detect import stream_payload_has_output
 from lens_backend.service.streaming.events import stream_payload_error_message
 
 

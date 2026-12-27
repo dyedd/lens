@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+from lens_gateway.converters.stream_payloads import stream_payload_has_output
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.router.cooldown import ErrorCategory, parse_cooldown_seconds
 
@@ -16,7 +17,6 @@ from lens_backend.service.streaming.capture import (
 from lens_backend.service.streaming.detect import (
     _mark_stream_first_chunk,
     _record_stream_completion,
-    stream_payload_has_output,
 )
 from lens_backend.service.streaming.usage import (
     EMPTY_USAGE,

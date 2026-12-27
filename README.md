@@ -24,7 +24,7 @@ Lens 把上游站点、API Key、模型目录、路由策略、协议转换、�
 - 多协议接入与转换，支持 OpenAI Chat / Responses / Embeddings / Images、Anthropic Messages、Gemini、Rerank 与 Jev（TypeSafe System One）直通。
 - 模型组、故障转移、健康评分、熔断冷却和多模态备用组。
 - 站点、凭据、Header、参数覆盖，以及 Metapi、Sub2API、ccLoad、All API Hub、Octopus 和 CLIProxyAPI 迁移。
-- 请求日志、上游尝试链、用量统计、费用核算和本地隐私规则。
+- 请求日志、上游尝试链、三维上游归属识别（中转网关、后端服务与推理引擎）、用量统计、费用核算和本地隐私规则。
 
 ## 页面预览
 
@@ -65,7 +65,7 @@ docker compose exec app cat /app/data/admin-password
 
 ## Python 包（lens-gateway）
 
-仅需在 Python 项目中使用协议转换、路由与故障转移、健康评分、冷却、隐私规则和上游规则时，可直接安装独立网关引擎 [lens-gateway](https://pypi.org/project/lens-gateway/)（要求 Python 3.14+）：
+仅需在 Python 项目中使用协议转换、上游请求构造、上游归属识别、模型目录解析、用量提取、路由与故障转移、健康评分、冷却、隐私脱敏/流式还原和上游规则时，可直接安装独立网关引擎 [lens-gateway](https://pypi.org/project/lens-gateway/)（要求 Python 3.14+）：
 
 ```bash
 pip install lens-gateway
