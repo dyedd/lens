@@ -183,10 +183,6 @@ class ModelGroupEntity(Base):
     match_regex_operator: Mapped[str] = mapped_column(
         String(8), nullable=False, default="or", server_default="or"
     )
-    # Legacy shared-rule references retained for old data and API clients.
-    match_rule_ids_json: Mapped[str] = mapped_column(
-        Text, nullable=False, default="[]", server_default="[]"
-    )
     param_override: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     headers_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     fallback_group_ids_json: Mapped[str] = mapped_column(

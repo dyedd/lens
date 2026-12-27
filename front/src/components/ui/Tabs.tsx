@@ -40,7 +40,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "inline-flex h-7 flex-1 items-center justify-center gap-control rounded-lg px-field text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-muted data-[state=active]:text-foreground",
+        "inline-flex h-7 flex-1 items-center justify-center gap-control rounded-lg px-field text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-hidden transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-muted data-[state=active]:text-foreground",
         className,
       )}
       {...props}
@@ -55,7 +55,7 @@ function TabsContent({
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("outline-none", className)}
+      className={cn("outline-hidden", className)}
       {...props}
     />
   );

@@ -5,7 +5,6 @@ import json
 import re
 from collections.abc import AsyncIterator
 from copy import deepcopy
-from typing import Any
 
 from lens_gateway.core.privacy_rules import (
     MAX_PRIVACY_TEXT_LENGTH,
@@ -31,16 +30,16 @@ class PrivacyStreamRestorer:
     def __init__(self, context: PrivacyContext, protocol: ProtocolKind) -> None:
         self.context = context
         self.protocol = protocol
-        self.pending: dict[tuple[Any, ...], str] = {}
-        self.blocks: dict[tuple[Any, ...], dict[str, Any]] = {}
-        self.response_templates: dict[tuple[Any, ...], dict[str, Any]] = {}
-        self.flushed: list[dict[str, Any]] = []
+        self.pending: dict[tuple[object, ...], str] = {}
+        self.blocks: dict[tuple[object, ...], dict[str, object]] = {}
+        self.response_templates: dict[tuple[object, ...], dict[str, object]] = {}
+        self.flushed: list[dict[str, object]] = []
         self._max_token_length = max(
             (len(token) for token in context.mapping), default=0
         )
 
     def fragment(
-        self, text: str, identity: tuple[Any, ...], *, json_string: bool = False
+        self, text: str, identity: tuple[object, ...], *, json_string: bool = False
     ) -> str:
         if not self.context.mapping:
             return text
@@ -92,7 +91,7 @@ class PrivacyStreamRestorer:
 
         return PLACEHOLDER_PATTERN.sub(replace, text)
 
-    def complete(self, prefix: tuple[Any, ...] = ()) -> None:
+    def complete(self, prefix: tuple[object, ...] = ()) -> None:
         for identity in list(self.pending):
             if identity[: len(prefix)] != prefix:
                 continue
@@ -140,8 +139,8 @@ class PrivacyStreamRestorer:
             self.flushed.append(event)
 
     def payload(
-        self, payload: dict[str, Any], *, copy_payload: bool = True
-    ) -> dict[str, Any]:
+        self, payload: dict[str, object], *, copy_payload: bool = True
+    ) -> dict[str, object]:
         result = deepcopy(payload) if copy_payload else payload
         event_type = result.get("type", "")
         if self.protocol == ProtocolKind.ANTHROPIC:
@@ -291,7 +290,7 @@ async def restore_privacy_stream(
     decoder = codecs.getincrementaldecoder("utf-8")("strict")
     buffer = ""
 
-    def encode(payload: dict[str, Any], prefix: list[str]) -> bytes:
+    def encode(payload: dict[str, object], prefix: list[str]) -> bytes:
         text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         return (
             (text + "\n") if ndjson else "\n".join([*prefix, "data: " + text]) + "\n\n"

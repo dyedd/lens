@@ -4,7 +4,6 @@ import json
 import uuid
 from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
 from lens_gateway.converters.validation import text_value
 
@@ -19,7 +18,6 @@ class ChatToolCall:
     name: str = ""
     argument_parts: list[str] = field(default_factory=list)
     emitted_argument_parts: int = 0
-    target_index: int | None = None
     announced: bool = False
     arguments_complete: bool = False
     argument_depth: int = 0
@@ -40,7 +38,7 @@ class ChatToolCall:
 class _ToolCallUpdate:
     tool_call: ChatToolCall
     source_index: int
-    value: dict[str, Any]
+    value: dict[str, object]
     force_header: bool = False
 
 
@@ -57,21 +55,25 @@ class ChatToolCalls:
             for key in sorted(self._calls, key=lambda item: (item[0], item[1]))
         )
 
-    def update_many(self, value: Any, *, choice_index: int = 0) -> list[ChatToolCall]:
+    def update_many(
+        self, value: object, *, choice_index: int = 0
+    ) -> list[ChatToolCall]:
         return [
             update.tool_call
             for update in self._consume(value, choice_index=choice_index)
         ]
 
     def render_tool_call_update(
-        self, value: Any, *, choice_index: int = 0
-    ) -> list[dict[str, Any]]:
+        self, value: object, *, choice_index: int = 0
+    ) -> list[dict[str, object]]:
         return [
             self._render_update(update)
             for update in self._consume(value, choice_index=choice_index)
         ]
 
-    def rewrite_payload_tool_calls(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def rewrite_payload_tool_calls(
+        self, payload: dict[str, object]
+    ) -> dict[str, object]:
         choices = payload.get("choices")
         if not isinstance(choices, list):
             return payload
@@ -86,7 +88,7 @@ class ChatToolCalls:
             if not isinstance(tool_calls, list):
                 continue
 
-            rewritten_tool_calls: list[Any] = []
+            rewritten_tool_calls: list[object] = []
             for value in tool_calls:
                 if isinstance(value, Mapping):
                     rewritten_tool_calls.extend(
@@ -104,7 +106,7 @@ class ChatToolCalls:
 
         return {**payload, "choices": rewritten_choices} if changed else payload
 
-    def _consume(self, value: Any, *, choice_index: int) -> list[_ToolCallUpdate]:
+    def _consume(self, value: object, *, choice_index: int) -> list[_ToolCallUpdate]:
         if not isinstance(value, Mapping):
             raise ValueError("Chat tool call deltas must be objects")
         tool_call = dict(value)
@@ -134,7 +136,7 @@ class ChatToolCalls:
         self,
         choice_index: int,
         source_index: int,
-        value: Mapping[str, Any],
+        value: Mapping[str, object],
         *,
         previous: ChatToolCall | None = None,
     ) -> ChatToolCall:
@@ -169,7 +171,7 @@ class ChatToolCalls:
         choice_index: int,
         source_index: int,
         state: ChatToolCall,
-        value: dict[str, Any],
+        value: dict[str, object],
         *,
         force_header: bool,
     ) -> list[_ToolCallUpdate]:
@@ -259,7 +261,7 @@ class ChatToolCalls:
         return logical_index
 
     @staticmethod
-    def _render_update(update: _ToolCallUpdate) -> dict[str, Any]:
+    def _render_update(update: _ToolCallUpdate) -> dict[str, object]:
         tool_call = update.tool_call
         arguments = _arguments(update.value)
         argument_delta = tool_call.take_argument_delta()
@@ -285,19 +287,19 @@ class ChatToolCalls:
         return rendered
 
 
-def chat_choice_index(choice: Mapping[str, Any]) -> int:
+def chat_choice_index(choice: Mapping[str, object]) -> int:
     value = choice.get("index", 0)
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def _tool_call_index(value: Mapping[str, Any]) -> int:
+def _tool_call_index(value: Mapping[str, object]) -> int:
     index = value.get("index", 0)
     if isinstance(index, bool) or not isinstance(index, int):
         raise ValueError("Chat tool call deltas must contain an integer index")
     return index
 
 
-def _function(value: Mapping[str, Any]) -> Mapping[str, Any]:
+def _function(value: Mapping[str, object]) -> Mapping[str, object]:
     function = value.get("function")
     if function is None:
         return {}
@@ -306,7 +308,7 @@ def _function(value: Mapping[str, Any]) -> Mapping[str, Any]:
     return function
 
 
-def _arguments(value: Mapping[str, Any]) -> str:
+def _arguments(value: Mapping[str, object]) -> str:
     arguments = _function(value).get("arguments")
     if arguments is None:
         return ""
@@ -315,7 +317,7 @@ def _arguments(value: Mapping[str, Any]) -> str:
     return arguments
 
 
-def _remember_identity(state: ChatToolCall, value: Mapping[str, Any]) -> None:
+def _remember_identity(state: ChatToolCall, value: Mapping[str, object]) -> None:
     call_id = value.get("id")
     if call_id is not None and not isinstance(call_id, str):
         raise ValueError("Chat tool call id must be a string")
@@ -341,7 +343,7 @@ def _remember_identity(state: ChatToolCall, value: Mapping[str, Any]) -> None:
             state.call_type = call_type
 
 
-def _is_new_call(state: ChatToolCall, value: Mapping[str, Any]) -> bool:
+def _is_new_call(state: ChatToolCall, value: Mapping[str, object]) -> bool:
     incoming_id = text_value(value.get("id"))
     incoming_name = text_value(_function(value).get("name"))
     return bool(

@@ -9,22 +9,20 @@ import {
   paramOverrideRulesToDraft,
 } from "@/lib/upstreamRules";
 
-type JsonRecord = Record<string, unknown>;
-
 function parseRuleJson(
   raw: string,
-): JsonRecord | unknown[] | "empty" | "invalid" {
+): Record<string, unknown> | unknown[] | "empty" | "invalid" {
   if (!raw.trim()) return "empty";
   try {
     const parsed: unknown = JSON.parse(raw);
     if (parsed === null || typeof parsed !== "object") return "invalid";
-    return parsed as JsonRecord | unknown[];
+    return parsed as Record<string, unknown> | unknown[];
   } catch {
     return "invalid";
   }
 }
 
-function stringifyRuleJson(value: JsonRecord | unknown[]): string {
+function stringifyRuleJson(value: Record<string, unknown> | unknown[]): string {
   return Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
 }
 

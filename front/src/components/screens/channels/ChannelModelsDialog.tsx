@@ -206,9 +206,15 @@ function ChannelModelsBody({
                 ariaLabel={
                   locale === "zh-CN" ? "模型启用状态" : "Model status filter"
                 }
-                onValueChange={(value) =>
-                  setStatusFilter(value as ModelStatusFilter)
-                }
+                onValueChange={(value) => {
+                  if (
+                    value === "all" ||
+                    value === "enabled" ||
+                    value === "disabled"
+                  ) {
+                    setStatusFilter(value);
+                  }
+                }}
                 options={[
                   {
                     value: "all",

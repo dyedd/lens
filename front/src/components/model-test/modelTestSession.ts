@@ -1,5 +1,5 @@
+import type { ModelTestMode } from "@/lib/api/groups";
 import type { ProtocolKind } from "@/lib/api/protocols";
-import type { ModelTestMode } from "@/lib/api/sites";
 
 export type ModelTestDialogTarget = {
   modelName: string;

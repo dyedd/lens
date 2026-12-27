@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from itertools import batched
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from lens_gateway.models.protocols import RequestLogLifecycleStatus
@@ -32,7 +31,7 @@ from lens_backend.persistence.stats_entities import (
 
 async def _log_batches(
     session: AsyncSession, statement: Select
-) -> AsyncIterator[Sequence[Mapping[str, Any]]]:
+) -> AsyncIterator[Sequence[Mapping[str, object]]]:
     """Page by timestamp and primary key so archive-flag changes never skip rows."""
     last: tuple[datetime, int] | None = None
     while True:
@@ -143,7 +142,10 @@ class RequestLogStatistics:
 
     @staticmethod
     async def _set_archive_flag(
-        session: AsyncSession, rows: Sequence[Mapping[str, Any]], *, is_archived: bool
+        session: AsyncSession,
+        rows: Sequence[Mapping[str, object]],
+        *,
+        is_archived: bool,
     ) -> None:
         for ids in batched((row["id"] for row in rows), 400, strict=False):
             await session.execute(
@@ -198,7 +200,7 @@ class RequestLogStatistics:
     async def _merge_attribution_buckets(
         self,
         session: AsyncSession,
-        buckets: Sequence[tuple[datetime, str, str, str, Mapping[str, Any]]],
+        buckets: Sequence[tuple[datetime, str, str, str, Mapping[str, object]]],
     ) -> None:
         entities: dict[
             tuple[datetime, str, str, str], OverviewAttributionHourlyStatsEntity
@@ -265,7 +267,7 @@ class RequestLogStatistics:
     async def _merge_archive_rows(
         self,
         session: AsyncSession,
-        rows: Sequence[Mapping[str, Any]],
+        rows: Sequence[Mapping[str, object]],
         time_zone: ZoneInfo,
         *,
         direction: int = 1,
@@ -383,7 +385,7 @@ class RequestLogStatistics:
 
     @classmethod
     def daily_stats_by_local_bucket(
-        cls, rows: list[Any], time_zone: ZoneInfo
+        cls, rows: list[object], time_zone: ZoneInfo
     ) -> dict[str, dict[str, float]]:
         buckets: dict[str, dict[str, float]] = {}
         for row in rows:
@@ -445,7 +447,7 @@ class RequestLogStatistics:
 
     @classmethod
     def model_rows_by_local_bucket(
-        cls, rows: list[Any], format_text: str, time_zone: ZoneInfo
+        cls, rows: list[object], format_text: str, time_zone: ZoneInfo
     ) -> list[tuple[str, str, int, int, float]]:
         buckets: dict[tuple[str, str], list[float]] = {}
         for created_at, model, total_tokens, total_cost in rows:
@@ -467,7 +469,7 @@ class RequestLogStatistics:
 
     @classmethod
     def attribution_stats_by_hour(
-        cls, rows: Sequence[Mapping[str, Any]]
+        cls, rows: Sequence[Mapping[str, object]]
     ) -> list[tuple[datetime, str, str, str, dict[str, int | float | str]]]:
         buckets: dict[tuple[datetime, str, str, str], dict[str, int | float | str]] = {}
         for row in rows:

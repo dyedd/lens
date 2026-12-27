@@ -4,7 +4,6 @@ import csv
 import io
 import json
 from dataclasses import dataclass, field
-from typing import Any
 
 import yaml
 
@@ -23,17 +22,17 @@ _CLI_PROXY_API_SECTIONS = (
 )
 
 
-def as_rows(value: Any) -> list[dict[str, Any]]:
+def as_rows(value: object) -> list[dict[str, object]]:
     if not isinstance(value, list):
         return []
     return [row for row in value if isinstance(row, dict)]
 
 
 def group_rows(
-    rows: list[dict[str, Any]],
+    rows: list[dict[str, object]],
     key: str,
-) -> dict[Any, list[dict[str, Any]]]:
-    grouped: dict[Any, list[dict[str, Any]]] = {}
+) -> dict[object, list[dict[str, object]]]:
+    grouped: dict[object, list[dict[str, object]]] = {}
     for row in rows:
         grouped.setdefault(row.get(key), []).append(row)
     return grouped
@@ -56,7 +55,9 @@ class UnknownForeignFormatError(ValueError):
     """Raised when a dropped file matches none of the supported backup formats."""
 
 
-def detect_foreign_format(raw: bytes) -> tuple[ForeignSiteFormat, dict[str, Any] | str]:
+def detect_foreign_format(
+    raw: bytes,
+) -> tuple[ForeignSiteFormat, dict[str, object] | str]:
     """Classify a backup file and return its format id with the decoded content."""
     try:
         text = raw.decode("utf-8-sig")
@@ -86,45 +87,45 @@ def detect_foreign_format(raw: bytes) -> tuple[ForeignSiteFormat, dict[str, Any]
     raise UnknownForeignFormatError("Unrecognized backup file format")
 
 
-def _decode_json_object(text: str) -> Any:
+def _decode_json_object(text: str) -> object:
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         return None
 
 
-def _decode_yaml_object(text: str) -> Any:
+def _decode_yaml_object(text: str) -> object:
     try:
         return yaml.safe_load(text)
     except yaml.YAMLError:
         return None
 
 
-def _unwrap_response_envelope(payload: dict[str, Any]) -> dict[str, Any]:
+def _unwrap_response_envelope(payload: dict[str, object]) -> dict[str, object]:
     data = payload.get("data")
     if isinstance(data, dict) and set(payload) <= {"code", "message", "data"}:
         return data
     return payload
 
 
-def _is_lens_backup(payload: dict[str, Any]) -> bool:
+def _is_lens_backup(payload: dict[str, object]) -> bool:
     return isinstance(payload.get("lens_version"), str) and isinstance(
         payload.get("sites"), list
     )
 
 
-def _is_metapi_backup(payload: dict[str, Any]) -> bool:
+def _is_metapi_backup(payload: dict[str, object]) -> bool:
     accounts = payload.get("accounts")
     return isinstance(accounts, dict) and isinstance(accounts.get("sites"), list)
 
 
-def _is_sub2api_backup(payload: dict[str, Any]) -> bool:
+def _is_sub2api_backup(payload: dict[str, object]) -> bool:
     if payload.get("type") in _SUB2API_TYPES:
         return True
     return "exported_at" in payload and isinstance(payload.get("accounts"), list)
 
 
-def _is_all_api_hub_backup(payload: dict[str, Any]) -> bool:
+def _is_all_api_hub_backup(payload: dict[str, object]) -> bool:
     if not isinstance(payload.get("version"), str):
         return False
     return "timestamp" in payload and (
@@ -132,7 +133,7 @@ def _is_all_api_hub_backup(payload: dict[str, Any]) -> bool:
     )
 
 
-def _is_octopus_backup(payload: dict[str, Any]) -> bool:
+def _is_octopus_backup(payload: dict[str, object]) -> bool:
     if not isinstance(payload.get("version"), int):
         return False
     return "exported_at" in payload and ("channels" in payload or "groups" in payload)

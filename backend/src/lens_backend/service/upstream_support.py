@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from contextlib import suppress
 from functools import lru_cache
 from html.parser import HTMLParser
-from typing import Any
 
 import httpx
 
@@ -90,7 +89,7 @@ def passthrough_headers(headers: httpx.Headers) -> dict[str, str]:
     return allowed
 
 
-def format_channel_error(detail: Any) -> str:
+def format_channel_error(detail: object) -> str:
     detail_text = str(detail).strip() if detail is not None else ""
     if not detail_text:
         detail_text = "Unknown error"

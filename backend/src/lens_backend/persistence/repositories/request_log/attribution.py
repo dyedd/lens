@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 from zoneinfo import ZoneInfo
 
 from lens_gateway.core.runtime_channel_ids import split_runtime_channel_id
@@ -20,6 +19,7 @@ from lens_backend.models.overview import (
     OverviewDailyPoint,
 )
 from lens_backend.persistence.entities import RequestLogEntity, SiteProtocolConfigEntity
+from lens_backend.persistence.json_columns import STRING_LIST, load_json_column
 from lens_backend.persistence.repositories.request_log.agents import (
     agent_label,
     user_agent_sql_expression,
@@ -59,7 +59,7 @@ class RequestLogAttribution:
 
     async def load_buckets(
         self, session: AsyncSession, *, days: int, time_zone: ZoneInfo
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         start, end = resolve_request_log_window(days, time_zone=time_zone)
         archive = OverviewAttributionHourlyStatsEntity
         archive_epoch = (
@@ -160,8 +160,8 @@ class RequestLogAttribution:
             parsed = split_runtime_channel_id(key)
             if not parsed:
                 return bool(key)
-            return parsed[0] not in configs or parsed[1].value not in json.loads(
-                configs[parsed[0]]
+            return parsed[0] not in configs or parsed[1].value not in load_json_column(
+                configs[parsed[0]], STRING_LIST, "protocols_json"
             )
 
         def label(key: str, dim: str) -> str:

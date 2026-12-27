@@ -1,13 +1,12 @@
 import json
 from collections.abc import AsyncIterator
-from typing import Any
 
 
 async def parse_sse_json_stream(
     raw_iterator: AsyncIterator[bytes],
     *,
     require_done: bool = False,
-) -> AsyncIterator[dict[str, Any]]:
+) -> AsyncIterator[dict[str, object]]:
     buffer = bytearray()
     search_start = 0
     data: list[str] = []
@@ -45,7 +44,7 @@ async def parse_sse_json_stream(
             await aclose()
 
 
-def _parse_sse_data(value: str) -> dict[str, Any]:
+def _parse_sse_data(value: str) -> dict[str, object]:
     try:
         payload = json.loads(value)
     except json.JSONDecodeError as exc:
@@ -55,7 +54,7 @@ def _parse_sse_data(value: str) -> dict[str, Any]:
     return payload
 
 
-def format_sse_event(event: str | None, data: dict[str, Any] | str) -> bytes:
+def format_sse_event(event: str | None, data: dict[str, object] | str) -> bytes:
     lines: list[str] = []
     if event:
         lines.append(f"event: {event}")
@@ -67,14 +66,14 @@ def format_sse_event(event: str | None, data: dict[str, Any] | str) -> bytes:
     return "\n".join(lines).encode("utf-8")
 
 
-def anthropic_block_start(index: int, content_block: dict[str, Any]) -> bytes:
+def anthropic_block_start(index: int, content_block: dict[str, object]) -> bytes:
     return format_sse_event(
         "content_block_start",
         {"type": "content_block_start", "index": index, "content_block": content_block},
     )
 
 
-def anthropic_block_delta(index: int, delta: dict[str, Any]) -> bytes:
+def anthropic_block_delta(index: int, delta: dict[str, object]) -> bytes:
     return format_sse_event(
         "content_block_delta",
         {"type": "content_block_delta", "index": index, "delta": delta},

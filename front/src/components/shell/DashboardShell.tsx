@@ -170,7 +170,7 @@ function DashboardShellContent({ children }: { children: React.ReactNode }) {
 
   return (
     <TooltipProvider>
-      <DashboardHeaderActionsContext.Provider value={headerActionsContext}>
+      <DashboardHeaderActionsContext value={headerActionsContext}>
         <SidebarProvider className="h-dvh max-h-dvh overflow-hidden bg-background">
           <DashboardSidebar
             navItems={navItems}
@@ -210,7 +210,7 @@ function DashboardShellContent({ children }: { children: React.ReactNode }) {
             </div>
           </SidebarInset>
         </SidebarProvider>
-      </DashboardHeaderActionsContext.Provider>
+      </DashboardHeaderActionsContext>
     </TooltipProvider>
   );
 }

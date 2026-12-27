@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "fastapi-templates": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "ff45d61c054d67cf62da1b1ce0107ac8185cf5061e80bbf38ac6156f4a5d0542",
+      "skillPath": "plugins/api-scaffolding/skills/fastapi-templates/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "react-vite-best-practices": {
+      "commit": "a57920e5dc3d460335677758a92ec7da0f5bb862",
+      "computedHash": "6c2a25b12b20cd6e30e9b3e2ac2f7c0c7956d1130ca1c04d57318ba8436dabb4",
+      "skillPath": "skills/react-vite-best-practices/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    },
+    "sqlalchemy-alembic": {
+      "commit": "c7653760d6f391bbca379131ddd414360d3a27c9",
+      "computedHash": "30deed01794d49e0ef9d400812882062e309b3efdac8c8be7baf736c2e46972f",
+      "skillPath": "skills/sqlalchemy-alembic/SKILL.md",
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github"
+    },
+    "tailwind-best-practices": {
+      "commit": "a57920e5dc3d460335677758a92ec7da0f5bb862",
+      "computedHash": "794b0cd3c29720df6f6d9e1f0c8609e170c0daa95bdbf1effee393366e36d19d",
+      "skillPath": "skills/tailwind-best-practices/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    },
+    "typescript-react-patterns": {
+      "commit": "a57920e5dc3d460335677758a92ec7da0f5bb862",
+      "computedHash": "c6da6cddbfc7fd767166716efe7540a04bcb453ebfec704d85ed34eb93215090",
+      "skillPath": "skills/typescript-react-patterns/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

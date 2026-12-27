@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 from lens_gateway.models.protocols import ProtocolKind
 
 from lens_backend.service.payload_serialization import stringify_text_content
@@ -17,7 +15,7 @@ from lens_backend.service.streaming.events import stream_payload_error_message
 
 
 def extract_site_model_output(
-    protocol: ProtocolKind, raw_payload: dict[str, Any]
+    protocol: ProtocolKind, raw_payload: dict[str, object]
 ) -> str:
     if protocol == ProtocolKind.OPENAI_CHAT:
         return _extract_openai_chat_output(raw_payload)
@@ -76,7 +74,7 @@ def extract_site_model_stream_output(protocol: ProtocolKind, raw_content: str) -
     return "".join(parts).strip()
 
 
-def _extract_openai_chat_output(raw_payload: dict[str, Any]) -> str:
+def _extract_openai_chat_output(raw_payload: dict[str, object]) -> str:
     choices = raw_payload.get("choices")
     if not isinstance(choices, list):
         return ""
@@ -92,7 +90,7 @@ def _extract_openai_chat_output(raw_payload: dict[str, Any]) -> str:
     return ""
 
 
-def _extract_openai_responses_output(raw_payload: dict[str, Any]) -> str:
+def _extract_openai_responses_output(raw_payload: dict[str, object]) -> str:
     output_text = raw_payload.get("output_text")
     if isinstance(output_text, str) and output_text.strip():
         return output_text.strip()
@@ -114,7 +112,7 @@ def _extract_openai_responses_output(raw_payload: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def _extract_embedding_output(raw_payload: dict[str, Any]) -> str:
+def _extract_embedding_output(raw_payload: dict[str, object]) -> str:
     data = raw_payload.get("data")
     if not isinstance(data, list):
         return ""
@@ -129,7 +127,7 @@ def _extract_embedding_output(raw_payload: dict[str, Any]) -> str:
     return ""
 
 
-def _extract_anthropic_output(raw_payload: dict[str, Any]) -> str:
+def _extract_anthropic_output(raw_payload: dict[str, object]) -> str:
     content = raw_payload.get("content")
     if not isinstance(content, list):
         return ""
@@ -141,7 +139,7 @@ def _extract_anthropic_output(raw_payload: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def _extract_gemini_output(raw_payload: dict[str, Any]) -> str:
+def _extract_gemini_output(raw_payload: dict[str, object]) -> str:
     parts: list[str] = []
     for candidate in iter_gemini_candidates(raw_payload):
         for part in iter_gemini_content_parts(candidate.get("content")):
@@ -151,7 +149,7 @@ def _extract_gemini_output(raw_payload: dict[str, Any]) -> str:
     return "".join(parts).strip()
 
 
-def _extract_image_output(raw_payload: dict[str, Any]) -> str:
+def _extract_image_output(raw_payload: dict[str, object]) -> str:
     data = raw_payload.get("data")
     if not isinstance(data, list):
         return ""
@@ -168,7 +166,7 @@ def _extract_image_output(raw_payload: dict[str, Any]) -> str:
     return ""
 
 
-def _summarize_rerank_result(payload: dict[str, Any]) -> str:
+def _summarize_rerank_result(payload: dict[str, object]) -> str:
     results = payload.get("results")
     if not isinstance(results, list) or not results:
         return ""
@@ -200,7 +198,7 @@ def _summarize_rerank_result(payload: dict[str, Any]) -> str:
     return "; ".join(parts)
 
 
-def _coerce_relevance_score(value: Any) -> float:
+def _coerce_relevance_score(value: object) -> float:
     try:
         if value is None:
             return float("-inf")
@@ -209,7 +207,7 @@ def _coerce_relevance_score(value: Any) -> float:
         return float("-inf")
 
 
-def _summarize_jev_result(raw_payload: dict[str, Any]) -> str:
+def _summarize_jev_result(raw_payload: dict[str, object]) -> str:
     answers = raw_payload.get("answers")
     if not isinstance(answers, dict):
         return ""

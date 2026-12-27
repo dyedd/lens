@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 from lens_gateway.core.context_windows import coerce_context_window
@@ -28,7 +28,7 @@ LITELLM_PRICE_URL = (
 )
 
 
-async def _fetch_litellm_payload(proxy_url: str) -> dict[str, Any]:
+async def _fetch_litellm_payload(proxy_url: str) -> dict[str, object]:
     try:
         async with httpx.AsyncClient(
             proxy=proxy_url or None,
@@ -54,7 +54,7 @@ async def _fetch_litellm_payload(proxy_url: str) -> dict[str, Any]:
         raise ModelPriceSyncError("LiteLLM source returned invalid data") from exc
 
 
-def extract_context_windows(payload: Mapping[str, Any]) -> dict[str, int]:
+def extract_context_windows(payload: Mapping[str, object]) -> dict[str, int]:
     index: dict[str, int] = {}
     for model_key, entry in payload.items():
         if not isinstance(entry, Mapping):

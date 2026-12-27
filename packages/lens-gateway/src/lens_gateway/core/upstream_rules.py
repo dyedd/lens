@@ -4,7 +4,6 @@ import re
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any
 from urllib.parse import urlsplit
 
 from lens_gateway.models.protocols import ProtocolKind
@@ -40,8 +39,8 @@ def request_rule_context(
 
 
 def apply_param_rules(
-    body: Mapping[str, Any], layers: Sequence[RuleLayer]
-) -> dict[str, Any]:
+    body: Mapping[str, object], layers: Sequence[RuleLayer]
+) -> dict[str, object]:
     """Apply parameter layers in order, with later layers taking precedence."""
     merged = deepcopy(dict(body))
     for layer in layers:
@@ -108,9 +107,9 @@ def header_rule_matches(rule: HeaderRule, context: RuleContext) -> bool:
     )
 
 
-def _apply_param_rule(body: dict[str, Any], rule: ParamOverrideRule) -> None:
+def _apply_param_rule(body: dict[str, object], rule: ParamOverrideRule) -> None:
     parts = rule.path.split(".")
-    parent: Any = body
+    parent: object = body
     for part in parts[:-1]:
         if isinstance(parent, dict):
             if part not in parent or not isinstance(parent[part], (dict, list)):

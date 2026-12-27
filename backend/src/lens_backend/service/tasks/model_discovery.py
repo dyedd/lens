@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 import httpx
 from fastapi import HTTPException
@@ -223,7 +222,7 @@ async def fetch_upstream_models(channel: ChannelConfig) -> list[UpstreamModel]:
 
 def _model_list_request(
     channel: ChannelConfig, upstream_headers_config: UpstreamHeadersConfig | None = None
-) -> dict[str, Any]:
+) -> dict[str, object]:
     api_key = resolve_channel_api_key(channel)
     url = resolve_channel_model_list_url(channel, api_key)
     headers = build_upstream_headers(
@@ -237,7 +236,7 @@ def _model_list_request(
 
 
 def _parse_model_list(
-    payload: dict[str, Any], *, protocol: ProtocolKind
+    payload: dict[str, object], *, protocol: ProtocolKind
 ) -> list[UpstreamModel]:
     if not isinstance(payload, dict):
         raise ValueError("Model list response must be an object")

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
 
 from lens_gateway.models.protocols import ProtocolKind
 
@@ -21,7 +20,9 @@ from lens_backend.service.streaming.capture import (
 logger = logging.getLogger(__name__)
 
 
-def stream_payload_has_output(protocol: ProtocolKind, payload: dict[str, Any]) -> bool:
+def stream_payload_has_output(
+    protocol: ProtocolKind, payload: dict[str, object]
+) -> bool:
     if protocol == ProtocolKind.OPENAI_CHAT:
         return _chat_stream_payload_has_output(payload)
     if protocol == ProtocolKind.OPENAI_RESPONSES:
@@ -33,7 +34,7 @@ def stream_payload_has_output(protocol: ProtocolKind, payload: dict[str, Any]) -
     return bool(payload)
 
 
-def _chat_stream_payload_has_output(payload: dict[str, Any]) -> bool:
+def _chat_stream_payload_has_output(payload: dict[str, object]) -> bool:
     choices = parse_chat_stream_payload(payload)
     if not choices:
         return False
@@ -59,7 +60,7 @@ def _chat_stream_payload_has_output(payload: dict[str, Any]) -> bool:
 
 
 def _record_chat_stream_finish_reasons(
-    capture: StreamCapture, payload: dict[str, Any]
+    capture: StreamCapture, payload: dict[str, object]
 ) -> None:
     choices = payload.get("choices")
     if not isinstance(choices, list):
@@ -75,7 +76,7 @@ def _record_chat_stream_finish_reasons(
 
 
 def _record_stream_completion(
-    protocol: ProtocolKind, capture: StreamCapture, payload: dict[str, Any]
+    protocol: ProtocolKind, capture: StreamCapture, payload: dict[str, object]
 ) -> bool:
     if protocol == ProtocolKind.OPENAI_CHAT:
         _record_chat_stream_finish_reasons(capture, payload)
@@ -115,7 +116,7 @@ def _record_stream_completion(
     return False
 
 
-def _chat_function_delta_has_output(value: dict[str, Any]) -> bool:
+def _chat_function_delta_has_output(value: dict[str, object]) -> bool:
     return _has_non_empty_stream_value(
         value.get("name")
     ) or _has_non_empty_stream_value(value.get("arguments"))
@@ -132,7 +133,7 @@ def _chat_tool_call_delta_has_output(value: object) -> bool:
     return isinstance(function, dict) and _chat_function_delta_has_output(function)
 
 
-def _responses_stream_payload_has_output(payload: dict[str, Any]) -> bool:
+def _responses_stream_payload_has_output(payload: dict[str, object]) -> bool:
     payload_type = str(payload.get("type") or "")
     if payload_type.endswith(".delta"):
         return any(
@@ -148,7 +149,7 @@ def _responses_stream_payload_has_output(payload: dict[str, Any]) -> bool:
     return False
 
 
-def _anthropic_stream_payload_has_output(payload: dict[str, Any]) -> bool:
+def _anthropic_stream_payload_has_output(payload: dict[str, object]) -> bool:
     block = parse_anthropic_stream_payload(payload)
     if not block:
         return False
@@ -173,7 +174,7 @@ def _anthropic_stream_payload_has_output(payload: dict[str, Any]) -> bool:
     return False
 
 
-def _gemini_stream_payload_has_output(payload: dict[str, Any]) -> bool:
+def _gemini_stream_payload_has_output(payload: dict[str, object]) -> bool:
     feedback = payload.get("promptFeedback")
     if isinstance(feedback, dict) and feedback.get("blockReason"):
         return True

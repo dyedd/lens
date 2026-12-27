@@ -51,7 +51,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "fixed z-50 flex flex-col gap-0 overflow-hidden border-border/75 bg-background text-[13px] text-foreground shadow-2xl outline-none transition ease-in-out data-open:animate-in data-closed:animate-out data-closed:duration-250 data-open:duration-350",
+          "fixed z-50 flex flex-col gap-0 overflow-hidden border-border/75 bg-background text-[13px] text-foreground shadow-2xl outline-hidden transition ease-in-out data-open:animate-in data-closed:animate-out data-closed:duration-250 data-open:duration-350",
           side === "right" &&
             "inset-y-0 right-0 h-dvh w-full border-l data-open:slide-in-from-right data-closed:slide-out-to-right sm:max-w-[480px]",
           side === "left" &&

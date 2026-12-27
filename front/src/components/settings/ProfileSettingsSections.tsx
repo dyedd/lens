@@ -45,31 +45,24 @@ export function GeneralSettingsSection({
 function AccountSettingsSection({
   account,
   locale,
-  embedded = false,
 }: {
   account: AccountSettingsController;
   locale: Locale;
-  embedded?: boolean;
 }) {
-  const content = (
-    <AccountSettings
-      username={account.accountForm.username}
-      newPassword={account.accountForm.newPassword}
-      confirmPassword={account.accountForm.confirmPassword}
-      updatingAccount={account.isUpdatingAccount}
-      onUsernameChange={account.setUsername}
-      onNewPasswordChange={account.setNewPassword}
-      onConfirmPasswordChange={account.setConfirmPassword}
-      onSubmit={account.submitAccount}
-    />
-  );
-  return embedded ? (
-    <div className="mt-field">{content}</div>
-  ) : (
+  return (
     <SettingsSectionCard
       title={titleForLocale(locale, "管理员账号", "Admin account")}
     >
-      {content}
+      <AccountSettings
+        username={account.accountForm.username}
+        newPassword={account.accountForm.newPassword}
+        confirmPassword={account.accountForm.confirmPassword}
+        updatingAccount={account.isUpdatingAccount}
+        onUsernameChange={account.setUsername}
+        onNewPasswordChange={account.setNewPassword}
+        onConfirmPasswordChange={account.setConfirmPassword}
+        onSubmit={account.submitAccount}
+      />
     </SettingsSectionCard>
   );
 }

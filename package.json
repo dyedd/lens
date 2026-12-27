@@ -1,0 +1,11 @@
+{
+  "name": "lens",
+  "private": true,
+  "packageManager": "pnpm@10.17.1",
+  "scripts": {
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

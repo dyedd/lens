@@ -80,7 +80,7 @@ export function ChannelEndpointProbe({
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    className="max-w-24 truncate rounded-xs text-xs text-destructive outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                    className="max-w-24 truncate rounded-xs text-xs text-destructive outline-hidden focus-visible:ring-1 focus-visible:ring-ring/40"
                   >
                     {isZh ? "失败" : "Failed"}
                   </button>

@@ -5,7 +5,6 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import aclosing
-from typing import Any
 
 from lens_gateway.converters.responses_common import is_reasoning_envelope
 from lens_gateway.converters.signatures import FOREIGN_THINKING_SIGNATURE
@@ -65,10 +64,10 @@ class _AnthropicParseState:
         self.started = False
         self.block_index: dict[int, int] = {}
         self.next_index = 0
-        self.stop_reason: Any = None
+        self.stop_reason: str | None = None
         self.usage = Usage()
 
-    def update(self, payload: Mapping[str, Any]) -> list[StreamEvent]:
+    def update(self, payload: Mapping[str, object]) -> list[StreamEvent]:
 
         event_type = payload.get("type")
         events: list[StreamEvent] = []
@@ -183,15 +182,8 @@ class _AnthropicParseState:
         )
 
 
-def serialize_anthropic_stream(
-    events: AsyncIterator[Any],
-    original_model: str,
-) -> AsyncIterator[bytes]:
-    return _anthropic_serializer(events, original_model)
-
-
-async def _anthropic_serializer(
-    events: AsyncIterator[Any],
+async def serialize_anthropic_stream(
+    events: AsyncIterator[object],
     original_model: str,
 ) -> AsyncIterator[bytes]:
     kind_by_index: dict[int, BlockKind] = {}
@@ -368,7 +360,7 @@ async def _anthropic_serializer(
         yield anthropic_block_stop(index)
 
 
-def _event_index(payload: Mapping[str, Any], key: str) -> int:
+def _event_index(payload: Mapping[str, object], key: str) -> int:
     value = payload.get(key)
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"Anthropic event must contain {key}")

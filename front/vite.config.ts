@@ -24,5 +24,24 @@ export default defineConfig({
       "/v1beta": backendTarget,
     },
   },
+  build: {
+    target: "baseline-widely-available",
+    sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "react-vendor",
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
+  optimizeDeps: {
+    include: ["react", "react-dom"],
+  },
   plugins: [react(), tailwindcss()],
 });

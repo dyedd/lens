@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from time import perf_counter
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import HTTPException, Response
 from lens_gateway.core.model_name_parser import ParsedModelName
@@ -127,7 +127,7 @@ class UpstreamRequestError(HTTPException):
     def __init__(
         self,
         status_code: int,
-        detail: Any,
+        detail: object,
         *,
         router_status_code: int | None,
         router_error_category: ErrorCategory | None = None,
@@ -151,8 +151,8 @@ class UpstreamRequestError(HTTPException):
         self.request_content = request_content
 
 
-def attempt_logs_to_dicts(attempts: list[AttemptLog]) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
+def attempt_logs_to_dicts(attempts: list[AttemptLog]) -> list[dict[str, object]]:
+    items: list[dict[str, object]] = []
     for attempt in attempts:
         item = {
             "channel_id": attempt.channel_id,

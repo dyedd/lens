@@ -1,5 +1,3 @@
-from typing import Any
-
 from lens_gateway.models.validation import StrictBaseModel
 from pydantic import Field, field_validator
 
@@ -7,7 +5,7 @@ from lens_backend.core.auth import validate_admin_password
 
 
 class ErrorResponse(StrictBaseModel):
-    error: dict[str, Any]
+    error: dict[str, object]
 
 
 class AdminLoginRequest(StrictBaseModel):

@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from math import ceil
 from time import perf_counter
-from typing import Any
 
 from fastapi import Response
 from lens_gateway.core.errors import RequestCancelledError, RoutingError
@@ -68,7 +67,7 @@ async def _create_pending_proxy_log_context(
     user_agent: str,
     gateway_key: GatewayApiKey,
     started_at: float,
-    body: dict[str, Any],
+    body: dict[str, object],
     requested_group_name: str | None,
     is_stream: bool,
     request_content: str | None,
@@ -258,7 +257,7 @@ async def _run_route_attempts(
 async def _missing_model_response(
     *,
     protocol: ProtocolKind,
-    body: dict[str, Any],
+    body: dict[str, object],
     gateway_key: GatewayApiKey,
     started_at: float,
     user_agent: str,
@@ -408,7 +407,7 @@ async def _log_unexpected_proxy_error(
 
 async def _prepare_proxy_context(
     *,
-    body: dict[str, Any],
+    body: dict[str, object],
     inbound_user_agent: str | None,
 ) -> tuple[
     ChannelSnapshot,
@@ -470,7 +469,7 @@ def _cooled_wait_seconds(
 
 async def proxy_protocol(
     protocol: ProtocolKind,
-    body: dict[str, Any],
+    body: dict[str, object],
     gateway_key: GatewayApiKey,
     inbound_user_agent: str | None = None,
     inbound_headers: Mapping[str, str] | None = None,

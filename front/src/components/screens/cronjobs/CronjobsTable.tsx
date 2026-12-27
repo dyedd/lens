@@ -192,7 +192,7 @@ export function CronjobsTable({
                       <TooltipTrigger asChild>
                         <button
                           type="button"
-                          className="inline-flex items-center gap-relationship rounded-xs outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                          className="inline-flex items-center gap-relationship rounded-xs outline-hidden focus-visible:ring-1 focus-visible:ring-ring/40"
                         >
                           {statusTime}
                         </button>

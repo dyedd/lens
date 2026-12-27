@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule
@@ -38,7 +37,7 @@ _METAPI_ROW_SECTIONS = (
 )
 
 
-def parse_metapi_sites(payload: dict[str, Any]) -> ParsedForeignSites:
+def parse_metapi_sites(payload: dict[str, object]) -> ParsedForeignSites:
     """Convert a metapi backup (version 2 accounts section) into Lens sites."""
     parsed = ParsedForeignSites()
     accounts_section = payload.get("accounts")
@@ -113,20 +112,16 @@ def parse_metapi_sites(payload: dict[str, Any]) -> ParsedForeignSites:
     return parsed
 
 
-def _site_platform(site: dict[str, Any]) -> str:
+def _site_platform(site: dict[str, object]) -> str:
     return str(site.get("platform") or "").strip()
 
 
-def _site_protocol(site: dict[str, Any]) -> ProtocolKind:
-    return _PLATFORM_PROTOCOLS.get(_site_platform(site), _DEFAULT_PROTOCOL)
-
-
 def _collect_site_models(
-    accounts: list[dict[str, Any]],
-    rows: dict[str, list[dict[str, Any]]],
-) -> dict[Any, list[str]]:
+    accounts: list[dict[str, object]],
+    rows: dict[str, list[dict[str, object]]],
+) -> dict[object, list[str]]:
     site_by_account = {account.get("id"): account.get("siteId") for account in accounts}
-    models_by_site: dict[Any, list[str]] = {}
+    models_by_site: dict[object, list[str]] = {}
     for manual_model in rows["manualModels"]:
         model_name = str(manual_model.get("modelName") or "").strip()
         site_id = site_by_account.get(manual_model.get("accountId"))
@@ -146,7 +141,7 @@ def _collect_site_models(
 
 def _build_base_urls(
     primary_url: str,
-    endpoints: list[dict[str, Any]],
+    endpoints: list[dict[str, object]],
 ) -> list[SiteImportBaseUrlInput]:
     base_urls = [SiteImportBaseUrlInput(ref="u0", url=primary_url)]
     for index, endpoint in enumerate(endpoints, start=1):
@@ -158,9 +153,9 @@ def _build_base_urls(
 
 
 def _build_credentials(
-    site: dict[str, Any],
-    accounts: list[dict[str, Any]],
-    tokens_by_account: dict[Any, list[dict[str, Any]]],
+    site: dict[str, object],
+    accounts: list[dict[str, object]],
+    tokens_by_account: dict[object, list[dict[str, object]]],
 ) -> list[SiteImportCredentialInput]:
     credentials: list[SiteImportCredentialInput] = []
     seen_token_values: set[str] = set()
@@ -212,7 +207,7 @@ def _build_credentials(
     return credentials
 
 
-def _parse_custom_headers(custom_headers: Any) -> tuple[list[HeaderRule], str]:
+def _parse_custom_headers(custom_headers: object) -> tuple[list[HeaderRule], str]:
     if not isinstance(custom_headers, str) or not custom_headers.strip():
         return [], ""
     try:
@@ -230,12 +225,12 @@ def _parse_custom_headers(custom_headers: Any) -> tuple[list[HeaderRule], str]:
 
 
 def _build_protocol_config(
-    site: dict[str, Any],
+    site: dict[str, object],
     base_url_ref: str,
     credential_refs: list[str],
     model_names: list[str],
 ) -> SiteImportProtocolInput:
-    protocol = _site_protocol(site)
+    protocol = _PLATFORM_PROTOCOLS.get(_site_platform(site), _DEFAULT_PROTOCOL)
     return SiteImportProtocolInput(
         protocol=protocol,
         base_url_ref=base_url_ref,

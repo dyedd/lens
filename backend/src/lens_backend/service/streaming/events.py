@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.router.cooldown import ErrorCategory, parse_cooldown_seconds
@@ -237,7 +236,7 @@ def _is_chat_done_event(block: str) -> bool:
 def _record_stream_event_payload(
     protocol: ProtocolKind,
     capture: StreamCapture,
-    payload: dict[str, Any],
+    payload: dict[str, object],
     stream_started_at: float,
 ) -> bool:
     if not capture.upstream_provider:
@@ -283,7 +282,7 @@ def _record_stream_event_payload(
 
 
 def stream_payload_error_message(
-    protocol: ProtocolKind, payload: dict[str, Any]
+    protocol: ProtocolKind, payload: dict[str, object]
 ) -> tuple[str, ErrorCategory, float | None] | None:
     event_type = payload.get("type")
     error: object

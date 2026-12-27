@@ -27,11 +27,24 @@ Lens 把上游站点、API Key、模型目录、路由策略、协议转换、�
 
 ## 页面预览
 
-| 用量与归因概览 | 渠道与凭证管理 |
-| --- | --- |
-| ![用量与归因概览](./docs/public/images/overview.png) | ![渠道与凭证管理](./docs/public/images/channels.png) |
-| 模型组与路由策略 | 请求日志与上游尝试链 |
-| ![模型组与路由策略](./docs/public/images/model-groups.png) | ![请求日志与上游尝试链](./docs/public/images/request-logs.png) |
+<table>
+  <tr>
+    <th width="50%">用量与归因概览</th>
+    <th width="50%">请求日志与上游尝试链</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle"><img src="./docs/public/images/overview.png" alt="用量与归因概览" width="100%"></td>
+    <td align="center" valign="middle"><img src="./docs/public/images/request-logs.png" alt="请求日志与上游尝试链" width="100%"></td>
+  </tr>
+  <tr>
+    <th width="50%">渠道与凭证管理</th>
+    <th width="50%">模型组与路由策略</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle"><img src="./docs/public/images/channels.png" alt="渠道与凭证管理" width="100%"></td>
+    <td align="center" valign="middle"><img src="./docs/public/images/model-groups.png" alt="模型组与路由策略" width="100%"></td>
+  </tr>
+</table>
 
 ## 快速开始
 

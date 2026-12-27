@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule, ParamOverrideRule
@@ -27,7 +26,7 @@ _PROTOCOL_BITS: dict[int, ProtocolKind] = {
 }
 
 
-def parse_octopus_sites(payload: dict[str, Any]) -> ParsedForeignSites:
+def parse_octopus_sites(payload: dict[str, object]) -> ParsedForeignSites:
     """Convert an octopus DB dump (version 5 channel/grant tables) into Lens sites."""
     parsed = ParsedForeignSites()
     channels = as_rows(payload.get("channels"))
@@ -106,17 +105,20 @@ def parse_octopus_sites(payload: dict[str, Any]) -> ParsedForeignSites:
     return parsed
 
 
-def _build_credentials(keys: list[dict[str, Any]]) -> list[SiteImportCredentialInput]:
+def _build_credentials(
+    keys: list[dict[str, object]],
+) -> list[SiteImportCredentialInput]:
     credentials: list[SiteImportCredentialInput] = []
     used_names: set[str] = set()
     for index, key in enumerate(keys):
         api_key = str(key.get("key") or "").strip()
         if not api_key or not key.get("enabled", True):
             continue
-        name = str(key.get("name") or "").strip() or f"Key {index + 1}"
+        base_name = str(key.get("name") or "").strip() or f"Key {index + 1}"
+        name = base_name
         suffix = 2
         while name.lower() in used_names:
-            name = f"{name} {suffix}"
+            name = f"{base_name} {suffix}"
             suffix += 1
         used_names.add(name.lower())
         credentials.append(
@@ -131,14 +133,14 @@ def _build_credentials(keys: list[dict[str, Any]]) -> list[SiteImportCredentialI
 
 
 def _channel_protocols(
-    channel_models: list[dict[str, Any]],
-    grants_by_model: dict[Any, list[dict[str, Any]]],
+    channel_models: list[dict[str, object]],
+    grants_by_model: dict[object, list[dict[str, object]]],
 ) -> list[ProtocolKind]:
     protocols: list[ProtocolKind] = []
     for model_id in {model.get("id") for model in channel_models}:
         for grant in grants_by_model.get(model_id, []):
             bits = grant.get("protocols")
-            if not isinstance(bits, int):
+            if not isinstance(bits, int) or isinstance(bits, bool):
                 continue
             for bit, protocol in _PROTOCOL_BITS.items():
                 if bits & bit and protocol not in protocols:
@@ -146,7 +148,7 @@ def _channel_protocols(
     return protocols
 
 
-def _parse_custom_headers(raw: Any) -> list[HeaderRule]:
+def _parse_custom_headers(raw: object) -> list[HeaderRule]:
     if not isinstance(raw, list):
         return []
     headers: list[HeaderRule] = []
@@ -161,7 +163,7 @@ def _parse_custom_headers(raw: Any) -> list[HeaderRule]:
     return headers
 
 
-def _parse_param_override(raw: Any) -> list[ParamOverrideRule]:
+def _parse_param_override(raw: object) -> list[ParamOverrideRule]:
     if not isinstance(raw, str) or not raw.strip():
         return []
     try:

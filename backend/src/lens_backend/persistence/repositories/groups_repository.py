@@ -58,7 +58,6 @@ from lens_backend.persistence.group_graph import (
 )
 from lens_backend.persistence.group_rule_codec import (
     dump_fallback_group_ids,
-    dump_rule_ids,
     dump_rules,
     parse_fallback_group_ids,
 )
@@ -193,7 +192,6 @@ class ModelGroupRepository:
                 route_group_id=route_group.id if route_group is not None else "",
                 match_regex=payload.match_regex,
                 match_regex_operator=payload.match_regex_operator,
-                match_rule_ids_json=dump_rule_ids([]),
                 param_override=dump_rules(payload.param_override),
                 headers_json=dump_rules(payload.headers),
                 fallback_group_ids_json=dump_fallback_group_ids(
@@ -297,7 +295,6 @@ class ModelGroupRepository:
                 elif key == "match_regex":
                     if value is not None:
                         entity.match_regex = value
-                        entity.match_rule_ids_json = dump_rule_ids([])
                 elif key == "match_regex_operator":
                     if value is not None:
                         entity.match_regex_operator = value
@@ -321,7 +318,6 @@ class ModelGroupRepository:
             if entity.route_group_id:
                 entity.match_regex = ""
                 entity.match_regex_operator = "or"
-                entity.match_rule_ids_json = dump_rule_ids([])
 
             if replaces_items:
                 excludes_removed_automatic_members = (
@@ -484,7 +480,6 @@ class ModelGroupRepository:
                 except ValueError as exc:
                     raise InvalidInputError(str(exc)) from exc
                 target.match_regex_operator = "or"
-                target.match_rule_ids_json = dump_rule_ids([])
             elif source_pattern:
                 target.match_regex = source_pattern
                 target.match_regex_operator = (
@@ -492,11 +487,9 @@ class ModelGroupRepository:
                     if source.match_regex_operator in {"and", "or"}
                     else "or"
                 )
-                target.match_rule_ids_json = dump_rule_ids([])
             elif not target_pattern:
                 target.match_regex = ""
                 target.match_regex_operator = "or"
-                target.match_rule_ids_json = dump_rule_ids([])
             await session.delete(source)
             await validate_graph(session)
             await session.commit()

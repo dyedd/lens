@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -26,7 +26,15 @@ const GatewayApiKeyDialog = lazyComponent(() =>
 );
 
 export function GatewayApiKeyManager({ locale }: { locale: Locale }) {
+  const copyTimerRef = useRef<number | null>(null);
   const queryClient = useQueryClient();
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
   const timeZone = useAppTimeZone();
   const { data: gatewayKeys = [], error: keysError } = useQuery({
     queryKey: ["gateway-api-keys"],
@@ -66,7 +74,10 @@ export function GatewayApiKeyManager({ locale }: { locale: Locale }) {
       toast.success(
         titleForLocale(locale, "网关密钥已复制", "Gateway key copied"),
       );
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
         setCopiedKey((current) => (current === value ? "" : current));
       }, 1500);
     } catch {

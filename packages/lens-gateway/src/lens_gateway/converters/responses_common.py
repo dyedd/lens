@@ -3,14 +3,13 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Mapping
-from typing import Any
 
 from lens_gateway.converters.validation import required_string
 
 _REASONING_ENVELOPE_PREFIX = "lens-responses-reasoning-v1:"
 
 
-def lift_additional_tools(body: Mapping[str, Any]) -> dict[str, Any]:
+def lift_additional_tools(body: Mapping[str, object]) -> dict[str, object]:
     """Move ``additional_tools`` input items into the top-level ``tools`` array.
 
     Codex CLI >= 0.149 sends tool definitions as ``input`` items of type
@@ -24,8 +23,8 @@ def lift_additional_tools(body: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(items, list):
         return dict(body)
 
-    carried: list[Mapping[str, Any]] = []
-    kept: list[Any] = []
+    carried: list[Mapping[str, object]] = []
+    kept: list[object] = []
     found = False
     for item in items:
         if isinstance(item, Mapping) and item.get("type") == "additional_tools":
@@ -39,7 +38,7 @@ def lift_additional_tools(body: Mapping[str, Any]) -> dict[str, Any]:
         return dict(body)
 
     existing = body.get("tools")
-    merged: list[Any] = list(existing) if isinstance(existing, list) else []
+    merged: list[object] = list(existing) if isinstance(existing, list) else []
     names = {
         tool.get("name")
         for tool in merged
@@ -62,7 +61,7 @@ def lift_additional_tools(body: Mapping[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-def usage_int(usage: Mapping[str, Any], key: str) -> int:
+def usage_int(usage: Mapping[str, object], key: str) -> int:
     value = usage.get(key)
     if value is None:
         return 0
@@ -77,7 +76,7 @@ def usage_int(usage: Mapping[str, Any], key: str) -> int:
     return parsed
 
 
-def raise_for_failed_response(response: Mapping[str, Any]) -> None:
+def raise_for_failed_response(response: Mapping[str, object]) -> None:
     status = response.get("status")
     if status not in {"failed", "cancelled"}:
         return
@@ -87,8 +86,8 @@ def raise_for_failed_response(response: Mapping[str, Any]) -> None:
 
 
 def validate_terminal_response(
-    response: Mapping[str, Any], *, expected_status: str | None = None
-) -> list[Any]:
+    response: Mapping[str, object], *, expected_status: str | None = None
+) -> list[object]:
     raise_for_failed_response(response)
     status = response.get("status")
     valid_statuses = (
@@ -102,7 +101,7 @@ def validate_terminal_response(
     return output
 
 
-def reasoning_summary_text(item: Mapping[str, Any]) -> str:
+def reasoning_summary_text(item: Mapping[str, object]) -> str:
     return "\n\n".join(entry["text"] for entry in _summary_text_entries(item))
 
 
@@ -127,11 +126,11 @@ def _summary_text_entries(item: Mapping[str, object]) -> list[dict[str, str]]:
     return entries
 
 
-def _standard_reasoning_item(item: Mapping[str, Any]) -> dict[str, Any]:
+def _standard_reasoning_item(item: Mapping[str, object]) -> dict[str, object]:
     item_id = required_string(
         item.get("id"), "Responses reasoning item must contain id"
     )
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "type": "reasoning",
         "id": item_id,
         "summary": _summary_text_entries(item),
@@ -145,9 +144,9 @@ def _standard_reasoning_item(item: Mapping[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _encode_standard_reasoning_item(item: Mapping[str, Any]) -> str:
+def encode_reasoning_item(item: Mapping[str, object]) -> str:
     payload = json.dumps(
-        item,
+        _standard_reasoning_item(item),
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
@@ -155,11 +154,7 @@ def _encode_standard_reasoning_item(item: Mapping[str, Any]) -> str:
     return f"{_REASONING_ENVELOPE_PREFIX}{encoded}"
 
 
-def encode_reasoning_item(item: Mapping[str, Any]) -> str:
-    return _encode_standard_reasoning_item(_standard_reasoning_item(item))
-
-
-def is_reasoning_envelope(value: Any) -> bool:
+def is_reasoning_envelope(value: object) -> bool:
     """Return whether a signature carries a Lens Responses reasoning item.
 
     Anthropic rejects a thinking block whose signature it did not mint, so a
@@ -169,7 +164,7 @@ def is_reasoning_envelope(value: Any) -> bool:
     return isinstance(value, str) and value.startswith(_REASONING_ENVELOPE_PREFIX)
 
 
-def decode_reasoning_item(value: Any) -> dict[str, Any] | None:
+def decode_reasoning_item(value: object) -> dict[str, object] | None:
     if not isinstance(value, str) or not value.startswith(_REASONING_ENVELOPE_PREFIX):
         return None
     encoded = value.removeprefix(_REASONING_ENVELOPE_PREFIX)

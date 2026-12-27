@@ -5,8 +5,6 @@ import type {
 } from "@/lib/upstreamRules";
 import type { SettingsDraft } from "./settingsDraft";
 
-type HeaderItem = HeaderRuleDraft;
-
 export function useSettingsDraftActions(
   setDraft: Dispatch<SetStateAction<SettingsDraft>>,
 ) {
@@ -35,7 +33,7 @@ export function useSettingsDraftActions(
   }, [updateUpstreamHeadersConfig]);
 
   const updateGlobalHeader = useCallback(
-    (index: number, patch: Partial<HeaderItem>) => {
+    (index: number, patch: Partial<HeaderRuleDraft>) => {
       updateUpstreamHeadersConfig((current) => ({
         ...current,
         rules: current.rules.map((header, currentIndex) =>
@@ -63,29 +61,6 @@ export function useSettingsDraftActions(
     [updateUpstreamHeadersConfig],
   );
 
-  const updateUpstreamParamOverrideConfig = useCallback(
-    (
-      updater: (
-        current: SettingsDraft["upstreamParamOverrideConfig"],
-      ) => SettingsDraft["upstreamParamOverrideConfig"],
-    ) => {
-      setDraft((current) => ({
-        ...current,
-        upstreamParamOverrideConfig: updater(
-          current.upstreamParamOverrideConfig,
-        ),
-      }));
-    },
-    [setDraft],
-  );
-
-  const updateGlobalParamOverride = useCallback(
-    (rules: SettingsDraft["upstreamParamOverrideConfig"]["rules"]) => {
-      updateUpstreamParamOverrideConfig(() => ({ rules }));
-    },
-    [updateUpstreamParamOverrideConfig],
-  );
-
   const updatePrivacyConfig = useCallback(
     (patch: Partial<SettingsDraft["privacyConfig"]>) => {
       setDraft((current) => ({
@@ -102,6 +77,5 @@ export function useSettingsDraftActions(
     addGlobalHeader,
     updateGlobalHeader,
     removeGlobalHeader,
-    updateGlobalParamOverride,
   };
 }

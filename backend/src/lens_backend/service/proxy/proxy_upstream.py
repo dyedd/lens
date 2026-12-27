@@ -4,7 +4,6 @@ import json
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any
 
 import anyio
 import httpx
@@ -85,7 +84,7 @@ _SSE_PREFIXES = (b"event:", b"data:", b":")
 @dataclass(slots=True, kw_only=True)
 class UpstreamResponseContext:
     channel: ChannelConfig
-    body: dict[str, Any]
+    body: dict[str, object]
     client_protocol: ProtocolKind | None
     quote: PriceQuote | None
     rate_multiplier: float | None
@@ -106,7 +105,7 @@ class UpstreamExecutionRequest:
     record_connecting: Callable[[], Awaitable[None]]
 
 
-def _image_count(body: dict[str, Any], payload: object) -> int:
+def _image_count(body: dict[str, object], payload: object) -> int:
     data = payload.get("data") if isinstance(payload, dict) else None
     if isinstance(data, list):
         return len(data)
@@ -224,7 +223,7 @@ async def _json_upstream_result(
     content: bytes,
     media_type: str | None,
     headers: dict[str, str],
-    parsed: dict[str, Any],
+    parsed: dict[str, object],
     image_count: int,
     response_content: str | None,
 ) -> UpstreamResult:
@@ -532,7 +531,7 @@ async def _build_json_result(
 
 def prepare_upstream_request(
     channel: ChannelConfig,
-    body: dict[str, Any],
+    body: dict[str, object],
     *,
     credential_id: str | None,
     user_agent: str | None,

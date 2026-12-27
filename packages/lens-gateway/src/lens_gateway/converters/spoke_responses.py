@@ -6,7 +6,6 @@ import json
 import time
 import uuid
 from collections.abc import Mapping
-from typing import Any
 
 from lens_gateway.converters import capabilities, repair
 from lens_gateway.converters.responses_common import (
@@ -99,7 +98,7 @@ _SERVER_TOOL_NAMES: dict[ServerToolKind, str] = {
 }
 
 
-def parse_responses_request(body: Mapping[str, Any]) -> UnifiedRequest:
+def parse_responses_request(body: Mapping[str, object]) -> UnifiedRequest:
     body = lift_additional_tools(body)
     request = UnifiedRequest(model=text_value(body.get("model")))
     request.stream = body.get("stream") is True
@@ -140,7 +139,7 @@ def parse_responses_request(body: Mapping[str, Any]) -> UnifiedRequest:
     return request
 
 
-def _responses_continuation(body: Mapping[str, Any]) -> Continuation:
+def _responses_continuation(body: Mapping[str, object]) -> Continuation:
     conversation = body.get("conversation")
     conversation_id = ""
     if isinstance(conversation, str):
@@ -156,8 +155,8 @@ def _responses_continuation(body: Mapping[str, Any]) -> Continuation:
     )
 
 
-def build_responses_request(request: UnifiedRequest) -> dict[str, Any]:
-    items: list[dict[str, Any]] = []
+def build_responses_request(request: UnifiedRequest) -> dict[str, object]:
+    items: list[dict[str, object]] = []
     if request.system:
         items.append(
             {
@@ -177,7 +176,7 @@ def build_responses_request(request: UnifiedRequest) -> dict[str, Any]:
             continue
         items.extend(_message_to_responses(message))
 
-    body: dict[str, Any] = dict(request.passthrough)
+    body: dict[str, object] = dict(request.passthrough)
     body.pop("stream_options", None)
     body["input"] = items
     body["model"] = request.model
@@ -233,7 +232,7 @@ def build_responses_request(request: UnifiedRequest) -> dict[str, Any]:
     if request.reasoning is not None and (
         request.reasoning.effort is not None or request.reasoning.summary is not None
     ):
-        reasoning: dict[str, Any] = {}
+        reasoning: dict[str, object] = {}
         if request.reasoning.effort is not None:
             reasoning["effort"] = request.reasoning.effort
         if request.reasoning.summary is not None:
@@ -253,7 +252,7 @@ def build_responses_request(request: UnifiedRequest) -> dict[str, Any]:
     return body
 
 
-def parse_responses_response(body: Mapping[str, Any]) -> UnifiedResponse:
+def parse_responses_response(body: Mapping[str, object]) -> UnifiedResponse:
     output = validate_terminal_response(body)
     usage = body.get("usage")
     return UnifiedResponse(
@@ -267,12 +266,12 @@ def parse_responses_response(body: Mapping[str, Any]) -> UnifiedResponse:
     )
 
 
-def build_responses_response(response: UnifiedResponse) -> dict[str, Any]:
-    output: list[dict[str, Any]] = []
-    text_parts: list[dict[str, Any]] = []
-    tool_calls: list[dict[str, Any]] = []
-    reasoning_items: list[dict[str, Any]] = []
-    server_items: list[dict[str, Any]] = []
+def build_responses_response(response: UnifiedResponse) -> dict[str, object]:
+    output: list[dict[str, object]] = []
+    text_parts: list[dict[str, object]] = []
+    tool_calls: list[dict[str, object]] = []
+    reasoning_items: list[dict[str, object]] = []
+    server_items: list[dict[str, object]] = []
 
     for part in response.parts:
         if isinstance(part, TextPart):
@@ -288,7 +287,7 @@ def build_responses_response(response: UnifiedResponse) -> dict[str, Any]:
         elif isinstance(part, ReasoningPart):
             reasoning_items.append(_reasoning_to_responses(part))
         elif isinstance(part, ToolCallPart):
-            item: dict[str, Any] = {
+            item: dict[str, object] = {
                 "id": f"ctc_{uuid.uuid4().hex[:24]}"
                 if part.kind is ToolKind.CUSTOM
                 else f"fc_{uuid.uuid4().hex[:24]}",
@@ -327,7 +326,7 @@ def build_responses_response(response: UnifiedResponse) -> dict[str, Any]:
     output.extend(server_items)
 
     status = _responses_status(response.finish)
-    body: dict[str, Any] = {
+    body: dict[str, object] = {
         "id": response.id or f"resp_{uuid.uuid4().hex[:24]}",
         "object": "response",
         "created_at": int(time.time()),
@@ -345,7 +344,7 @@ def build_responses_response(response: UnifiedResponse) -> dict[str, Any]:
 
 
 def _responses_status(reason: FinishReason) -> str:
-    if reason == FinishReason.MAX_TOKENS:
+    if reason in {FinishReason.MAX_TOKENS, FinishReason.CONTENT_FILTER}:
         return "incomplete"
     return "completed"
 
@@ -357,7 +356,7 @@ def _incomplete_reason(reason: FinishReason) -> str:
 
 
 def _responses_input_to_messages(
-    value: Any,
+    value: object,
     system_parts: list[ContentPart],
 ) -> list[Message]:
     if isinstance(value, str):
@@ -446,7 +445,7 @@ def _responses_input_to_messages(
     return messages
 
 
-def _reasoning_summary_parts(item: Mapping[str, Any]) -> list[str]:
+def _reasoning_summary_parts(item: Mapping[str, object]) -> list[str]:
     summary = item.get("summary")
     if not isinstance(summary, list):
         return []
@@ -457,7 +456,9 @@ def _reasoning_summary_parts(item: Mapping[str, Any]) -> list[str]:
     return texts
 
 
-def _responses_call_to_unified(item: Mapping[str, Any], item_type: str) -> ToolCallPart:
+def _responses_call_to_unified(
+    item: Mapping[str, object], item_type: str
+) -> ToolCallPart:
     if item_type == "custom_tool_call":
         return ToolCallPart(
             call_id=required_string(
@@ -488,7 +489,7 @@ def _responses_call_to_unified(item: Mapping[str, Any], item_type: str) -> ToolC
     )
 
 
-def _responses_tool_output(item: Mapping[str, Any]) -> ToolResultPart:
+def _responses_tool_output(item: Mapping[str, object]) -> ToolResultPart:
     value = item.get("output")
     texts: list[str] = []
     parts: list[ContentPart] = []
@@ -516,7 +517,7 @@ def _responses_tool_output(item: Mapping[str, Any]) -> ToolResultPart:
 
 
 def _responses_server_item(
-    item: Mapping[str, Any], item_type: str
+    item: Mapping[str, object], item_type: str
 ) -> ServerToolPart | None:
     kind = _SERVER_TOOL_ITEM_KINDS.get(item_type)
     if kind is None:
@@ -537,7 +538,7 @@ def _responses_server_item(
     )
 
 
-def _server_item_output(item: Mapping[str, Any]) -> list[ContentPart]:
+def _server_item_output(item: Mapping[str, object]) -> list[ContentPart]:
     results: list[ContentPart] = []
     action = item.get("action")
     sources = action.get("sources") if isinstance(action, Mapping) else None
@@ -558,7 +559,7 @@ def _server_item_output(item: Mapping[str, Any]) -> list[ContentPart]:
     return results
 
 
-def _responses_message_to_unified(item: Mapping[str, Any]) -> Message:
+def _responses_message_to_unified(item: Mapping[str, object]) -> Message:
     item_type = item.get("type")
     if item_type is not None and item_type != "message":
         raise ValueError(
@@ -574,7 +575,7 @@ def _responses_message_to_unified(item: Mapping[str, Any]) -> Message:
     )
 
 
-def _responses_content_parts(value: Any) -> list[ContentPart]:
+def _responses_content_parts(value: object) -> list[ContentPart]:
     if value is None:
         return []
     if isinstance(value, str):
@@ -631,7 +632,7 @@ def _responses_content_parts(value: Any) -> list[ContentPart]:
     return parts
 
 
-def _responses_annotations(value: Any) -> list[Citation]:
+def _responses_annotations(value: object) -> list[Citation]:
     if not isinstance(value, list):
         return []
     citations: list[Citation] = []
@@ -653,7 +654,7 @@ def _responses_annotations(value: Any) -> list[Citation]:
     return citations
 
 
-def _responses_audio_to_unified(block: Mapping[str, Any]) -> AudioPart:
+def _responses_audio_to_unified(block: Mapping[str, object]) -> AudioPart:
     audio = block.get("input_audio")
     if not isinstance(audio, Mapping):
         raise ValueError("Responses input_audio parts must contain an object")
@@ -669,7 +670,7 @@ def _responses_audio_to_unified(block: Mapping[str, Any]) -> AudioPart:
     )
 
 
-def _responses_image_to_unified(block: Mapping[str, Any]) -> ImagePart:
+def _responses_image_to_unified(block: Mapping[str, object]) -> ImagePart:
     image_url = block.get("image_url")
     detail = text_value(block.get("detail"))
     if isinstance(image_url, Mapping):
@@ -685,7 +686,7 @@ def _responses_image_to_unified(block: Mapping[str, Any]) -> ImagePart:
     return ImagePart(url=url, detail=detail)
 
 
-def _responses_file_to_unified(block: Mapping[str, Any]) -> FilePart:
+def _responses_file_to_unified(block: Mapping[str, object]) -> FilePart:
     part = FilePart(
         file_id=text_value(block.get("file_id")),
         url=text_value(block.get("file_url")),
@@ -702,7 +703,7 @@ def _responses_file_to_unified(block: Mapping[str, Any]) -> FilePart:
     return part
 
 
-def _tool_output_text(value: Any) -> str:
+def _tool_output_text(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, str):
@@ -733,7 +734,7 @@ _SERVER_TOOL_TYPES: dict[str, ServerToolKind] = {
 
 
 def _responses_tools(
-    value: Any,
+    value: object,
 ) -> tuple[list[ToolDefinition], list[ServerToolDefinition]]:
     if value is None:
         return [], []
@@ -805,7 +806,7 @@ def _responses_tools(
     return tools, server_tools
 
 
-def _responses_tool_choice(value: Any) -> ToolChoice | None:
+def _responses_tool_choice(value: object) -> ToolChoice | None:
     if value is None:
         return None
     if isinstance(value, str):
@@ -836,7 +837,7 @@ def _responses_tool_choice(value: Any) -> ToolChoice | None:
     return None
 
 
-def _responses_reasoning_intent(value: Any) -> ReasoningIntent | None:
+def _responses_reasoning_intent(value: object) -> ReasoningIntent | None:
     if not isinstance(value, Mapping):
         return None
     effort = text_value(value.get("effort"))
@@ -849,7 +850,7 @@ def _responses_reasoning_intent(value: Any) -> ReasoningIntent | None:
     )
 
 
-def _responses_response_format(value: Any) -> ResponseFormat | None:
+def _responses_response_format(value: object) -> ResponseFormat | None:
     if not isinstance(value, Mapping):
         return None
     format_value = value.get("format")
@@ -873,10 +874,10 @@ def _responses_response_format(value: Any) -> ResponseFormat | None:
     )
 
 
-def _message_to_responses(message: Message) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
-    content: list[dict[str, Any]] = []
-    tool_calls: list[dict[str, Any]] = []
+def _message_to_responses(message: Message) -> list[dict[str, object]]:
+    items: list[dict[str, object]] = []
+    content: list[dict[str, object]] = []
+    tool_calls: list[dict[str, object]] = []
     for part in message.parts:
         if isinstance(part, ReasoningPart):
             if part.origin is not _ORIGIN:
@@ -898,7 +899,7 @@ def _message_to_responses(message: Message) -> list[dict[str, Any]]:
             continue
         if isinstance(part, TextPart):
             # note (Codex): Responses text blocks do not accept Anthropic's cache_control.
-            block: dict[str, Any] = {
+            block: dict[str, object] = {
                 "type": (
                     "input_text"
                     if message.role != MessageRole.ASSISTANT
@@ -935,8 +936,8 @@ def _message_to_responses(message: Message) -> list[dict[str, Any]]:
     return items
 
 
-def _plain_reasoning_item(part: ReasoningPart) -> dict[str, Any]:
-    item: dict[str, Any] = {"type": "reasoning", "summary": []}
+def _plain_reasoning_item(part: ReasoningPart) -> dict[str, object]:
+    item: dict[str, object] = {"type": "reasoning", "summary": []}
     if part.item_id:
         item["id"] = part.item_id
     if part.summary:
@@ -948,10 +949,10 @@ def _plain_reasoning_item(part: ReasoningPart) -> dict[str, Any]:
     return item
 
 
-def _citation_to_responses(citation: Citation) -> dict[str, Any]:
+def _citation_to_responses(citation: Citation) -> dict[str, object]:
     if citation.raw:
         return dict(citation.raw)
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "type": "url_citation",
         "url": citation.url,
         "title": citation.title or citation.url,
@@ -962,8 +963,8 @@ def _citation_to_responses(citation: Citation) -> dict[str, Any]:
     return result
 
 
-def _audio_to_responses(part: AudioPart) -> dict[str, Any]:
-    audio: dict[str, Any] = {}
+def _audio_to_responses(part: AudioPart) -> dict[str, object]:
+    audio: dict[str, object] = {}
     if part.data:
         audio["data"] = part.data
     if part.url:
@@ -975,8 +976,8 @@ def _audio_to_responses(part: AudioPart) -> dict[str, Any]:
     return {"type": "input_audio", "input_audio": audio}
 
 
-def _tool_call_to_responses(part: ToolCallPart) -> dict[str, Any]:
-    item: dict[str, Any] = {"call_id": part.call_id}
+def _tool_call_to_responses(part: ToolCallPart) -> dict[str, object]:
+    item: dict[str, object] = {"call_id": part.call_id}
     if part.namespace:
         item["namespace"] = part.namespace
     if part.kind is ToolKind.CUSTOM:
@@ -990,7 +991,7 @@ def _tool_call_to_responses(part: ToolCallPart) -> dict[str, Any]:
     return item
 
 
-def _server_part_to_responses(part: ServerToolPart) -> dict[str, Any]:
+def _server_part_to_responses(part: ServerToolPart) -> dict[str, object]:
     if part.raw is not None:
         return dict(part.raw)
     item_type = {
@@ -1003,11 +1004,11 @@ def _server_part_to_responses(part: ServerToolPart) -> dict[str, Any]:
         ServerToolKind.LOCAL_SHELL: "local_shell_call",
         ServerToolKind.SHELL: "shell_call",
     }.get(part.kind, "web_search_call")
-    item: dict[str, Any] = {"type": item_type, "id": part.call_id or part.name}
+    item: dict[str, object] = {"type": item_type, "id": part.call_id or part.name}
     if part.status:
         item["status"] = part.status
     if part.kind is ServerToolKind.WEB_SEARCH:
-        action: dict[str, Any] = {"type": "search"}
+        action: dict[str, object] = {"type": "search"}
         try:
             parsed = json.loads(part.arguments) if part.arguments else {}
         except ValueError:
@@ -1026,21 +1027,21 @@ def _server_part_to_responses(part: ServerToolPart) -> dict[str, Any]:
     return item
 
 
-def _image_to_responses(part: ImagePart) -> dict[str, Any]:
+def _image_to_responses(part: ImagePart) -> dict[str, object]:
     if part.data:
         url = f"data:{part.media_type or 'image/png'};base64,{part.data}"
     elif part.url:
         url = part.url
     else:
         raise ValueError("Unified image part must contain data or a URL")
-    result: dict[str, Any] = {"type": "input_image", "image_url": url}
+    result: dict[str, object] = {"type": "input_image", "image_url": url}
     if part.detail:
         result["detail"] = part.detail
     return result
 
 
-def _file_to_responses(part: FilePart) -> dict[str, Any]:
-    result: dict[str, Any] = {"type": "input_file"}
+def _file_to_responses(part: FilePart) -> dict[str, object]:
+    result: dict[str, object] = {"type": "input_file"}
     if part.file_id:
         result["file_id"] = part.file_id
     elif part.data:
@@ -1056,11 +1057,11 @@ def _file_to_responses(part: FilePart) -> dict[str, Any]:
     return result
 
 
-def _tool_result_to_responses(part: ToolResultPart) -> dict[str, Any]:
+def _tool_result_to_responses(part: ToolResultPart) -> dict[str, object]:
     """Emit a tool output, keeping media Responses can carry inline."""
-    output: Any = part.content
+    output: object = part.content
     if part.parts:
-        blocks: list[dict[str, Any]] = []
+        blocks: list[dict[str, object]] = []
         if part.content:
             blocks.append({"type": "input_text", "text": part.content})
         for nested in part.parts:
@@ -1078,9 +1079,9 @@ def _tool_result_to_responses(part: ToolResultPart) -> dict[str, Any]:
     }
 
 
-def _tool_to_responses(tool: ToolDefinition) -> dict[str, Any]:
+def _tool_to_responses(tool: ToolDefinition) -> dict[str, object]:
     if tool.kind is ToolKind.CUSTOM:
-        result: dict[str, Any] = {"type": "custom", "name": tool.name}
+        result: dict[str, object] = {"type": "custom", "name": tool.name}
         if tool.description:
             result["description"] = tool.description
         if tool.format is not None:
@@ -1096,13 +1097,13 @@ def _tool_to_responses(tool: ToolDefinition) -> dict[str, Any]:
     return result
 
 
-def _server_tool_to_responses(tool: ServerToolDefinition) -> dict[str, Any]:
-    result: dict[str, Any] = {"type": tool.name or tool.kind.value}
+def _server_tool_to_responses(tool: ServerToolDefinition) -> dict[str, object]:
+    result: dict[str, object] = {"type": tool.name or tool.kind.value}
     result.update(tool.options)
     return result
 
 
-def _tool_choice_to_responses(choice: ToolChoice) -> Any:
+def _tool_choice_to_responses(choice: ToolChoice) -> object:
     if choice.mode == ToolChoiceMode.FUNCTION:
         return {"type": "function", "name": choice.name}
     if choice.mode == ToolChoiceMode.REQUIRED:
@@ -1110,10 +1111,10 @@ def _tool_choice_to_responses(choice: ToolChoice) -> Any:
     return choice.mode.value
 
 
-def _response_format_to_responses(response_format: ResponseFormat) -> dict[str, Any]:
+def _response_format_to_responses(response_format: ResponseFormat) -> dict[str, object]:
     if response_format.kind != "json_schema":
         return {"type": response_format.kind or "text"}
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "type": "json_schema",
         "name": response_format.name or "response",
     }
@@ -1124,11 +1125,11 @@ def _response_format_to_responses(response_format: ResponseFormat) -> dict[str, 
     return result
 
 
-def _reasoning_to_responses(part: ReasoningPart) -> dict[str, Any]:
+def _reasoning_to_responses(part: ReasoningPart) -> dict[str, object]:
     decoded = decode_reasoning_item(part.opaque)
     if decoded is not None:
         return decoded
-    item: dict[str, Any] = {
+    item: dict[str, object] = {
         "type": "reasoning",
         "id": f"rs_{uuid.uuid4().hex[:24]}",
         "summary": [],
@@ -1143,7 +1144,7 @@ def _reasoning_to_responses(part: ReasoningPart) -> dict[str, Any]:
     return item
 
 
-def _responses_output_parts(output: list[Any]) -> list[ContentPart]:
+def _responses_output_parts(output: list[object]) -> list[ContentPart]:
     parts: list[ContentPart] = []
     for item in output:
         if not isinstance(item, Mapping):
@@ -1173,7 +1174,7 @@ def _responses_output_parts(output: list[Any]) -> list[ContentPart]:
 
 
 def _responses_finish_reason(
-    body: Mapping[str, Any], output: list[Any]
+    body: Mapping[str, object], output: list[object]
 ) -> FinishReason:
     status = body.get("status")
     if status == "incomplete":
@@ -1190,7 +1191,7 @@ def _responses_finish_reason(
     return FinishReason.TOOL_USE if has_tools else FinishReason.END_TURN
 
 
-def _responses_payload_status(body: Mapping[str, Any]) -> ResponseStatus:
+def _responses_payload_status(body: Mapping[str, object]) -> ResponseStatus:
     status = body.get("status")
     return {
         "completed": ResponseStatus.COMPLETED,
@@ -1200,14 +1201,14 @@ def _responses_payload_status(body: Mapping[str, Any]) -> ResponseStatus:
     }.get(status, ResponseStatus.COMPLETED)
 
 
-def _responses_incomplete_reason(body: Mapping[str, Any]) -> str:
+def _responses_incomplete_reason(body: Mapping[str, object]) -> str:
     details = body.get("incomplete_details")
     if not isinstance(details, Mapping):
         return ""
     return text_value(details.get("reason"))
 
 
-def _responses_usage(value: Mapping[str, Any]) -> Usage:
+def _responses_usage(value: Mapping[str, object]) -> Usage:
     input_tokens = usage_int(value, "input_tokens")
     cached = 0
     cache_write = 0
@@ -1229,7 +1230,7 @@ def _responses_usage(value: Mapping[str, Any]) -> Usage:
     )
 
 
-def _responses_usage_wire(usage: Usage) -> dict[str, Any]:
+def _responses_usage_wire(usage: Usage) -> dict[str, object]:
     return {
         "input_tokens": usage.input_tokens,
         "input_tokens_details": {

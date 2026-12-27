@@ -31,10 +31,6 @@ def dump_fallback_group_ids(fallback_group_ids: list[str]) -> str:
     return json.dumps(fallback_group_ids, ensure_ascii=True)
 
 
-def dump_rule_ids(rule_ids: list[str]) -> str:
-    return dump_fallback_group_ids(rule_ids)
-
-
 def parse_param_override(raw: str) -> list[ParamOverrideRule]:
     return load_json_column(raw, _PARAM_RULES, "param_override")
 
@@ -45,10 +41,6 @@ def parse_headers(raw: str) -> list[HeaderRule]:
 
 def parse_fallback_group_ids(raw: str) -> list[str]:
     return load_json_column(raw, STRING_LIST, "fallback_group_ids_json")
-
-
-def parse_rule_ids(raw: str) -> list[str]:
-    return load_json_column(raw, STRING_LIST, "rule_ids_json")
 
 
 def group_price_kwargs(price: ModelPriceEntity | None) -> dict[str, float | str | bool]:

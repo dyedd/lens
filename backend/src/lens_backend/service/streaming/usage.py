@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
 
 from lens_gateway.models.protocols import ProtocolKind
 
@@ -15,7 +14,7 @@ from lens_backend.service.upstream_support import response_provider
 type StreamUsage = dict[str, int | str | None]
 
 
-def _usage_mapping(value: object, key: str = "usage") -> Mapping[str, Any]:
+def _usage_mapping(value: object, key: str = "usage") -> Mapping[str, object]:
     if value is None:
         return {}
     if not isinstance(value, Mapping):
@@ -23,7 +22,7 @@ def _usage_mapping(value: object, key: str = "usage") -> Mapping[str, Any]:
     return value
 
 
-def _usage_int(mapping: Mapping[str, Any], key: str) -> int:
+def _usage_int(mapping: Mapping[str, object], key: str) -> int:
     value = mapping.get(key)
     if value is None:
         return 0
@@ -38,7 +37,9 @@ def _usage_int(mapping: Mapping[str, Any], key: str) -> int:
     return parsed
 
 
-def _openai_cache_tokens(usage: Mapping[str, Any], detail_key: str) -> tuple[int, int]:
+def _openai_cache_tokens(
+    usage: Mapping[str, object], detail_key: str
+) -> tuple[int, int]:
     details = usage.get(detail_key)
     if details is None:
         return 0, 0
@@ -50,12 +51,12 @@ def _openai_cache_tokens(usage: Mapping[str, Any], detail_key: str) -> tuple[int
     )
 
 
-def _image_input_tokens(usage: Mapping[str, Any], detail_key: str) -> int:
+def _image_input_tokens(usage: Mapping[str, object], detail_key: str) -> int:
     details = _usage_mapping(usage.get(detail_key), detail_key)
     return _usage_int(details, "image_tokens")
 
 
-def _anthropic_usage(usage: Mapping[str, Any], *, model: str | None) -> StreamUsage:
+def _anthropic_usage(usage: Mapping[str, object], *, model: str | None) -> StreamUsage:
     base_input_tokens = _usage_int(usage, "input_tokens")
     cache_read_input_tokens = _usage_int(usage, "cache_read_input_tokens")
     cache_write_input_tokens = _usage_int(usage, "cache_creation_input_tokens")
@@ -84,7 +85,7 @@ def _anthropic_usage(usage: Mapping[str, Any], *, model: str | None) -> StreamUs
     }
 
 
-def _gemini_usage(payload: Mapping[str, Any]) -> StreamUsage:
+def _gemini_usage(payload: Mapping[str, object]) -> StreamUsage:
     usage = _usage_mapping(payload.get("usageMetadata"), "usageMetadata")
     input_tokens = _usage_int(usage, "promptTokenCount")
     output_tokens = _usage_int(usage, "candidatesTokenCount") + _usage_int(
@@ -115,7 +116,7 @@ def _gemini_usage(payload: Mapping[str, Any]) -> StreamUsage:
 
 
 def _jev_usage(
-    payload: Mapping[str, Any], *, fallback_model: str | None = None
+    payload: Mapping[str, object], *, fallback_model: str | None = None
 ) -> StreamUsage:
     usage = _usage_mapping(payload.get("usage"))
     input_tokens = _usage_int(usage, "input_tokens")
@@ -135,7 +136,7 @@ def _jev_usage(
     }
 
 
-def _openai_chat_usage(payload: Mapping[str, Any]) -> StreamUsage:
+def _openai_chat_usage(payload: Mapping[str, object]) -> StreamUsage:
     usage = _usage_mapping(payload.get("usage"))
     cache_read_input_tokens, cache_write_input_tokens = _openai_cache_tokens(
         usage, "prompt_tokens_details"
@@ -153,7 +154,7 @@ def _openai_chat_usage(payload: Mapping[str, Any]) -> StreamUsage:
 
 
 def _openai_responses_usage(
-    payload: Mapping[str, Any], *, model: str | None
+    payload: Mapping[str, object], *, model: str | None
 ) -> StreamUsage:
     usage = _usage_mapping(payload.get("usage"))
     cache_read_input_tokens, cache_write_input_tokens = _openai_cache_tokens(
@@ -172,7 +173,7 @@ def _openai_responses_usage(
 
 
 def _openai_image_usage(
-    payload: Mapping[str, Any], *, model: str | None
+    payload: Mapping[str, object], *, model: str | None
 ) -> StreamUsage:
     usage = _usage_mapping(payload.get("usage"))
     input_tokens = _usage_int(
@@ -195,7 +196,7 @@ def _openai_image_usage(
     }
 
 
-def _openai_embedding_usage(payload: Mapping[str, Any]) -> StreamUsage:
+def _openai_embedding_usage(payload: Mapping[str, object]) -> StreamUsage:
     usage = _usage_mapping(payload.get("usage"))
     input_tokens = _usage_int(usage, "prompt_tokens") or _usage_int(
         usage, "total_tokens"
@@ -222,7 +223,7 @@ EMPTY_USAGE: StreamUsage = {
 }
 
 
-def _rerank_usage(payload: Mapping[str, Any], *, model: str | None) -> StreamUsage:
+def _rerank_usage(payload: Mapping[str, object], *, model: str | None) -> StreamUsage:
     usage = _usage_mapping(payload.get("usage"))
     meta = _usage_mapping(payload.get("meta"), "meta")
     billed = _usage_mapping(meta.get("billed_units"), "meta.billed_units")
@@ -303,7 +304,7 @@ def _is_pure_client_stream_disconnect(capture: StreamCapture | None) -> bool:
 
 
 def extract_usage_from_payload(
-    protocol: ProtocolKind, payload: dict[str, Any]
+    protocol: ProtocolKind, payload: dict[str, object]
 ) -> StreamUsage:
     if protocol == ProtocolKind.JEV:
         return _jev_usage(payload, fallback_model=payload.get("model"))

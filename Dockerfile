@@ -49,12 +49,10 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+COPY VERSION.txt ./
 COPY pyproject.toml uv.lock ./
-COPY packages/lens-gateway/pyproject.toml packages/lens-gateway/README.md ./packages/lens-gateway/
-COPY backend/pyproject.toml ./backend/
-# Resolving workspace metadata reads the dynamic version files.
-COPY packages/lens-gateway/src/lens_gateway/VERSION.txt ./packages/lens-gateway/src/lens_gateway/
-COPY backend/src/lens_backend/VERSION.txt ./backend/src/lens_backend/
+COPY packages/lens-gateway/pyproject.toml packages/lens-gateway/setup.py packages/lens-gateway/README.md ./packages/lens-gateway/
+COPY backend/pyproject.toml backend/setup.py ./backend/
 RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-install-workspace --package lens-backend --link-mode=copy \

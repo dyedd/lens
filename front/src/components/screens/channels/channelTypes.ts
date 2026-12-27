@@ -99,7 +99,6 @@ export type AggregatedModel = {
   enabled: boolean;
   /** Admin override shared by every key's copy of this model. */
   contextWindow: number | null;
-  /** Upstream-reported value used without an override. */
   /** Per-credential rows for expanding the collapsed overview row. */
   members: AggregatedModelMember[];
   /** Per-credential key used to open the single-model test dialog. */

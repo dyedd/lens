@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncIterator, Mapping
-from typing import Any
 
 from lens_gateway.converters import capabilities, repair
 from lens_gateway.converters.sse import format_sse_event, parse_sse_json_stream
@@ -93,7 +92,7 @@ _FINISH_TO_GEMINI = {
 }
 
 
-def parse_gemini_request(body: Mapping[str, Any]) -> UnifiedRequest:
+def parse_gemini_request(body: Mapping[str, object]) -> UnifiedRequest:
     request = UnifiedRequest(model=text_value(body.get("model")), origin=_ORIGIN)
     request.stream = body.get("stream") is True
     generation = body.get("generationConfig")
@@ -155,10 +154,10 @@ def parse_gemini_request(body: Mapping[str, Any]) -> UnifiedRequest:
     return request
 
 
-def build_gemini_request(request: UnifiedRequest) -> dict[str, Any]:
+def build_gemini_request(request: UnifiedRequest) -> dict[str, object]:
     messages = repair.repair_history(list(request.messages))
     names = _tool_result_names(messages)
-    contents: list[dict[str, Any]] = []
+    contents: list[dict[str, object]] = []
     for message in messages:
         parts = _unified_parts_to_gemini(
             message.parts, role=message.role, results_by_name=names
@@ -174,7 +173,7 @@ def build_gemini_request(request: UnifiedRequest) -> dict[str, Any]:
             contents[-1]["parts"].extend(parts)
         else:
             contents.append({"role": role, "parts": parts})
-    body: dict[str, Any] = {"contents": contents}
+    body: dict[str, object] = {"contents": contents}
     if request.system:
         body["systemInstruction"] = {
             "parts": _unified_parts_to_gemini(request.system, role=MessageRole.USER)
@@ -186,7 +185,7 @@ def build_gemini_request(request: UnifiedRequest) -> dict[str, Any]:
         )
     if generation:
         body["generationConfig"] = generation
-    tools: list[dict[str, Any]] = []
+    tools: list[dict[str, object]] = []
     if request.tools:
         tools.append(
             {"functionDeclarations": [_tool_to_gemini(tool) for tool in request.tools]}
@@ -214,7 +213,7 @@ def build_gemini_request(request: UnifiedRequest) -> dict[str, Any]:
     return body
 
 
-def parse_gemini_response(body: Mapping[str, Any]) -> UnifiedResponse:
+def parse_gemini_response(body: Mapping[str, object]) -> UnifiedResponse:
     candidates = body.get("candidates")
     feedback = body.get("promptFeedback")
     usage = body.get("usageMetadata")
@@ -267,13 +266,13 @@ def parse_gemini_response(body: Mapping[str, Any]) -> UnifiedResponse:
     )
 
 
-def build_gemini_response(response: UnifiedResponse) -> dict[str, Any]:
+def build_gemini_response(response: UnifiedResponse) -> dict[str, object]:
     parts = _unified_parts_to_gemini(
         response.parts,
         role=MessageRole.ASSISTANT,
         include_reasoning=True,
     )
-    body: dict[str, Any] = {
+    body: dict[str, object] = {
         "candidates": [
             {
                 "content": {"role": "model", "parts": parts},
@@ -292,7 +291,7 @@ def build_gemini_response(response: UnifiedResponse) -> dict[str, Any]:
     return body
 
 
-def _gemini_contents_to_messages(contents: list[Any]) -> list[Message]:
+def _gemini_contents_to_messages(contents: list[object]) -> list[Message]:
     messages: list[Message] = []
     pending: dict[str, list[str]] = {}
     for content in contents:
@@ -331,7 +330,7 @@ def _gemini_contents_to_messages(contents: list[Any]) -> list[Message]:
     return messages
 
 
-def _gemini_parts_to_unified(value: Any) -> list[ContentPart]:
+def _gemini_parts_to_unified(value: object) -> list[ContentPart]:
     if value is None:
         return []
     if not isinstance(value, list):
@@ -344,7 +343,7 @@ def _gemini_parts_to_unified(value: Any) -> list[ContentPart]:
     return parts
 
 
-def _gemini_part_to_unified(part: Mapping[str, Any]) -> list[ContentPart]:
+def _gemini_part_to_unified(part: Mapping[str, object]) -> list[ContentPart]:
     signature = text_value(part.get("thoughtSignature"))
     if "functionCall" in part:
         call = part.get("functionCall")
@@ -412,7 +411,7 @@ def _gemini_part_to_unified(part: Mapping[str, Any]) -> list[ContentPart]:
     return []
 
 
-def _gemini_media_to_unified(part: Mapping[str, Any]) -> ContentPart:
+def _gemini_media_to_unified(part: Mapping[str, object]) -> ContentPart:
     inline = part.get("inlineData")
     if isinstance(inline, Mapping):
         media_type = text_value(inline.get("mimeType"))
@@ -449,13 +448,13 @@ def _unified_parts_to_gemini(
     role: MessageRole,
     results_by_name: Mapping[str, str] | None = None,
     include_reasoning: bool = False,
-) -> list[dict[str, Any]]:
-    built: list[dict[str, Any]] = []
+) -> list[dict[str, object]]:
+    built: list[dict[str, object]] = []
     pending = ""
     for part in parts:
         if isinstance(part, TextPart | Refusal):
             if part.text:
-                block: dict[str, Any] = {
+                block: dict[str, object] = {
                     "text": capabilities.as_reminder(part.text)
                     if role == MessageRole.SYSTEM
                     else part.text
@@ -505,7 +504,7 @@ def _unified_parts_to_gemini(
     return built
 
 
-def _image_to_gemini(part: ImagePart) -> dict[str, Any]:
+def _image_to_gemini(part: ImagePart) -> dict[str, object]:
     if part.data:
         return {
             "inlineData": {
@@ -523,7 +522,7 @@ def _image_to_gemini(part: ImagePart) -> dict[str, Any]:
     raise ValueError("Unified image part must contain data or a URL")
 
 
-def _file_to_gemini(part: FilePart) -> dict[str, Any]:
+def _file_to_gemini(part: FilePart) -> dict[str, object]:
     if part.data:
         return {
             "inlineData": {
@@ -541,9 +540,9 @@ def _file_to_gemini(part: FilePart) -> dict[str, Any]:
     raise ValueError("Unified file part must contain data or a URL")
 
 
-def _tool_call_to_gemini(part: ToolCallPart, *, pending: str) -> dict[str, Any]:
+def _tool_call_to_gemini(part: ToolCallPart, *, pending: str) -> dict[str, object]:
     if part.kind == ToolKind.CUSTOM:
-        arguments: Any = {"input": part.arguments}
+        arguments: object = {"input": part.arguments}
     else:
         try:
             arguments = json.loads(part.arguments or "{}")
@@ -551,7 +550,7 @@ def _tool_call_to_gemini(part: ToolCallPart, *, pending: str) -> dict[str, Any]:
             raise ValueError("Invalid tool call arguments JSON") from exc
         if not isinstance(arguments, Mapping):
             raise ValueError("Tool call arguments must be a JSON object")
-    function: dict[str, Any] = {
+    function: dict[str, object] = {
         "name": capabilities.namespaced_name(part.namespace, part.name),
         "args": dict(arguments),
     }
@@ -567,7 +566,7 @@ def _tool_call_to_gemini(part: ToolCallPart, *, pending: str) -> dict[str, Any]:
 
 def _tool_result_to_gemini(
     part: ToolResultPart, *, results_by_name: Mapping[str, str]
-) -> dict[str, Any]:
+) -> dict[str, object]:
     content = part.content or "{}"
     try:
         parsed = json.loads(content)
@@ -575,7 +574,7 @@ def _tool_result_to_gemini(
         parsed = {"result": content}
     if part.is_error and (not isinstance(parsed, Mapping) or "error" not in parsed):
         parsed = {"error": parsed}
-    response: dict[str, Any] = {
+    response: dict[str, object] = {
         "name": results_by_name.get(part.call_id) or part.call_id or "function",
         "response": parsed if isinstance(parsed, Mapping) else {"result": parsed},
     }
@@ -584,8 +583,8 @@ def _tool_result_to_gemini(
     return {"functionResponse": response}
 
 
-def _generation_to_gemini(config: GenerationConfig) -> dict[str, Any]:
-    result: dict[str, Any] = {}
+def _generation_to_gemini(config: GenerationConfig) -> dict[str, object]:
+    result: dict[str, object] = {}
     if config.max_output_tokens is not None:
         result["maxOutputTokens"] = config.max_output_tokens
     if config.temperature is not None:
@@ -609,7 +608,7 @@ def _generation_to_gemini(config: GenerationConfig) -> dict[str, Any]:
     return result
 
 
-def _gemini_generation_config(value: Any) -> GenerationConfig:
+def _gemini_generation_config(value: object) -> GenerationConfig:
     config = GenerationConfig()
     if not isinstance(value, Mapping):
         return config
@@ -633,7 +632,7 @@ def _gemini_generation_config(value: Any) -> GenerationConfig:
 
 
 def _apply_response_format(
-    body: dict[str, Any], response_format: ResponseFormat
+    body: dict[str, object], response_format: ResponseFormat
 ) -> None:
     generation = body.setdefault("generationConfig", {})
     if response_format.kind == "json_schema" and response_format.schema is not None:
@@ -643,8 +642,8 @@ def _apply_response_format(
         generation["responseMimeType"] = "application/json"
 
 
-def _tool_to_gemini(tool: ToolDefinition) -> dict[str, Any]:
-    declaration: dict[str, Any] = {
+def _tool_to_gemini(tool: ToolDefinition) -> dict[str, object]:
+    declaration: dict[str, object] = {
         "name": capabilities.namespaced_name(tool.namespace, tool.name)
     }
     description, parameters = tool.description, tool.parameters
@@ -659,7 +658,7 @@ def _tool_to_gemini(tool: ToolDefinition) -> dict[str, Any]:
     return declaration
 
 
-def _gemini_tools(value: list[Any]) -> list[ToolDefinition]:
+def _gemini_tools(value: list[object]) -> list[ToolDefinition]:
     result: list[ToolDefinition] = []
     for tool in value:
         if not isinstance(tool, Mapping):
@@ -688,8 +687,8 @@ def _gemini_tools(value: list[Any]) -> list[ToolDefinition]:
     return result
 
 
-def _tool_choice_to_gemini(choice: ToolChoice) -> dict[str, Any] | None:
-    config: dict[str, Any] = {}
+def _tool_choice_to_gemini(choice: ToolChoice) -> dict[str, object] | None:
+    config: dict[str, object] = {}
     if choice.mode == ToolChoiceMode.NONE:
         config["mode"] = "NONE"
     elif choice.mode == ToolChoiceMode.REQUIRED:
@@ -707,7 +706,7 @@ def _tool_choice_to_gemini(choice: ToolChoice) -> dict[str, Any] | None:
     return {"functionCallingConfig": config}
 
 
-def _gemini_tool_choice(tool_config: Mapping[str, Any]) -> ToolChoice | None:
+def _gemini_tool_choice(tool_config: Mapping[str, object]) -> ToolChoice | None:
     config = tool_config.get("functionCallingConfig")
     if not isinstance(config, Mapping):
         return None
@@ -729,11 +728,11 @@ def _gemini_tool_choice(tool_config: Mapping[str, Any]) -> ToolChoice | None:
     return ToolChoice(mode=ToolChoiceMode.AUTO)
 
 
-def _gemini_finish_reason(value: Any) -> FinishReason:
+def _gemini_finish_reason(value: object) -> FinishReason:
     return _GEMINI_FINISH.get(text_value(value).upper(), FinishReason.END_TURN)
 
 
-def _gemini_usage(value: Mapping[str, Any]) -> Usage:
+def _gemini_usage(value: Mapping[str, object]) -> Usage:
     prompt = optional_int(value.get("promptTokenCount")) or 0
     thoughts = optional_int(value.get("thoughtsTokenCount")) or 0
     return Usage(
@@ -746,7 +745,7 @@ def _gemini_usage(value: Mapping[str, Any]) -> Usage:
     )
 
 
-def _gemini_usage_wire(usage: Usage) -> dict[str, Any]:
+def _gemini_usage_wire(usage: Usage) -> dict[str, object]:
     return {
         "promptTokenCount": usage.input_tokens,
         "candidatesTokenCount": max(usage.output_tokens - usage.reasoning_tokens, 0),
@@ -756,8 +755,8 @@ def _gemini_usage_wire(usage: Usage) -> dict[str, Any]:
     }
 
 
-def gemini_thinking_config(intent: ReasoningIntent, model: str) -> dict[str, Any]:
-    result: dict[str, Any] = {}
+def gemini_thinking_config(intent: ReasoningIntent, model: str) -> dict[str, object]:
+    result: dict[str, object] = {}
     effort = (intent.effort or "").lower()
     budget = intent.budget_tokens
     if "gemini-2.5" in model.lower():
@@ -780,12 +779,14 @@ def gemini_thinking_config(intent: ReasoningIntent, model: str) -> dict[str, Any
     return result
 
 
-async def parse_gemini_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator[Any]:
+async def parse_gemini_stream(
+    raw_iterator: AsyncIterator[bytes],
+) -> AsyncIterator[object]:
     started = False
     finished = False
     finish = FinishReason.END_TURN
     saw_calls = False
-    usage: dict[str, Any] = {}
+    usage: dict[str, object] = {}
     next_index = 0
     active: tuple[int, BlockKind] | None = None
     async for payload in parse_sse_json_stream(raw_iterator):
@@ -889,18 +890,20 @@ async def parse_gemini_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterat
 
 
 async def serialize_gemini_stream(
-    events: AsyncIterator[Any], original_model: str
+    events: AsyncIterator[object], original_model: str
 ) -> AsyncIterator[bytes]:
     calls: dict[int, ToolCallPart] = {}
     message_id = f"gemini_{uuid.uuid4().hex[:24]}"
     model = original_model
 
-    def emit(parts: list[dict[str, Any]], finish: StreamFinish | None = None) -> bytes:
-        candidate: dict[str, Any] = {
+    def emit(
+        parts: list[dict[str, object]], finish: StreamFinish | None = None
+    ) -> bytes:
+        candidate: dict[str, object] = {
             "content": {"role": "model", "parts": parts},
             "index": 0,
         }
-        payload: dict[str, Any] = {
+        payload: dict[str, object] = {
             "candidates": [candidate],
             "modelVersion": model,
             "responseId": message_id,

@@ -1,5 +1,4 @@
 from math import isfinite
-from typing import Any
 
 PRICE_PAYLOAD_FIELDS = (
     "input_price_per_million",
@@ -15,11 +14,11 @@ def canonical_model_price_key(value: str | None) -> str:
     return (value or "").strip().lower()
 
 
-def _has_price_value(price_payload: dict[str, Any]) -> bool:
+def _has_price_value(price_payload: dict[str, object]) -> bool:
     return any(price_payload.get(field, 0.0) > 0 for field in PRICE_PAYLOAD_FIELDS)
 
 
-def _pricing_mode(payload: dict[str, Any]) -> str:
+def _pricing_mode(payload: dict[str, object]) -> str:
     mode = str(payload.get("mode") or "").strip().lower()
     if "image" in mode or "video" in mode:
         if any(
@@ -36,7 +35,7 @@ def _pricing_mode(payload: dict[str, Any]) -> str:
     return "tokens"
 
 
-def _price_value(cost_payload: dict[str, Any], field: str) -> float:
+def _price_value(cost_payload: dict[str, object], field: str) -> float:
     if field not in cost_payload:
         return 0.0
     value = cost_payload[field]
@@ -49,7 +48,7 @@ def _price_value(cost_payload: dict[str, Any], field: str) -> float:
 
 
 def _litellm_price(
-    payload: dict[str, Any], field: str, fallback_field: str | None = None
+    payload: dict[str, object], field: str, fallback_field: str | None = None
 ) -> float:
     if payload.get(field) is None and fallback_field is not None:
         field = fallback_field
@@ -59,9 +58,9 @@ def _litellm_price(
 
 
 def build_litellm_price_index(
-    payload: dict[str, Any],
-) -> dict[str, dict[str, Any]]:
-    index: dict[str, dict[str, Any]] = {}
+    payload: dict[str, object],
+) -> dict[str, dict[str, object]]:
+    index: dict[str, dict[str, object]] = {}
     exact_keys = {canonical_model_price_key(str(model_id)) for model_id in payload}
     for model_id, model_payload in payload.items():
         if not isinstance(model_payload, dict):
@@ -133,7 +132,7 @@ def build_litellm_price_index(
 
 
 def build_group_price_payloads(
-    group_names: list[str], price_index: dict[str, dict[str, Any]]
+    group_names: list[str], price_index: dict[str, dict[str, object]]
 ) -> list[dict[str, float | str]]:
     payloads: list[dict[str, float | str]] = []
     seen: set[str] = set()

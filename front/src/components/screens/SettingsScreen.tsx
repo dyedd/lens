@@ -20,9 +20,17 @@ import {
   TooltipTrigger,
 } from "@/components/ui/Tooltip";
 import { type Locale, titleForLocale, useI18n } from "@/lib/I18nContext";
-import { ApiKeysScreen } from "./ApiKeysScreen";
-import { BackupsScreen } from "./BackupsScreen";
-import { CronjobsScreen } from "./CronjobsScreen";
+import { lazyComponent } from "@/lib/lazyComponent";
+
+const ApiKeysScreen = lazyComponent(() =>
+  import("./ApiKeysScreen").then((module) => module.ApiKeysScreen),
+);
+const BackupsScreen = lazyComponent(() =>
+  import("./BackupsScreen").then((module) => module.BackupsScreen),
+);
+const CronjobsScreen = lazyComponent(() =>
+  import("./CronjobsScreen").then((module) => module.CronjobsScreen),
+);
 
 type SettingsDraftController = ReturnType<typeof useSettingsDraft>;
 

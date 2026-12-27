@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from http import HTTPStatus
-from typing import Any
 
 from fastapi import Request, status
 from fastapi.encoders import jsonable_encoder
@@ -31,7 +30,7 @@ def build_error_response(
     status_code: int,
     error_type: str,
     message: str,
-    details: Any | None = None,
+    details: object | None = None,
     headers: Mapping[str, str] | None = None,
     request: Request | None = None,
 ) -> JSONResponse:
@@ -45,7 +44,7 @@ def build_error_response(
             message=message,
             headers=headers,
         )
-    error: dict[str, Any] = {"type": error_type, "message": message}
+    error: dict[str, object] = {"type": error_type, "message": message}
     if details is not None:
         error["details"] = jsonable_encoder(details)
     return JSONResponse(
@@ -98,7 +97,7 @@ def status_message(status_code: int) -> str:
         return "Request failed"
 
 
-def detail_message(detail: Any, fallback: str) -> str:
+def detail_message(detail: object, fallback: str) -> str:
     if isinstance(detail, str) and detail:
         return detail
     if isinstance(detail, Mapping):
@@ -122,7 +121,7 @@ def stream_error_frame(
     to travel as a protocol event instead of an HTTP error.
     """
     if protocol == ProtocolKind.OPENAI_RESPONSES:
-        payload: dict[str, Any] = {
+        payload: dict[str, object] = {
             "type": "error",
             "code": error_type,
             "message": message,
@@ -184,7 +183,7 @@ def _protocol_error_payload(
     status_code: int,
     error_type: str,
     message: str,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     if protocol == ProtocolKind.ANTHROPIC:
         return {
             "type": "error",

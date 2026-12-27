@@ -99,7 +99,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
             }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
-            className={`flex w-full flex-col items-center gap-control rounded-md bg-muted/35 px-section py-10 text-center outline-none transition-colors hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-primary/40 disabled:cursor-wait ${
+            className={`flex w-full flex-col items-center gap-control rounded-md bg-muted/35 px-section py-10 text-center outline-hidden transition-colors hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-primary/40 disabled:cursor-wait ${
               isDragging ? "bg-muted/50 ring-1 ring-primary" : ""
             }`}
           >
@@ -132,13 +132,7 @@ export function ForeignImportCard({ locale }: { locale: Locale }) {
                 {file?.name}
               </span>
               <span className="text-xs text-muted-foreground">
-                {file
-                  ? titleForLocale(
-                      locale,
-                      `${Math.max(file.size / 1024, 0.1).toFixed(1)} KB`,
-                      `${Math.max(file.size / 1024, 0.1).toFixed(1)} KB`,
-                    )
-                  : ""}
+                {file ? `${Math.max(file.size / 1024, 0.1).toFixed(1)} KB` : ""}
               </span>
             </div>
 

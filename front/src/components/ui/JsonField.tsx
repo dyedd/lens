@@ -68,7 +68,7 @@ export function JsonField({
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-[calc(100%-2rem)] w-full resize-none border-0 bg-transparent px-field py-control font-mono text-xs leading-5 outline-none placeholder:font-sans placeholder:text-muted-foreground"
+        className="h-[calc(100%-2rem)] w-full resize-none border-0 bg-transparent px-field py-control font-mono text-xs leading-5 outline-hidden placeholder:font-sans placeholder:text-muted-foreground"
       />
     </div>
   );

@@ -620,7 +620,7 @@ export function RequestsTable({
                 </span>
                 <button
                   type="button"
-                  className="grid min-w-0 flex-1 gap-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="grid min-w-0 flex-1 gap-control text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                   aria-haspopup="dialog"
                   aria-label={titleForLocale(
                     locale,

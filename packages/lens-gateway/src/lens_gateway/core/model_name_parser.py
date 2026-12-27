@@ -4,7 +4,6 @@ import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
 _REASONING_SUFFIXES = frozenset(
     {"none", "auto", "minimal", "low", "medium", "high", "xhigh", "max"}
@@ -23,7 +22,7 @@ class ParsedModelName:
 def parse_model_name(value: str) -> ParsedModelName:
     """Parse a model name and its supported trailing reasoning suffix.
 
-    A parenthesized suffix is part of the routing contract. Any parenthesized
+    A parenthesized suffix is part of the routing contract. object parenthesized
     suffix that is not one of the supported effort names or a positive integer
     is rejected instead of being sent to an upstream provider.
     """
@@ -59,8 +58,8 @@ def parse_model_name(value: str) -> ParsedModelName:
     raise ValueError(f"Invalid reasoning suffix in model name: {model_name}")
 
 
-def clean_reasoning_effort(value: Any) -> str | None:
-    if isinstance(value, int) and value > 0:
+def clean_reasoning_effort(value: object) -> str | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
         return str(value)
     if not isinstance(value, str):
         return None
@@ -85,7 +84,7 @@ def saved_reasoning_effort(content: str | None) -> str | None:
 
 
 def extract_request_reasoning_effort(
-    *bodies: Mapping[str, Any],
+    *bodies: Mapping[str, object],
 ) -> str | None:
     """Return the first valid reasoning effort found in the request bodies."""
     for body in bodies:

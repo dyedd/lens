@@ -27,11 +27,24 @@ Lens centralizes upstream sites, API keys, model catalogs, routing, protocol con
 
 ## Interface preview
 
-| Usage and attribution | Channels and credentials |
-| --- | --- |
-| ![Usage and attribution](./docs/public/images/overview.png) | ![Channels and credentials](./docs/public/images/channels.png) |
-| Model groups and routing | Request logs and upstream attempts |
-| ![Model groups and routing](./docs/public/images/model-groups.png) | ![Request logs and upstream attempts](./docs/public/images/request-logs.png) |
+<table>
+  <tr>
+    <th width="50%">Usage and attribution</th>
+    <th width="50%">Request logs and upstream attempts</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle"><img src="./docs/public/images/overview.png" alt="Usage and attribution" width="100%"></td>
+    <td align="center" valign="middle"><img src="./docs/public/images/request-logs.png" alt="Request logs and upstream attempts" width="100%"></td>
+  </tr>
+  <tr>
+    <th width="50%">Channels and credentials</th>
+    <th width="50%">Model groups and routing</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle"><img src="./docs/public/images/channels.png" alt="Channels and credentials" width="100%"></td>
+    <td align="center" valign="middle"><img src="./docs/public/images/model-groups.png" alt="Model groups and routing" width="100%"></td>
+  </tr>
+</table>
 
 ## Quick start
 

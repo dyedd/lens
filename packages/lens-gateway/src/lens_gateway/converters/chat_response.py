@@ -1,5 +1,4 @@
 from collections.abc import Mapping
-from typing import Any
 
 from lens_gateway.converters.unified import FinishReason, Usage
 
@@ -18,8 +17,8 @@ def parse_chat_usage(value: object) -> Usage:
     )
 
 
-def serialize_chat_usage(usage: Usage) -> dict[str, Any]:
-    result: dict[str, Any] = {
+def serialize_chat_usage(usage: Usage) -> dict[str, object]:
+    result: dict[str, object] = {
         "prompt_tokens": usage.input_tokens,
         "completion_tokens": usage.output_tokens,
         "total_tokens": usage.input_tokens + usage.output_tokens,
@@ -41,7 +40,6 @@ def parse_chat_finish_reason(value: object) -> FinishReason:
         "stop": FinishReason.END_TURN,
         "length": FinishReason.MAX_TOKENS,
         "tool_calls": FinishReason.TOOL_USE,
-        "function_call": FinishReason.TOOL_USE,
         "content_filter": FinishReason.CONTENT_FILTER,
     }.get(value if isinstance(value, str) else "", FinishReason.END_TURN)
 

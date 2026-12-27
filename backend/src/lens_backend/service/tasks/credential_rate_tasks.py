@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from math import isfinite
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 from lens_gateway.core.errors import ResourceNotFoundError
@@ -71,7 +71,7 @@ def _site_credential(site: SiteConfig, credential_id: str) -> SiteCredential | N
     )
 
 
-def _nonnegative_number(value: Any, label: str) -> float:
+def _nonnegative_number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"Invalid {label}")
     try:
@@ -83,7 +83,7 @@ def _nonnegative_number(value: Any, label: str) -> float:
     return number
 
 
-def _parse_sub2api_rate(payload: dict[str, Any]) -> tuple[float, str]:
+def _parse_sub2api_rate(payload: dict[str, object]) -> tuple[float, str]:
     schema_version = payload.get("schema_version")
     if (
         payload.get("object") != "sub2api.key_billing"
@@ -116,7 +116,7 @@ def _parse_sub2api_rate(payload: dict[str, Any]) -> tuple[float, str]:
 
 
 def _parse_newapi_rate(
-    payload: dict[str, Any], group_name: str, observed_at: str
+    payload: dict[str, object], group_name: str, observed_at: str
 ) -> tuple[float, str]:
     if payload.get("success") is not True:
         raise ValueError("NewAPI pricing response was not successful")

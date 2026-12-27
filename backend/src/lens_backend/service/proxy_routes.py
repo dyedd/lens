@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from fastapi import Depends, HTTPException, Request, Response
 from lens_gateway.converters import can_reach_protocol
@@ -22,7 +21,7 @@ from lens_backend.service.proxy.proxy_flow import proxy_protocol
 ALL_MODEL_LIST_PROTOCOLS: frozenset[ProtocolKind] = frozenset(ProtocolKind)
 
 
-async def _read_json_object(request: Request, body_name: str) -> dict[str, Any]:
+async def _read_json_object(request: Request, body_name: str) -> dict[str, object]:
     body = await request.json()
     if not isinstance(body, dict):
         raise HTTPException(
@@ -32,7 +31,7 @@ async def _read_json_object(request: Request, body_name: str) -> dict[str, Any]:
     return body
 
 
-def _strip_jev_stream(body: dict[str, Any]) -> dict[str, Any]:
+def _strip_jev_stream(body: dict[str, object]) -> dict[str, object]:
     stream = body.pop("stream", None)
     if stream:
         raise HTTPException(
@@ -41,7 +40,7 @@ def _strip_jev_stream(body: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
-def _parse_jev_multipart_request(raw_request: object) -> dict[str, Any]:
+def _parse_jev_multipart_request(raw_request: object) -> dict[str, object]:
     if not isinstance(raw_request, str):
         raise HTTPException(
             status_code=400,
@@ -61,7 +60,9 @@ def _parse_jev_multipart_request(raw_request: object) -> dict[str, Any]:
     return _strip_jev_stream(body)
 
 
-def _validate_jev_multipart_assets(body: dict[str, Any], file_names: list[str]) -> None:
+def _validate_jev_multipart_assets(
+    body: dict[str, object], file_names: list[str]
+) -> None:
     if not file_names:
         raise HTTPException(
             status_code=400,
@@ -97,7 +98,7 @@ def _validate_jev_multipart_assets(body: dict[str, Any], file_names: list[str]) 
 
 async def _read_jev_multipart(
     request: Request,
-) -> tuple[dict[str, Any], list[tuple[str, tuple[str, bytes, str]]]]:
+) -> tuple[dict[str, object], list[tuple[str, tuple[str, bytes, str]]]]:
     async with request.form() as form:
         items = list(form.multi_items())
         if not items or items[0][0] != "request" or isinstance(items[0][1], UploadFile):
@@ -164,13 +165,13 @@ async def _proxy_json_request(
     )
 
 
-def _promote_anthropic_system_messages(body: dict[str, Any]) -> dict[str, Any]:
+def _promote_anthropic_system_messages(body: dict[str, object]) -> dict[str, object]:
     messages = body.get("messages")
     if not isinstance(messages, list):
         raise InvalidInputError("Anthropic request messages must be an array")
 
-    system_blocks: list[Any] | None = None
-    messages_without_system: list[Any] = []
+    system_blocks: list[object] | None = None
+    messages_without_system: list[object] = []
     for message in messages:
         if not isinstance(message, dict) or message.get("role") != "system":
             messages_without_system.append(message)
@@ -315,7 +316,7 @@ async def proxy_openai_image_edits(
             path_suffix="images/edits",
         )
     async with request.form() as form:
-        fields: dict[str, Any] = {}
+        fields: dict[str, object] = {}
         files: list[tuple[str, tuple[str, bytes, str]]] = []
         for field_name, value in form.multi_items():
             if isinstance(value, UploadFile):
@@ -353,7 +354,7 @@ def build_openai_models_payload(
     groups: list[ModelGroupView],
     gateway_key: GatewayApiKey,
     protocols: frozenset[ProtocolKind] | set[ProtocolKind],
-) -> dict[str, Any]:
+) -> dict[str, object]:
     names = _filtered_group_names(groups, gateway_key, protocols)
     return {
         "object": "list",
@@ -371,7 +372,7 @@ def build_openai_models_payload(
 
 def build_gemini_models_payload(
     groups: list[ModelGroupView], gateway_key: GatewayApiKey
-) -> dict[str, Any]:
+) -> dict[str, object]:
     names = _filtered_group_names(groups, gateway_key, {ProtocolKind.GEMINI})
     return {
         "models": [
@@ -432,7 +433,7 @@ def _filtered_group_names(
 
 async def list_gateway_models(
     gateway_key: GatewayApiKey = Depends(get_current_gateway_key),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """List model groups visible to the gateway key in the requested API format."""
     groups = await app_state.group_repo.list_groups()
     return build_openai_models_payload(groups, gateway_key, ALL_MODEL_LIST_PROTOCOLS)
@@ -440,7 +441,7 @@ async def list_gateway_models(
 
 async def list_gemini_models(
     gateway_key: GatewayApiKey = Depends(get_current_gateway_key),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """List Gemini-compatible model groups visible to the gateway key."""
     groups = await app_state.group_repo.list_groups()
     return build_gemini_models_payload(groups, gateway_key)

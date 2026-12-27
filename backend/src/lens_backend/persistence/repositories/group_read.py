@@ -51,7 +51,6 @@ from lens_backend.persistence.group_rule_codec import (
     parse_fallback_group_ids,
     parse_headers,
     parse_param_override,
-    parse_rule_ids,
 )
 from lens_backend.persistence.repositories.model_price_repository import PriceQuote
 
@@ -504,7 +503,6 @@ def _to_group(
             if entity.match_regex_operator in {"and", "or"}
             else "or"
         ),
-        match_rule_ids=parse_rule_ids(entity.match_rule_ids_json),
         param_override=parse_param_override(entity.param_override),
         headers=parse_headers(entity.headers_json),
         fallback_group_ids=parse_fallback_group_ids(entity.fallback_group_ids_json),

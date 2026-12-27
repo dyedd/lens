@@ -5,7 +5,6 @@ import json
 from collections.abc import Coroutine, Sequence
 from secrets import token_hex
 from time import perf_counter
-from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -222,7 +221,7 @@ async def _call_site_model_probe_for_request(
     request: Request | None,
     *,
     channel: ChannelConfig,
-    body: dict[str, Any],
+    body: dict[str, object],
     model_name: str,
     credential_id: str,
     test_mode: ModelTestMode,
@@ -260,7 +259,7 @@ async def _wait_for_request_disconnect(request: Request) -> None:
 async def _call_site_model_probe_channel(
     *,
     channel: ChannelConfig,
-    body: dict[str, Any],
+    body: dict[str, object],
     model_name: str,
     credential_id: str,
     test_mode: ModelTestMode,
@@ -406,7 +405,7 @@ async def _run_site_model_probe_request(
         )
 
 
-def _site_model_probe_body(payload: SiteModelTestRequest) -> dict[str, Any]:
+def _site_model_probe_body(payload: SiteModelTestRequest) -> dict[str, object]:
     text = "hi"
     if payload.protocol == ProtocolKind.OPENAI_CHAT:
         return {
@@ -492,12 +491,12 @@ def _site_model_probe_body(payload: SiteModelTestRequest) -> dict[str, Any]:
 
 def _apply_site_model_probe_param_override(
     channel: ChannelConfig,
-    body: dict[str, Any],
+    body: dict[str, object],
     payload: SiteModelTestRequest,
     global_config: UpstreamParamOverrideConfig | None,
     *,
     model_group_param_override: Sequence[ParamOverrideRule] = (),
-) -> dict[str, Any] | SiteModelTestResult:
+) -> dict[str, object] | SiteModelTestResult:
     prepared_body = apply_param_rules(
         body,
         param_rule_layers(

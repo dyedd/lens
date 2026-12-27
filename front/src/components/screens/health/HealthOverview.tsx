@@ -107,7 +107,9 @@ export function HealthOverview({
           <FilterPillGroup
             value={mode}
             ariaLabel={titleForLocale(locale, "观测维度", "Dimension")}
-            onValueChange={(value) => onModeChange(value as HealthMode)}
+            onValueChange={(value) => {
+              if (value === "model" || value === "channel") onModeChange(value);
+            }}
             options={[
               {
                 value: "model",

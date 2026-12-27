@@ -39,12 +39,8 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 include = ["lens_backend*"]
 
-[tool.setuptools.dynamic]
-version = {file = ["src/lens_backend/VERSION.txt"]}
-
 [tool.setuptools.package-data]
 lens_backend = [
-    "VERSION.txt",
     "alembic.ini",
     "alembic/README",
     "alembic/script.py.mako",

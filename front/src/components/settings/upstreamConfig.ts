@@ -15,9 +15,7 @@ import {
 } from "@/lib/upstreamRules";
 
 /** Parse a JSON object, returning null for invalid or non-object values. */
-export function parseJsonObject(
-  rawValue: string,
-): Record<string, unknown> | null {
+function parseJsonObject(rawValue: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(rawValue.trim());
     return isRecord(parsed) ? parsed : null;
@@ -26,16 +24,14 @@ export function parseJsonObject(
   }
 }
 
-type HeaderItem = HeaderRuleDraft;
+const EMPTY_HEADERS: HeaderRuleDraft[] = [EMPTY_HEADER_RULE];
 
-const EMPTY_HEADERS: HeaderItem[] = [EMPTY_HEADER_RULE];
-
-function parseHeaderRows(value: unknown): HeaderItem[] {
+function parseHeaderRows(value: unknown): HeaderRuleDraft[] {
   if (!Array.isArray(value)) return [...EMPTY_HEADERS];
   return headerRulesToDraft(value.filter(isHeaderRule));
 }
 
-function hasHeaderValueWithoutKey(headers: HeaderItem[]) {
+function hasHeaderValueWithoutKey(headers: HeaderRuleDraft[]) {
   return headers.some((header) => header.value.trim() && !header.key.trim());
 }
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from time import perf_counter
-from typing import Any
 
 from fastapi import HTTPException, Response
 from lens_gateway.converters import (
@@ -67,7 +66,7 @@ from lens_backend.upstream_request import UpstreamRequest
 @dataclass(slots=True, kw_only=True)
 class AttemptRequest:
     protocol: ProtocolKind
-    body: dict[str, Any]
+    body: dict[str, object]
     runtime: RuntimeSettings
     upstream_user_agent: str
     privacy: PrivacyContext
@@ -160,7 +159,7 @@ class _AttemptRun:
 @dataclass(slots=True, kw_only=True)
 class _PreparedAttempt:
     channel: ChannelConfig
-    upstream_body: dict[str, Any]
+    upstream_body: dict[str, object]
     upstream: UpstreamRequest
     body_bytes: bytes
     request_content: str | None
@@ -299,7 +298,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
             and request.privacy.mapping
         ):
             upstream_request_content = dump_log_json(
-                request.privacy.restore_for_log(upstream.json_body, channel.protocol)
+                request.privacy.restore(upstream.json_body, channel.protocol)
             )
     except UpstreamRequestError as exc:
         error_request_content = exc.request_content
@@ -309,7 +308,7 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
             and request.privacy.mapping
         ):
             error_request_content = dump_log_json(
-                request.privacy.restore_for_log(upstream_body, channel.protocol)
+                request.privacy.restore(upstream_body, channel.protocol)
             )
         return await _record_target_failure(
             run,
@@ -546,7 +545,7 @@ async def _finalize_stream_request(
     channel: ChannelConfig,
     fault_protocol: str,
     result: UpstreamResult,
-    attempts: list[dict[str, Any]],
+    attempts: list[dict[str, object]],
     target: RouteTarget,
     was_probe: bool,
 ) -> None:
@@ -671,7 +670,7 @@ async def _record_target_failure(
     run: _AttemptRun,
     exc: UpstreamRequestError,
     *,
-    upstream_body: dict[str, Any],
+    upstream_body: dict[str, object],
     request_content: str | None = None,
 ) -> Response | None:
     channel = run.target.channel

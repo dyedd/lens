@@ -25,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/Select";
-import type { ChannelProxyMode } from "@/lib/api/sites";
 import { mergeHeaderJson } from "./channelAdvancedJson";
 import type { FormState, Locale } from "./channelTypes";
 
@@ -98,9 +97,15 @@ export function ChannelAdvancedSection({ form, locale, setForm }: Props) {
             </Label>
             <Select
               value={form.proxy_mode}
-              onValueChange={(value) =>
-                patchForm({ proxy_mode: value as ChannelProxyMode })
-              }
+              onValueChange={(value) => {
+                if (
+                  value === "inherit" ||
+                  value === "direct" ||
+                  value === "custom"
+                ) {
+                  patchForm({ proxy_mode: value });
+                }
+              }}
             >
               <SelectTrigger>
                 <SelectValue />

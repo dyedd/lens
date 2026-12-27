@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from typing import Any
 
 from lens_gateway.converters import capabilities, repair
 from lens_gateway.converters.chat_response import (
@@ -44,7 +43,7 @@ _ORIGIN = ProtocolKind.OPENAI_CHAT
 _MAX_TOKEN_KEYS = ("max_completion_tokens", "max_tokens")
 
 
-def parse_chat_request(body: Mapping[str, Any]) -> UnifiedRequest:
+def parse_chat_request(body: Mapping[str, object]) -> UnifiedRequest:
     messages = body.get("messages")
     if not isinstance(messages, list):
         raise ValueError("Chat request messages must be an array")
@@ -84,8 +83,8 @@ def parse_chat_request(body: Mapping[str, Any]) -> UnifiedRequest:
     return request
 
 
-def build_chat_request(request: UnifiedRequest) -> dict[str, Any]:
-    messages: list[dict[str, Any]] = []
+def build_chat_request(request: UnifiedRequest) -> dict[str, object]:
+    messages: list[dict[str, object]] = []
     drops = capabilities.ContentDrops()
     if request.system:
         messages.append(
@@ -102,7 +101,7 @@ def build_chat_request(request: UnifiedRequest) -> dict[str, Any]:
         messages.extend(_message_to_chat(message, request=request, drops=drops))
     drops.raise_if_empty()
 
-    body: dict[str, Any] = dict(request.passthrough)
+    body: dict[str, object] = dict(request.passthrough)
     body["messages"] = messages
     body["model"] = request.model
     generation = request.generation
@@ -161,7 +160,7 @@ def build_chat_request(request: UnifiedRequest) -> dict[str, Any]:
     return body
 
 
-def parse_chat_response(body: Mapping[str, Any]) -> UnifiedResponse:
+def parse_chat_response(body: Mapping[str, object]) -> UnifiedResponse:
     choices = body.get("choices")
     if not isinstance(choices, list) or not choices:
         raise ValueError("Chat response must contain choices")
@@ -182,9 +181,9 @@ def parse_chat_response(body: Mapping[str, Any]) -> UnifiedResponse:
     return response
 
 
-def build_chat_response(response: UnifiedResponse) -> dict[str, Any]:
+def build_chat_response(response: UnifiedResponse) -> dict[str, object]:
     text_parts: list[str] = []
-    tool_calls: list[dict[str, Any]] = []
+    tool_calls: list[dict[str, object]] = []
     reasoning: list[str] = []
     for part in response.parts:
         if isinstance(part, TextPart):
@@ -200,7 +199,7 @@ def build_chat_response(response: UnifiedResponse) -> dict[str, Any]:
                 }
             )
 
-    message: dict[str, Any] = {"role": "assistant"}
+    message: dict[str, object] = {"role": "assistant"}
     content = "".join(text_parts)
     message["content"] = content or (None if tool_calls else "")
     if reasoning:
@@ -208,7 +207,7 @@ def build_chat_response(response: UnifiedResponse) -> dict[str, Any]:
     if tool_calls:
         message["tool_calls"] = tool_calls
 
-    body: dict[str, Any] = {
+    body: dict[str, object] = {
         "id": response.id,
         "object": "chat.completion",
         "model": response.model,
@@ -224,7 +223,7 @@ def build_chat_response(response: UnifiedResponse) -> dict[str, Any]:
     return body
 
 
-def _chat_generation_config(body: Mapping[str, Any]) -> GenerationConfig:
+def _chat_generation_config(body: Mapping[str, object]) -> GenerationConfig:
     config = GenerationConfig()
     for key in _MAX_TOKEN_KEYS:
         value = body.get(key)
@@ -237,7 +236,8 @@ def _chat_generation_config(body: Mapping[str, Any]) -> GenerationConfig:
     config.top_k = (
         top_k if isinstance(top_k, int) and not isinstance(top_k, bool) else None
     )
-    config.seed = body.get("seed") if isinstance(body.get("seed"), int) else None
+    seed = body.get("seed")
+    config.seed = seed if isinstance(seed, int) and not isinstance(seed, bool) else None
     config.presence_penalty = optional_float(body.get("presence_penalty"))
     config.frequency_penalty = optional_float(body.get("frequency_penalty"))
     stop = body.get("stop")
@@ -271,7 +271,7 @@ def _chat_generation_config(body: Mapping[str, Any]) -> GenerationConfig:
     return config
 
 
-def _chat_continuation(body: Mapping[str, Any]) -> Continuation:
+def _chat_continuation(body: Mapping[str, object]) -> Continuation:
     store = body.get("store")
     return Continuation(
         prompt_cache_key=_optional_string(body.get("prompt_cache_key")) or "",
@@ -283,8 +283,8 @@ def _chat_continuation(body: Mapping[str, Any]) -> Continuation:
     )
 
 
-def _chat_passthrough(body: Mapping[str, Any]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
+def _chat_passthrough(body: Mapping[str, object]) -> dict[str, object]:
+    result: dict[str, object] = {}
     for key in (
         "stream_options",
         "metadata",
@@ -301,7 +301,7 @@ def _chat_passthrough(body: Mapping[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _chat_message(message: Any) -> list[Message]:
+def _chat_message(message: object) -> list[Message]:
     if not isinstance(message, Mapping):
         raise ValueError("Chat request messages must contain objects")
     role = message.get("role")
@@ -344,7 +344,7 @@ def _chat_message(message: Any) -> list[Message]:
     ]
 
 
-def _chat_content_parts(content: Any) -> list[ContentPart]:
+def _chat_content_parts(content: object) -> list[ContentPart]:
     if content is None:
         return []
     if isinstance(content, str):
@@ -392,12 +392,12 @@ def _chat_content_parts(content: Any) -> list[ContentPart]:
     return parts
 
 
-def _cache_hint(part: Mapping[str, Any]) -> dict[str, Any] | None:
+def _cache_hint(part: Mapping[str, object]) -> dict[str, object] | None:
     """Carry a provider-specific breakpoint a Chat client may have attached."""
     return capabilities.normalize_cache_control(part.get("cache_control"))
 
 
-def _chat_audio_part(part: Mapping[str, Any]) -> AudioPart:
+def _chat_audio_part(part: Mapping[str, object]) -> AudioPart:
     audio = part.get("input_audio")
     if not isinstance(audio, Mapping):
         raise ValueError("Chat input_audio parts must contain an input_audio object")
@@ -411,7 +411,7 @@ def _chat_audio_part(part: Mapping[str, Any]) -> AudioPart:
     )
 
 
-def _chat_image_part(part: Mapping[str, Any]) -> ImagePart:
+def _chat_image_part(part: Mapping[str, object]) -> ImagePart:
     image_url = part.get("image_url")
     detail = ""
     if isinstance(image_url, Mapping):
@@ -427,7 +427,7 @@ def _chat_image_part(part: Mapping[str, Any]) -> ImagePart:
     return ImagePart(url=url, detail=detail)
 
 
-def _chat_file_part(part: Mapping[str, Any]) -> FilePart:
+def _chat_file_part(part: Mapping[str, object]) -> FilePart:
     file = part.get("file")
     if not isinstance(file, Mapping):
         raise ValueError("Chat file parts must contain a file object")
@@ -446,7 +446,7 @@ def _chat_file_part(part: Mapping[str, Any]) -> FilePart:
     return result
 
 
-def _chat_tool_output(content: Any) -> str:
+def _chat_tool_output(content: object) -> str:
     if isinstance(content, str):
         return content
     if content is None:
@@ -472,7 +472,7 @@ def _chat_tool_output(content: Any) -> str:
     return "".join(text_parts)
 
 
-def _chat_tool_calls(value: list[Any]) -> list[ToolCallPart]:
+def _chat_tool_calls(value: list[object]) -> list[ToolCallPart]:
     result: list[ToolCallPart] = []
     for tool_call in value:
         if not isinstance(tool_call, Mapping):
@@ -502,7 +502,7 @@ def _chat_tool_calls(value: list[Any]) -> list[ToolCallPart]:
     return result
 
 
-def _chat_tools(value: Any) -> list[ToolDefinition]:
+def _chat_tools(value: object) -> list[ToolDefinition]:
     if value is None:
         return []
     if not isinstance(value, list):
@@ -534,7 +534,7 @@ def _chat_tools(value: Any) -> list[ToolDefinition]:
     return result
 
 
-def _chat_tool_choice(value: Any) -> ToolChoice | None:
+def _chat_tool_choice(value: object) -> ToolChoice | None:
     if value is None:
         return None
     if isinstance(value, str):
@@ -554,7 +554,7 @@ def _chat_tool_choice(value: Any) -> ToolChoice | None:
     )
 
 
-def _chat_response_format(body: Mapping[str, Any]) -> ResponseFormat | None:
+def _chat_response_format(body: Mapping[str, object]) -> ResponseFormat | None:
     response_format = body.get("response_format")
     if not isinstance(response_format, Mapping):
         return None
@@ -582,7 +582,7 @@ def _chat_response_format(body: Mapping[str, Any]) -> ResponseFormat | None:
     )
 
 
-def _chat_reasoning_intent(body: Mapping[str, Any]) -> ReasoningIntent | None:
+def _chat_reasoning_intent(body: Mapping[str, object]) -> ReasoningIntent | None:
     effort = body.get("reasoning_effort")
     if not isinstance(effort, str) or not effort:
         return None
@@ -596,7 +596,7 @@ def _message_to_chat(
     *,
     request: UnifiedRequest,
     drops: capabilities.ContentDrops,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     if message.role == MessageRole.TOOL:
         return _tool_message_to_chat(message)
     if message.role == MessageRole.SYSTEM:
@@ -613,7 +613,7 @@ def _message_to_chat(
         return []
 
     content_parts: list[ContentPart] = []
-    tool_calls: list[dict[str, Any]] = []
+    tool_calls: list[dict[str, object]] = []
     reasoning_text: list[str] = []
     for part in message.parts:
         if isinstance(part, ReasoningPart):
@@ -641,7 +641,7 @@ def _message_to_chat(
             content_parts.append(part)
 
     content = _parts_to_chat_content(content_parts)
-    result: dict[str, Any] = {"role": message.role.value, "content": content}
+    result: dict[str, object] = {"role": message.role.value, "content": content}
     if reasoning_text and any(reasoning_text):
         result["reasoning_content"] = "".join(reasoning_text)
     if tool_calls:
@@ -655,14 +655,14 @@ def _message_to_chat(
     return [result]
 
 
-def _tool_message_to_chat(message: Message) -> list[dict[str, Any]]:
+def _tool_message_to_chat(message: Message) -> list[dict[str, object]]:
     """Emit one Chat tool message per result, hoisting media to a user turn.
 
     Chat tool messages carry text only, so images a tool returned are re-sent as
     a user turn instead of being flattened away.
     """
-    messages: list[dict[str, Any]] = []
-    media: list[dict[str, Any]] = []
+    messages: list[dict[str, object]] = []
+    media: list[dict[str, object]] = []
     for part in message.parts:
         if not isinstance(part, ToolResultPart):
             continue
@@ -704,9 +704,9 @@ def _server_tool_note(part: ServerToolPart) -> str:
     return f"[{label}] {detail}".strip()
 
 
-def _parts_to_chat_content(parts: list[ContentPart]) -> Any:
+def _parts_to_chat_content(parts: list[ContentPart]) -> object:
     text: list[str] = []
-    media: list[dict[str, Any]] = []
+    media: list[dict[str, object]] = []
     for part in parts:
         if isinstance(part, TextPart):
             text.append(part.text)
@@ -725,30 +725,30 @@ def _parts_to_chat_content(parts: list[ContentPart]) -> Any:
     return [*([text_part] if joined else []), *media]
 
 
-def _audio_to_chat(part: AudioPart) -> dict[str, Any]:
+def _audio_to_chat(part: AudioPart) -> dict[str, object]:
     if part.url:
         return {"type": "input_audio", "input_audio": {"url": part.url}}
-    audio: dict[str, Any] = {"data": part.data}
+    audio: dict[str, object] = {"data": part.data}
     if part.format:
         audio["format"] = part.format
     return {"type": "input_audio", "input_audio": audio}
 
 
-def _image_to_chat(part: ImagePart) -> dict[str, Any]:
+def _image_to_chat(part: ImagePart) -> dict[str, object]:
     if part.url:
         url = part.url
     elif part.data:
         url = f"data:{part.media_type};base64,{part.data}"
     else:
         raise ValueError("Unified image part must contain data or a URL")
-    image_url: dict[str, Any] = {"url": url}
+    image_url: dict[str, object] = {"url": url}
     if part.detail:
         image_url["detail"] = part.detail
     return {"type": "image_url", "image_url": image_url}
 
 
-def _file_to_chat(part: FilePart) -> dict[str, Any]:
-    file: dict[str, Any] = {}
+def _file_to_chat(part: FilePart) -> dict[str, object]:
+    file: dict[str, object] = {}
     for key, value in (
         ("file_id", part.file_id),
         ("file_data", part.data),
@@ -762,7 +762,7 @@ def _file_to_chat(part: FilePart) -> dict[str, Any]:
     return {"type": "file", "file": file}
 
 
-def _tool_to_chat(tool: ToolDefinition) -> dict[str, Any]:
+def _tool_to_chat(tool: ToolDefinition) -> dict[str, object]:
     name = capabilities.namespaced_name(tool.namespace, tool.name)
     if tool.kind is ToolKind.CUSTOM:
         description, parameters = capabilities.render_custom_tool(
@@ -776,7 +776,7 @@ def _tool_to_chat(tool: ToolDefinition) -> dict[str, Any]:
                 "parameters": parameters,
             },
         }
-    function: dict[str, Any] = {"name": name}
+    function: dict[str, object] = {"name": name}
     if tool.description:
         function["description"] = tool.description
     if tool.parameters is not None:
@@ -786,7 +786,7 @@ def _tool_to_chat(tool: ToolDefinition) -> dict[str, Any]:
     return {"type": "function", "function": function}
 
 
-def _tool_choice_to_chat(choice: ToolChoice) -> Any:
+def _tool_choice_to_chat(choice: ToolChoice) -> object:
     if choice.mode == ToolChoiceMode.FUNCTION:
         return {
             "type": "function",
@@ -799,10 +799,10 @@ def _tool_choice_to_chat(choice: ToolChoice) -> Any:
     return choice.mode.value
 
 
-def _response_format_to_chat(response_format: ResponseFormat) -> dict[str, Any]:
+def _response_format_to_chat(response_format: ResponseFormat) -> dict[str, object]:
     if response_format.kind != "json_schema":
         return {"type": response_format.kind or "text"}
-    json_schema: dict[str, Any] = {"name": response_format.name or "response"}
+    json_schema: dict[str, object] = {"name": response_format.name or "response"}
     if response_format.schema is not None:
         json_schema["schema"] = response_format.schema
     if response_format.strict is not None:
@@ -810,13 +810,13 @@ def _response_format_to_chat(response_format: ResponseFormat) -> dict[str, Any]:
     return {"type": "json_schema", "json_schema": json_schema}
 
 
-def _stream_includes_usage(value: Any) -> bool:
+def _stream_includes_usage(value: object) -> bool:
     if not isinstance(value, Mapping):
         return False
     return value.get("include_usage") is True
 
 
-def _chat_message_parts(message: Mapping[str, Any]) -> list[ContentPart]:
+def _chat_message_parts(message: Mapping[str, object]) -> list[ContentPart]:
     parts: list[ContentPart] = []
     content = message.get("content")
     if isinstance(content, str) and content:
@@ -832,9 +832,9 @@ def _chat_message_parts(message: Mapping[str, Any]) -> list[ContentPart]:
     return parts
 
 
-def _optional_string(value: Any) -> str | None:
+def _optional_string(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _optional_bool(value: Any) -> bool | None:
+def _optional_bool(value: object) -> bool | None:
     return value if isinstance(value, bool) else None

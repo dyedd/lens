@@ -193,7 +193,6 @@ class HealthTracker:
         policy = self._cooldowns.policy
         if (
             was_probe
-            or category is not ErrorCategory.RATE_LIMIT
             or policy.escalate_threshold <= 0
             or policy.escalate_window_seconds <= 0
         ):
@@ -597,9 +596,4 @@ def _configured_bindings(channel: ChannelConfig) -> set[tuple[str, str]]:
     if channel.models:
         return set()
     credentials = credential_ids or {""}
-    models = _configured_model_names(channel) or {""}
-    return {
-        (credential_id, model_name)
-        for credential_id in credentials
-        for model_name in models
-    }
+    return {(credential_id, "") for credential_id in credentials}

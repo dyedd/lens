@@ -4,14 +4,13 @@ from lens_gateway.core.urls import canonicalize_base_url
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule, ParamOverrideRule
 from lens_gateway.models.validation import StrictBaseModel
-from pydantic import Field, HttpUrl, field_validator, model_validator
+from pydantic import Field, HttpUrl, field_validator
 
 from lens_backend.models.sites import (
     SiteBaseUrlKind,
     SiteConfig,
     SiteTags,
     canonicalize_text_list,
-    parse_legacy_credential_scopes,
     require_non_empty_text,
 )
 
@@ -57,10 +56,6 @@ class SiteImportProtocolInput(StrictBaseModel):
 
 
 class SiteImportItem(StrictBaseModel):
-    _parse_legacy_scopes = model_validator(mode="before")(
-        lambda value: parse_legacy_credential_scopes(value, reference_field="ref")
-    )
-
     name: str
     enabled: bool
     supports_model_listing: bool = True
