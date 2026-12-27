@@ -69,6 +69,10 @@ from lens_backend.service.streaming.usage import (
     extract_response_usage,
     extract_stream_usage,
 )
+from lens_backend.service.upstream_gateway_probe import (
+    get_cached_gateway_probe,
+    schedule_gateway_probe,
+)
 from lens_backend.service.upstream_support import (
     format_http_response_error,
     format_transport_error,
@@ -708,6 +712,28 @@ async def _build_channel_result(
         raise
 
 
+def _apply_gateway_fallback(
+    attribution: UpstreamAttribution,
+    channel: ChannelConfig,
+    proxy_url: str | None,
+) -> None:
+    if attribution.upstream_gateway is not None:
+        return
+    base_url = str(channel.base_url)
+    cached_gateway = get_cached_gateway_probe(base_url, proxy_url)
+    if cached_gateway is not None:
+        attribution.set_gateway_fallback(cached_gateway, rank=25)
+        return
+    rate_sources = {
+        item.rate_source for item in channel.keys if item.rate_source != "none"
+    }
+    if rate_sources == {"sub2api"}:
+        attribution.set_gateway_fallback("Sub2API", rank=15)
+    elif rate_sources == {"newapi"}:
+        attribution.set_gateway_fallback("New-API", rank=15)
+    schedule_gateway_probe(base_url, proxy_url)
+
+
 async def execute_upstream_request(
     request: UpstreamExecutionRequest,
 ) -> UpstreamResult:
@@ -724,6 +750,7 @@ async def execute_upstream_request(
         )
         actual_host = response.url.host or context.channel.base_url.host or ""
         attribution.observe_endpoint(response.headers, actual_host)
+        _apply_gateway_fallback(attribution, context.channel, proxy_url)
         response.raise_for_status()
         result, response = await _build_channel_result(
             response,

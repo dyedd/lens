@@ -8,6 +8,7 @@ from lens_gateway.core.upstream_request import resolve_proxy_url
 from lens_backend.models.channels import EndpointProbeRequest, EndpointProbeResult
 from lens_backend.service.app_state import app_state
 from lens_backend.service.request_support import elapsed_ms
+from lens_backend.service.upstream_gateway_probe import schedule_gateway_probe
 from lens_backend.service.upstream_support import (
     default_lens_user_agent,
     format_transport_error,
@@ -44,6 +45,7 @@ async def probe_endpoint(payload: EndpointProbeRequest) -> EndpointProbeResult:
             transport_error = exc
             continue
         try:
+            schedule_gateway_probe(target_url, proxy_url)
             return EndpointProbeResult(
                 success=True,
                 status_code=response.status_code,
