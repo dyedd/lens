@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/dyedd/lens/releases"><img src="https://img.shields.io/github/v/release/dyedd/lens" alt="Latest release"></a>
+  <a href="https://pypi.org/project/lens-gateway/"><img src="https://img.shields.io/pypi/v/lens-gateway" alt="PyPI"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/github/license/dyedd/lens" alt="MIT License"></a>
   <a href="https://github.com/dyedd/lens/stargazers"><img src="https://img.shields.io/github/stars/dyedd/lens?style=flat" alt="GitHub stars"></a>
 </p>
@@ -61,6 +62,16 @@ docker compose exec app cat /app/data/admin-password
 Open `http://127.0.0.1:3000`, sign in as `admin` with the generated password, then change it under **Settings → General** and remove the initial password file.
 
 For 1Panel, PostgreSQL, Windows, upgrade, and security instructions, see the [Quick Start Guide](./docs/guide/quick-start.md).
+
+## Python package (lens-gateway)
+
+If you only need protocol conversion, routing and failover, health scoring, cooldown policies, privacy rules, and upstream rules in a Python project, install the standalone gateway engine [lens-gateway](https://pypi.org/project/lens-gateway/) (requires Python 3.14+):
+
+```bash
+pip install lens-gateway
+```
+
+The import name is `lens_gateway`. See [`packages/lens-gateway/README.md`](./packages/lens-gateway/README.md) for the full protocol matrix, module overview, and usage example.
 
 ## Documentation
 

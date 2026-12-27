@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/dyedd/lens/releases"><img src="https://img.shields.io/github/v/release/dyedd/lens" alt="最新版本"></a>
+  <a href="https://pypi.org/project/lens-gateway/"><img src="https://img.shields.io/pypi/v/lens-gateway" alt="PyPI 版本"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/github/license/dyedd/lens" alt="MIT 许可证"></a>
   <a href="https://github.com/dyedd/lens/stargazers"><img src="https://img.shields.io/github/stars/dyedd/lens?style=flat" alt="GitHub stars"></a>
 </p>
@@ -61,6 +62,16 @@ docker compose exec app cat /app/data/admin-password
 打开 `http://127.0.0.1:3000`，使用账号 `admin` 和生成的密码登录。首次登录后，请在 **设置 → 常规** 修改密码并删除初始密码文件。
 
 详细的 1Panel、PostgreSQL、Windows、升级和安全配置，请阅读[快速开始指南](./docs/guide/quick-start.md)。
+
+## Python 包（lens-gateway）
+
+仅需在 Python 项目中使用协议转换、路由与故障转移、健康评分、冷却、隐私规则和上游规则时，可直接安装独立网关引擎 [lens-gateway](https://pypi.org/project/lens-gateway/)（要求 Python 3.14+）：
+
+```bash
+pip install lens-gateway
+```
+
+导入名为 `lens_gateway`。详细协议支持列表、模块说明和调用示例见 [`packages/lens-gateway/README.md`](./packages/lens-gateway/README.md)。
 
 ## 文档
 
