@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lens_gateway.core.context_windows import coerce_context_window
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
+from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -141,12 +141,9 @@ def build_site_configs(rows: SiteRows) -> list[SiteConfig]:
     protocols_by_site: dict[str, list[SiteProtocolConfig]] = defaultdict(list)
     for row in rows.protocol_configs:
         models = models_by_protocol_config.get(row.id, [])
-        try:
-            configured_protocols = [
-                ProtocolKind(value) for value in json.loads(row.protocols_json)
-            ]
-        except TypeError, ValueError, json.JSONDecodeError:
-            configured_protocols = []
+        configured_protocols = load_json_column(
+            row.protocols_json, TypeAdapter(list[ProtocolKind]), "protocols_json"
+        )
         protocols_by_site[row.site_id].append(
             SiteProtocolConfig(
                 id=row.id,

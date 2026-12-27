@@ -4,7 +4,6 @@ import csv
 import io
 import json
 import re
-from typing import Any
 from urllib.parse import quote
 
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
@@ -109,7 +108,7 @@ def parse_ccload_sites(text: str) -> ParsedForeignSites:
     return parsed
 
 
-def _parse_urls(raw: Any) -> list[dict[str, Any]]:
+def _parse_urls(raw: object) -> list[dict[str, object]]:
     try:
         urls = json.loads(raw) if isinstance(raw, str) else None
     except json.JSONDecodeError:
@@ -126,7 +125,7 @@ def _parse_urls(raw: Any) -> list[dict[str, Any]]:
 def _build_site(
     name: str,
     row: dict[str, str],
-    urls: list[dict[str, Any]],
+    urls: list[dict[str, object]],
     api_keys: list[str],
     model_names: list[str],
     protocols: list[ProtocolKind],
@@ -167,7 +166,7 @@ def _build_site(
     )
 
 
-def _declared_protocols(urls: list[dict[str, Any]]) -> list[ProtocolKind]:
+def _declared_protocols(urls: list[dict[str, object]]) -> list[ProtocolKind]:
     declared: list[ProtocolKind] = []
     for url in urls:
         for entry in url.get("protocols") or []:
@@ -177,7 +176,7 @@ def _declared_protocols(urls: list[dict[str, Any]]) -> list[ProtocolKind]:
     return declared or list(_DEFAULT_PROTOCOLS)
 
 
-def _first_url_ref_for(urls: list[dict[str, Any]], protocol: ProtocolKind) -> str:
+def _first_url_ref_for(urls: list[dict[str, object]], protocol: ProtocolKind) -> str:
     for index, url in enumerate(urls):
         declared = {
             _URL_PROTOCOLS.get(str(entry).strip().lower())
@@ -188,13 +187,13 @@ def _first_url_ref_for(urls: list[dict[str, Any]], protocol: ProtocolKind) -> st
     return "u0"
 
 
-def _parse_bool(value: Any, default: bool) -> bool:
+def _parse_bool(value: object, default: bool) -> bool:
     if value is None or not str(value).strip():
         return default
     return str(value).strip().lower() in _TRUE_VALUES
 
 
-def parse_sub2api_sites(payload: dict[str, Any]) -> ParsedForeignSites:
+def parse_sub2api_sites(payload: dict[str, object]) -> ParsedForeignSites:
     """Convert a sub2api data export (accounts + proxies) into Lens sites."""
     parsed = ParsedForeignSites()
     proxies = _build_proxy_urls(payload.get("proxies"))
@@ -260,11 +259,11 @@ def parse_sub2api_sites(payload: dict[str, Any]) -> ParsedForeignSites:
     return parsed
 
 
-def _credential_text(value: Any) -> str:
+def _credential_text(value: object) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def _extract_api_key(account_type: str, credentials: dict[str, Any]) -> str:
+def _extract_api_key(account_type: str, credentials: dict[str, object]) -> str:
     if account_type == "setup-token":
         return _credential_text(
             credentials.get("token") or credentials.get("access_token")
@@ -284,7 +283,7 @@ def _protocol_config(protocol: ProtocolKind) -> SiteImportProtocolInput:
     )
 
 
-def _build_proxy_urls(proxies: Any) -> dict[str, str]:
+def _build_proxy_urls(proxies: object) -> dict[str, str]:
     urls: dict[str, str] = {}
     for proxy in as_rows(proxies):
         host = _credential_text(proxy.get("host"))

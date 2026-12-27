@@ -269,7 +269,7 @@ function DropdownMenuContent({
   );
 
   return (
-    <MenuCoordinatorContext.Provider value={coordinator}>
+    <MenuCoordinatorContext value={coordinator}>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
           data-slot="dropdown-menu-content"
@@ -290,7 +290,7 @@ function DropdownMenuContent({
           {...props}
         />
       </DropdownMenuPrimitive.Portal>
-    </MenuCoordinatorContext.Provider>
+    </MenuCoordinatorContext>
   );
 }
 
@@ -393,7 +393,7 @@ function DropdownMenuSub({
         : undefined;
 
   return (
-    <SubmenuIdContext.Provider value={id}>
+    <SubmenuIdContext value={id}>
       <DropdownMenuPrimitive.Sub
         data-slot="dropdown-menu-sub"
         open={resolvedOpen}
@@ -403,7 +403,7 @@ function DropdownMenuSub({
         }}
         {...props}
       />
-    </SubmenuIdContext.Provider>
+    </SubmenuIdContext>
   );
 }
 

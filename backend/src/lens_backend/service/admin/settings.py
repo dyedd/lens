@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from fastapi import Depends, Response
 from lens_gateway.core.privacy_rules import PrivacyError
@@ -24,6 +23,7 @@ from lens_backend.models.settings import (
     VersionCheckResult,
 )
 from lens_backend.persistence.editable_settings import canonicalize_editable_settings
+from lens_backend.persistence.entities import AdminUserEntity
 from lens_backend.persistence.settings_keys import (
     SETTING_LATEST_VERSION,
     SETTING_LATEST_VERSION_URL,
@@ -37,42 +37,40 @@ from lens_backend.service.privacy_context import PrivacyContext
 logger = logging.getLogger(__name__)
 
 
-async def list_settings(_: Any = Depends(get_current_admin)) -> list[SettingItem]:
+async def list_settings(
+    _: AdminUserEntity = Depends(get_current_admin),
+) -> list[SettingItem]:
     """List administrative settings."""
     return await app_state.settings_repo.list_editable_settings()
 
 
 async def update_settings(
-    payload: SettingsUpdate, _: Any = Depends(get_current_admin)
+    payload: SettingsUpdate, _: AdminUserEntity = Depends(get_current_admin)
 ) -> list[SettingItem]:
     """Canonicalize and persist administrative settings."""
     canonical_items = canonicalize_editable_settings(payload.items)
     current_time_zone = None
     next_time_zone = None
-    next_time_zone_value = None
     if any(item.key == SETTING_TIME_ZONE for item in canonical_items):
         runtime = await app_state.settings_repo.get_runtime_settings()
         current_time_zone = str(runtime["time_zone"])
     for item in canonical_items:
         if item.key == SETTING_TIME_ZONE:
-            time_zone = load_time_zone(item.value)
-            next_time_zone = time_zone.key
-            next_time_zone_value = time_zone
+            next_time_zone = load_time_zone(item.value)
     await app_state.settings_repo.upsert_settings(canonical_items)
     app_state.apply_router_settings(
         await app_state.settings_repo.get_runtime_settings()
     )
-    if next_time_zone is not None and next_time_zone != current_time_zone:
+    if next_time_zone is not None and next_time_zone.key != current_time_zone:
         await app_state.request_log_store.statistics.persist_request_log_stats(
             force=True
         )
-        if next_time_zone_value is not None:
-            await app_state.cronjob_runner.reschedule_cronjobs(next_time_zone_value)
+        await app_state.cronjob_runner.reschedule_cronjobs(next_time_zone)
     return await app_state.settings_repo.list_editable_settings()
 
 
 async def preview_privacy(
-    payload: PrivacyPreviewRequest, _: Any = Depends(get_current_admin)
+    payload: PrivacyPreviewRequest, _: AdminUserEntity = Depends(get_current_admin)
 ) -> PrivacyPreviewResponse:
     config = (
         payload.config
@@ -114,7 +112,7 @@ async def get_public_branding() -> PublicBranding:
     )
 
 
-async def get_app_info(_: Any = Depends(get_current_admin)) -> AppInfo:
+async def get_app_info(_: AdminUserEntity = Depends(get_current_admin)) -> AppInfo:
     """Return administrative application metadata and capabilities."""
     runtime = await app_state.settings_repo.get_runtime_settings()
     return AppInfo(
@@ -125,7 +123,9 @@ async def get_app_info(_: Any = Depends(get_current_admin)) -> AppInfo:
     )
 
 
-async def check_version(_: Any = Depends(get_current_admin)) -> VersionCheckResult:
+async def check_version(
+    _: AdminUserEntity = Depends(get_current_admin),
+) -> VersionCheckResult:
     """Return the latest stored application update status."""
     current_version = __version__
 
@@ -148,28 +148,30 @@ async def check_version(_: Any = Depends(get_current_admin)) -> VersionCheckResu
 
 
 async def list_gateway_api_keys(
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> list[GatewayApiKey]:
     """List gateway API keys."""
     return await app_state.gateway_api_key_repo.list_gateway_api_keys()
 
 
 async def create_gateway_api_key(
-    payload: GatewayApiKeyCreate, _: Any = Depends(get_current_admin)
+    payload: GatewayApiKeyCreate, _: AdminUserEntity = Depends(get_current_admin)
 ) -> GatewayApiKey:
     """Create a gateway API key."""
     return await app_state.gateway_api_key_repo.create_gateway_api_key(payload)
 
 
 async def update_gateway_api_key(
-    key_id: str, payload: GatewayApiKeyUpdate, _: Any = Depends(get_current_admin)
+    key_id: str,
+    payload: GatewayApiKeyUpdate,
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> GatewayApiKey:
     """Update a gateway API key."""
     return await app_state.gateway_api_key_repo.update_gateway_api_key(key_id, payload)
 
 
 async def delete_gateway_api_key(
-    key_id: str, _: Any = Depends(get_current_admin)
+    key_id: str, _: AdminUserEntity = Depends(get_current_admin)
 ) -> Response:
     """Delete a gateway API key."""
     await app_state.gateway_api_key_repo.delete_gateway_api_key(key_id)
@@ -177,7 +179,7 @@ async def delete_gateway_api_key(
 
 
 async def list_cronjobs(
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> list[CronjobItem]:
     """List registered cron jobs and their schedules."""
     return await app_state.cronjob_runner.ensure_and_list_cronjobs()
@@ -186,7 +188,7 @@ async def list_cronjobs(
 async def update_cronjob(
     task_id: str,
     payload: CronjobUpdate,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> CronjobItem:
     """Update a cron job schedule."""
     return await app_state.cronjob_runner.update_cronjob(
@@ -203,7 +205,7 @@ async def update_cronjob(
 
 async def run_cronjob(
     task_id: str,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> CronjobRunResult:
     """Run a cron job immediately."""
     task = await app_state.cronjob_runner.run_cronjob_now(task_id)

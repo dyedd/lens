@@ -6,7 +6,6 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Mapping
-from typing import Any
 
 from lens_gateway.converters.chat_response import (
     parse_chat_finish_reason,
@@ -34,7 +33,9 @@ from lens_gateway.converters.unified_stream import (
 )
 
 
-async def parse_chat_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator[Any]:
+async def parse_chat_stream(
+    raw_iterator: AsyncIterator[bytes],
+) -> AsyncIterator[object]:
     started = False
     text_index: int | None = None
     refusal_index: int | None = None
@@ -44,7 +45,7 @@ async def parse_chat_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator
     tool_blocks: dict[int, int] = {}
     announced: set[int] = set()
     finish_reason: str | None = None
-    usage: dict[str, Any] = {}
+    usage: dict[str, object] = {}
 
     def allocate() -> int:
         nonlocal next_index
@@ -139,7 +140,7 @@ async def parse_chat_stream(raw_iterator: AsyncIterator[bytes]) -> AsyncIterator
 
 
 async def serialize_chat_stream(
-    events: AsyncIterator[Any], original_model: str
+    events: AsyncIterator[object], original_model: str
 ) -> AsyncIterator[bytes]:
     stream_id = f"chatcmpl-{uuid.uuid4().hex[:24]}"
     created = int(time.time())
@@ -147,15 +148,15 @@ async def serialize_chat_stream(
     tool_calls: dict[int, ChatToolCall] = {}
     announced: set[int] = set()
     finish_reason = "stop"
-    usage: dict[str, Any] = {}
+    usage: dict[str, object] = {}
 
     def chunk(
-        delta: dict[str, Any],
+        delta: dict[str, object],
         *,
         finish: str | None = None,
         with_usage: bool = False,
     ) -> bytes:
-        payload: dict[str, Any] = {
+        payload: dict[str, object] = {
             "id": stream_id,
             "object": "chat.completion.chunk",
             "created": created,
@@ -199,8 +200,8 @@ async def serialize_chat_stream(
             call = tool_calls.get(event.index)
             if call is None:
                 raise ValueError("Chat tool call arguments arrived before its block")
-            function: dict[str, Any] = {"arguments": event.arguments}
-            delta: dict[str, Any] = {"function": function}
+            function: dict[str, object] = {"arguments": event.arguments}
+            delta: dict[str, object] = {"function": function}
             if event.index not in announced:
                 announced.add(event.index)
                 delta["id"] = call.call_id
@@ -252,7 +253,7 @@ async def serialize_chat_stream(
     yield b"data: [DONE]\n\n"
 
 
-def _chat_delta_reasoning(delta: Mapping[str, Any]) -> str | None:
+def _chat_delta_reasoning(delta: Mapping[str, object]) -> str | None:
     for key in ("reasoning_content", "reasoning"):
         value = delta.get(key)
         if isinstance(value, str):

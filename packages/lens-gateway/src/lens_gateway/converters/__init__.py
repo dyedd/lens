@@ -3,7 +3,6 @@
 import json
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import Any
 
 from lens_gateway.converters import capabilities
 from lens_gateway.converters.chat_stream import repair_chat_tool_call_stream
@@ -35,16 +34,16 @@ __all__ = [
 @dataclass(frozen=True, slots=True)
 class ConvertedRequest:
     generated_defaults: frozenset[str]
-    body: dict[str, Any]
+    body: dict[str, object]
     tool_mapping: dict[str, ToolDefinition]
 
 
 @dataclass(frozen=True, slots=True)
 class Spoke:
-    parse_request: Callable[[dict[str, Any]], UnifiedRequest]
-    build_request: Callable[[UnifiedRequest], dict[str, Any]]
-    parse_response: Callable[[dict[str, Any]], UnifiedResponse]
-    build_response: Callable[[UnifiedResponse], dict[str, Any]]
+    parse_request: Callable[[dict[str, object]], UnifiedRequest]
+    build_request: Callable[[UnifiedRequest], dict[str, object]]
+    parse_response: Callable[[dict[str, object]], UnifiedResponse]
+    build_response: Callable[[UnifiedResponse], dict[str, object]]
     parse_stream: Callable[[AsyncIterator[bytes]], AsyncIterator[StreamEvent]]
     build_stream: Callable[[AsyncIterator[StreamEvent], str], AsyncIterator[bytes]]
 
@@ -153,7 +152,7 @@ def _check_reachable(
 def convert_request(
     client_protocol: ProtocolKind,
     channel_protocol: ProtocolKind,
-    body: dict[str, Any],
+    body: dict[str, object],
     target_model: str | None = None,
     preserve_reasoning: bool = False,
 ) -> ConvertedRequest:
@@ -201,8 +200,8 @@ def convert_request(
 
 
 def strip_foreign_reasoning(
-    body: dict[str, Any], protocol: ProtocolKind, target_model: str
-) -> dict[str, Any]:
+    body: dict[str, object], protocol: ProtocolKind, target_model: str
+) -> dict[str, object]:
     if protocol is ProtocolKind.ANTHROPIC:
         return _strip_anthropic_thinking(body, target_model)
     if protocol is ProtocolKind.OPENAI_RESPONSES:
@@ -211,13 +210,13 @@ def strip_foreign_reasoning(
 
 
 def _strip_anthropic_thinking(
-    body: dict[str, Any], target_model: str
-) -> dict[str, Any]:
+    body: dict[str, object], target_model: str
+) -> dict[str, object]:
     messages = body.get("messages")
     if not isinstance(messages, list):
         return body
 
-    kept: list[Any] = []
+    kept: list[object] = []
     for message in messages:
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, list):
@@ -233,7 +232,7 @@ def _strip_anthropic_thinking(
     return {**body, "messages": kept}
 
 
-def _foreign_anthropic(block: Any, target_model: str) -> bool:
+def _foreign_anthropic(block: object, target_model: str) -> bool:
     if not isinstance(block, dict):
         return False
     field = {"thinking": "signature", "redacted_thinking": "data"}.get(
@@ -250,8 +249,8 @@ def _foreign_anthropic(block: Any, target_model: str) -> bool:
 
 
 def _strip_responses_reasoning(
-    body: dict[str, Any], target_model: str
-) -> dict[str, Any]:
+    body: dict[str, object], target_model: str
+) -> dict[str, object]:
     items = body.get("input")
     if not isinstance(items, list):
         return body
@@ -261,7 +260,7 @@ def _strip_responses_reasoning(
     }
 
 
-def _foreign_response(item: Any, target_model: str) -> bool:
+def _foreign_response(item: object, target_model: str) -> bool:
     if not isinstance(item, dict) or item.get("type") != "reasoning":
         return False
     value = item.get("encrypted_content")

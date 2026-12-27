@@ -60,9 +60,11 @@ export function ScheduleEditor({
     <div className="flex flex-wrap items-center justify-end gap-control">
       <Select
         value={draft.scheduleType}
-        onValueChange={(value) =>
-          onChange({ scheduleType: value as TaskDraft["scheduleType"] })
-        }
+        onValueChange={(value) => {
+          if (value === "interval" || value === "daily" || value === "weekly") {
+            onChange({ scheduleType: value });
+          }
+        }}
       >
         <SelectTrigger
           className="h-8 w-[5.5rem]"

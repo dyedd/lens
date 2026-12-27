@@ -1,6 +1,5 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 from urllib.parse import quote, urlsplit
 
 from fastapi import HTTPException
@@ -24,7 +23,7 @@ class UpstreamRequest:
     method: str
     url: str
     headers: dict[str, str]
-    json_body: dict[str, Any]
+    json_body: dict[str, object]
 
 
 _PROTOCOL_PATHS = {
@@ -85,7 +84,7 @@ _OPENAI_FORWARD_HEADERS = frozenset(
 
 def build_upstream_request(
     channel: ChannelConfig,
-    body: dict[str, Any],
+    body: dict[str, object],
     credential_id: str | None = None,
     user_agent: str | None = None,
     forwarded_headers: Mapping[str, str] | None = None,

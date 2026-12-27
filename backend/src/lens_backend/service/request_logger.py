@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind, RequestLogLifecycleStatus
@@ -33,7 +32,7 @@ class RequestLogger:
     protocol: ProtocolKind
     gateway_key: GatewayApiKey
     started_at: float
-    body: dict[str, Any]
+    body: dict[str, object]
     request_content: str | None
     attempts: list[AttemptLog]
     user_agent: str
@@ -129,8 +128,7 @@ class RequestLogger:
         user_agent: str,
         rate_multiplier: float | None,
     ) -> None:
-        if user_agent is not None:
-            self.user_agent = user_agent
+        self.user_agent = user_agent
         if rate_multiplier is not None:
             self.rate_multiplier = rate_multiplier
         await self._write(
@@ -158,8 +156,7 @@ class RequestLogger:
         user_agent: str,
         rate_multiplier: float | None,
     ) -> None:
-        if user_agent is not None:
-            self.user_agent = user_agent
+        self.user_agent = user_agent
         if rate_multiplier is not None:
             self.rate_multiplier = rate_multiplier
         await self._write(

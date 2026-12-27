@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any
 
 from lens_gateway.core.errors import RequestCancelledError
 from lens_gateway.models.channels import ChannelConfig
@@ -93,7 +92,7 @@ async def record_stream_request_log(
     log_ctx: RequestLogger,
     channel: ChannelConfig,
     result: UpstreamResult,
-    attempts: list[dict[str, Any]],
+    attempts: list[dict[str, object]],
     outcome: StreamLogOutcome,
 ) -> None:
     capture = result.stream_capture

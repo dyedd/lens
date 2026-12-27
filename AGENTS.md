@@ -2,14 +2,15 @@
 
 ## Project Overview
 
-Lens is a multi-provider LLM gateway for authentication, model-group routing, protocol conversion, upstream requests, failover, and request and usage logging. The repository is a Python 3.14+ uv workspace with four main components:
+Lens is a multi-provider LLM gateway for authentication, model-group routing, protocol conversion, upstream requests, failover, and request and usage logging. The repository is a Python 3.14+ uv workspace with four main components plus a top-level end-to-end test suite:
 
-- `packages/lens-gateway/`: the pure gateway engine Python package (distribution name `lens-gateway`, import name `lens_gateway`, package version read from `packages/lens-gateway/src/lens_gateway/VERSION.txt` and exposed as `lens_gateway.__version__`). It contains `core/` (`context_windows`, `cooldown_rules`, `errors`, `model_group_matching`, `model_group_status`, `model_name_parser`, `model_names`, `model_prices`, `model_protocols`, `privacy_builtin_scanners`, `privacy_rules`, `protocol_reachability`, `runtime_channel_ids`, `upstream_rules`, and `urls`), `models/` (`channels`, `health`, `model_groups`, `model_prices`, `privacy`, `protocols`, `site_model_test`, `sites`, `upstream_rules`, and `validation`), `converters/`, `router/`, `VERSION.txt`, and `__init__.py`. It has no database, ORM, persistence, Alembic migrations, CLI, or FastAPI dependency; its dependencies are only `httpx`, `pydantic`, and `regex`, and it contains no frontend assets. Only `lens-gateway` is intended for PyPI distribution; `backend/` and `front/` ship only in the container image.
-- `backend/`: the in-repository demo FastAPI backend and `lens` CLI (distribution `lens-backend`, import name `lens_backend`, application version read from `backend/src/lens_backend/VERSION.txt` and exposed as `lens_backend.__version__`, source under `backend/src/lens_backend`, tests under `backend/tests`). It depends on `lens-gateway` for converters, router, and pure models, and contains persistence and database access (`persistence/`, `core/{auth,config,db,time_zone,user_agents}.py`, `models/{auth,backups,cronjobs,gateway_keys,overview,request_logs,settings,site_import}.py`), the Alembic environment and migrations (`alembic.ini`, `alembic/`, `migrations.py`, with revisions under `backend/src/lens_backend/alembic/versions/`; historical migrations import `lens_gateway` directly), `api/`, `service/`, `upstream_request.py`, `cronjob_runner.py`, `cli.py`, `main.py`, and `VERSION.txt`. The CLI provides `serve`, `dev`, `migrate`, `setup`, `seed-admin`, and `db upgrade|downgrade|revision|current|history|stamp|check`. The backend API, version check, backup export, and User-Agent use the `lens_backend` application version. It is not published to PyPI.
+- `packages/lens-gateway/`: the pure gateway engine Python package (distribution name `lens-gateway`, import name `lens_gateway`, version read at build time from root `VERSION.txt` via `setup.py` and exposed at runtime via `importlib.metadata.version("lens-gateway")`). It contains `core/` (`context_windows`, `cooldown_rules`, `errors`, `model_group_matching`, `model_group_status`, `model_name_parser`, `model_names`, `model_prices`, `model_protocols`, `privacy_builtin_scanners`, `privacy_rules`, `protocol_reachability`, `runtime_channel_ids`, `upstream_rules`, and `urls`), `models/` (`channels`, `health`, `model_groups`, `model_prices`, `privacy`, `protocols`, `site_model_test`, `sites`, `upstream_rules`, and `validation`), `converters/`, `router/`, and `__init__.py`. It has no database, ORM, persistence, Alembic migrations, CLI, or FastAPI dependency; its dependencies are only `httpx`, `pydantic`, and `regex`, and it contains no frontend assets. Only `lens-gateway` is intended for PyPI distribution; `backend/` and `front/` ship only in the container image.
+- `backend/`: the in-repository demo FastAPI backend and `lens` CLI (distribution `lens-backend`, import name `lens_backend`, version read at build time from root `VERSION.txt` via `setup.py` and exposed at runtime via `importlib.metadata.version("lens-backend")`, source under `backend/src/lens_backend`). It depends on `lens-gateway` for converters, router, and pure models, and contains persistence and database access (`persistence/`, `core/{auth,config,db,time_zone,user_agents}.py`, `models/{auth,backups,cronjobs,gateway_keys,overview,request_logs,settings,site_import}.py`), the Alembic environment and migrations (`alembic.ini`, `alembic/`, `migrations.py`, with revisions under `backend/src/lens_backend/alembic/versions/`; historical migrations import `lens_gateway` directly), `api/`, `service/`, `upstream_request.py`, `cronjob_runner.py`, `cli.py`, and `main.py`. The CLI provides `serve`, `dev`, `migrate`, `setup`, `seed-admin`, and `db upgrade|downgrade|revision|current|history|stamp|check`. The backend API, version check, backup export, and User-Agent use the `lens_backend` application version. It is not published to PyPI.
 - `front/`: the React console, built into `front/dist`. It is not published and ships only in the container image.
 - `docs/`: the VitePress documentation site.
+- `tests/`: the repository-level end-to-end (E2E) user-journey test suite covering `packages/lens-gateway`, `backend/`, and built `front/dist` together.
 
-The `front/` console and `docs/` site use pnpm. Both Python packages derive their build version from their own `VERSION.txt`. `scripts/bump_version.py` increments the unified Release version in `VERSION.txt` and synchronizes `backend/src/lens_backend/VERSION.txt` and `docs/public/version.txt`; only when `--package-changed` is passed does it also update `packages/lens-gateway/src/lens_gateway/VERSION.txt`. `release.yml` compares `packages/lens-gateway` between the latest `v*` tag and `HEAD` to decide whether to pass `--package-changed`: changes limited to `front/` or `backend/` bump the application version, container image, and GitHub Release while the `lens-gateway` package version stays unchanged, and changes to `packages/lens-gateway` bump both to the same version. The bump step outputs `package_changed` and `package_version` for the conditional PyPI publish job.
+The `front/` console, `docs/` site, and root tooling (`package.json`) use pnpm. Repository root `VERSION.txt` is the single version source for both Python packages and releases. `packages/lens-gateway/setup.py` and `backend/setup.py` read `VERSION.txt` at build time (falling back to `PKG-INFO` inside unpacked sdists), and `lens_gateway.__version__` / `lens_backend.__version__` read installed package metadata via `importlib.metadata.version`. `scripts/bump_version.py` updates only root `VERSION.txt`. `release.yml` runs on manual dispatch from `main` (no schedule or dry-run) and compares `packages/lens-gateway` between the latest `v*` tag and `HEAD` to decide `package_changed` for the conditional PyPI publish job.
 
 See the [development setup](docs/development/setup.md), [quick start](docs/guide/quick-start.md), and [configuration reference](docs/reference/configuration.md) for local setup and operation.
 
@@ -31,14 +32,14 @@ Check that wheel and source archive URLs in `uv.lock` use `pypi.org` or `files.p
 Check Python syntax across the workspace:
 
 ```bash
-uv run --no-sync python -m compileall -q packages/lens-gateway/src backend/src backend/tests scripts
+uv run --no-sync python -m compileall -q packages/lens-gateway/src backend/src tests scripts
 ```
 
 Check backend formatting and lint with the CI paths:
 
 ```bash
-uv run --no-sync ruff check packages/lens-gateway backend scripts
-uv run --no-sync ruff format --check packages/lens-gateway backend scripts
+uv run --no-sync ruff check packages/lens-gateway backend tests scripts
+uv run --no-sync ruff format --check packages/lens-gateway backend tests scripts
 ```
 
 The root `pyproject.toml` defines the uv workspace (`packages/lens-gateway` and `backend`), the `dev` dependency group, and the Ruff (`target-version = "py314"`) and pytest configuration.
@@ -66,46 +67,25 @@ pnpm build
 
 Follow the [backend coding style](.agents/BACKEND-CODING-STYLE.md) for Python and the [frontend coding style](.agents/FRONTEND-CODING-STYLE.md) for TypeScript and React. Follow [DESIGN.md](.agents/DESIGN.md) for frontend visual decisions.
 
-Format and lint only the changed backend files:
-
-```bash
-uv run --no-sync ruff format <paths>
-uv run --no-sync ruff check --fix <paths>
-```
-
-Format and lint changed frontend files from `front/`:
-
-```bash
-pnpm exec biome check --write <paths>
-```
-
 ## Testing Instructions
 
-Add tests only when requested, required by repository guidance, or needed to verify specific behavior that existing tests do not cover. Run relevant existing tests and checks, and verify that the requested behavior works as intended.
+This repository uses end-to-end (E2E) user-journey tests under `tests/` as the sole test suite covering `packages/lens-gateway`, `backend/`, and `front/dist` together.
 
-Choose the applicable commands below according to the changed component.
+- **CI runs E2E automatically**: `.github/workflows/build.yml` builds `front/dist` and runs `tests/` serially on push, pull request, and release.
+- **Routine development skips new tests and local E2E**: Do not create new test files, unit tests, mock-heavy in-process API tests, source-inspection tests, or one-off verification scripts for routine changes. Rely on static checks (`compileall`, `ruff`, `biome`, `pnpm build`) and direct logic review unless the user explicitly asks to run or update E2E tests, or the change modifies `tests/` itself.
+- Obtain user approval before changing existing tests or checks.
 
-### Backend HTTP tests
+### End-to-End Gateway Journey (Workflow / On Request)
 
-- Put API tests in `backend/tests/api/test_<area>_api.py` and send requests through the `client` fixture so they exercise the actual routes and middleware.
-- Prioritize successful workflows through core endpoints. An admin CRUD test may cover listing, creation, retrieval, update, and deletion. Test gateway requests and responses through the corresponding public protocol endpoints.
-- Prepare state through public endpoints or shared fixtures from `backend/tests/conftest.py`. Reuse `admin_headers`, `create_site`, `create_model_group`, `create_gateway_key`, and `create_site_group_and_key`.
-- Use the temporary SQLite database provided by `app_state`. Its default setup skips the application lifespan. Follow `backend/tests/api/test_lifecycle_api.py` when a test needs real startup or shutdown behavior.
-- Mock upstream I/O at `lens_backend.service.proxy.proxy_upstream._send_upstream` for proxy-flow tests. Return an HTTP response or stream so authentication, routing, protocol conversion, and request logging remain in the tested path. Mock `lens_backend.service.proxy_routes.proxy_protocol` when testing protocol-endpoint dispatch alone.
+When running E2E explicitly or modifying `tests/`, run against a built console (`front/dist`), a fresh migrated SQLite database, a real Lens CLI process, and a loopback HTTP upstream. Configure Lens through public APIs. Verify authentication, routing, usage, logs, backup export, and reuse of the original gateway key after restarting on the same database. Keep Lens internals intact. Fail on missing assets or startup errors. For console interaction changes, exercise the affected flow in a browser and report what was observed.
+
+Build the console from `front/` if `front/dist` is missing or stale, then run the suite serially from the repository root:
+
+```bash
+uv run --no-sync python -m pytest tests -q --confcutdir=tests
+```
 
 For documentation-only changes, verify local links.
-
-Run the backend API suite from the repository root:
-
-```bash
-uv run --no-sync python -m pytest backend/tests/api -q --confcutdir=backend/tests -n auto --dist worksteal
-```
-
-Run one API test module during focused debugging:
-
-```bash
-uv run --no-sync python -m pytest backend/tests/api/test_<area>_api.py -q --confcutdir=backend/tests
-```
 
 For database migration changes, set `LENS_DATABASE_URL` to an isolated test database before running migration checks:
 

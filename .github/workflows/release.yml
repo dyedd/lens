@@ -1,14 +1,7 @@
 name: Release
 
 on:
-  schedule:
-    - cron: "0 3 * * *"
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: 只预演，不升版本、不建镜像、不发 release
-        type: boolean
-        default: true
 
 concurrency:
   group: release
@@ -27,7 +20,6 @@ jobs:
       contents: write
     outputs:
       released: ${{ steps.gate.outputs.released }}
-      dry_run: ${{ inputs.dry_run }}
       version: ${{ steps.bump.outputs.version }}
       tag: ${{ steps.bump.outputs.tag }}
       major_minor: ${{ steps.bump.outputs.major_minor }}
@@ -42,11 +34,9 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Check commit threshold
+      - name: Check pending commits
         id: gate
         shell: bash
-        env:
-          MIN_COMMITS: ${{ github.event_name == 'schedule' && '5' || '1' }}
         run: |
           set -euo pipefail
 
@@ -72,7 +62,7 @@ jobs:
           count="$(git rev-list --count "$range" -- . \
             ':(exclude)docs/**' ':(exclude)*.md' ':(exclude)screenshots/**' \
             ':(exclude).github/workflows/docs.yml')"
-          echo "自 ${last_tag:-仓库起点} 以来共 ${count} 个应用提交，发版门槛 ${MIN_COMMITS} 个"
+          echo "自 ${last_tag:-仓库起点} 以来共 ${count} 个应用提交"
 
           if [ "$count" -eq 0 ]; then
             echo "没有新的应用提交，跳过发版"
@@ -80,62 +70,11 @@ jobs:
             exit 0
           fi
 
-          if [ "$count" -lt "$MIN_COMMITS" ]; then
-            echo "提交数未达门槛 ${MIN_COMMITS} 个，跳过发版"
-            echo "released=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           echo "released=true" >> "$GITHUB_OUTPUT"
-
-      - name: Preview release
-        if: steps.gate.outputs.released == 'true' && inputs.dry_run
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # 与实际发版保持同一份代码，避免 checkout 快照落后于 main。
-          git fetch origin main --tags --force
-          git reset --hard origin/main
-
-          latest_reachable_tag() {
-            local tag
-            while IFS= read -r tag; do
-              if git merge-base --is-ancestor "$tag" origin/main; then
-                printf '%s\n' "$tag"
-                return 0
-              fi
-            done < <(git for-each-ref --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
-          }
-
-          last_tag="$(latest_reachable_tag)"
-          if [ -n "$last_tag" ]; then
-            base_version="${last_tag#v}"
-          else
-            base_version="0.0.0"
-          fi
-
-          if [ -n "$last_tag" ] && git diff --quiet "$last_tag" HEAD -- packages/lens-gateway; then
-            package_changed=false
-          else
-            package_changed=true
-          fi
-          if [ "$package_changed" = "true" ]; then
-            version="$(python3 scripts/bump_version.py --base-version "$base_version" --package-changed --dry-run)"
-            package_preview="将同步更新 lens-gateway 包版本"
-          else
-            version="$(python3 scripts/bump_version.py --base-version "$base_version" --dry-run)"
-            package_preview="lens-gateway 无变更，保持包版本 $(tr -d '[:space:]' < packages/lens-gateway/src/lens_gateway/VERSION.txt)"
-          fi
-          echo "预览：将于 v${version} 发版，并同步应用与文档版本文件"
-          echo "预览：${package_preview}"
-          echo "预览：镜像标签 latest、dev、v${version}、${version}、${version%.*}"
-
-          echo "预览模式，未改版本号、未建镜像、未发 release"
 
       - name: Bump version
         id: bump
-        if: steps.gate.outputs.released == 'true' && !inputs.dry_run
+        if: steps.gate.outputs.released == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -162,22 +101,20 @@ jobs:
 
           if [ -n "$last_tag" ] && git diff --quiet "$last_tag" HEAD -- packages/lens-gateway; then
             package_changed=false
-            version="$(python3 scripts/bump_version.py --base-version "$base_version")"
           else
             package_changed=true
-            version="$(python3 scripts/bump_version.py --base-version "$base_version" --package-changed)"
           fi
+          version="$(python3 scripts/bump_version.py --base-version "$base_version")"
 
-          if ! git diff --quiet -- VERSION.txt backend/src/lens_backend/VERSION.txt packages/lens-gateway/src/lens_gateway/VERSION.txt docs/public/version.txt; then
+          if ! git diff --quiet -- VERSION.txt; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add VERSION.txt backend/src/lens_backend/VERSION.txt packages/lens-gateway/src/lens_gateway/VERSION.txt docs/public/version.txt
+            git add VERSION.txt
             git commit -m "chore: 更新版本号至 ${version}"
             git push origin HEAD:refs/heads/main
           fi
 
           sha="$(git rev-parse HEAD)"
-          package_version="$(tr -d '[:space:]' < packages/lens-gateway/src/lens_gateway/VERSION.txt)"
 
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"
@@ -185,12 +122,12 @@ jobs:
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${sha:0:7}" >> "$GITHUB_OUTPUT"
           echo "package_changed=${package_changed}" >> "$GITHUB_OUTPUT"
-          echo "package_version=${package_version}" >> "$GITHUB_OUTPUT"
+          echo "package_version=${version}" >> "$GITHUB_OUTPUT"
 
   containers:
     name: Build release image
     needs: prepare
-    if: needs.prepare.outputs.released == 'true' && needs.prepare.outputs.dry_run != 'true'
+    if: needs.prepare.outputs.released == 'true'
     permissions:
       contents: read
       packages: write
@@ -210,7 +147,7 @@ jobs:
   publish:
     name: Publish release
     needs: [prepare, containers]
-    if: needs.prepare.outputs.released == 'true' && needs.prepare.outputs.dry_run != 'true'
+    if: needs.prepare.outputs.released == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -420,7 +357,7 @@ jobs:
   pypi:
     name: Publish lens-gateway to PyPI
     needs: [prepare, containers, publish]
-    if: needs.prepare.outputs.released == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.prepare.outputs.package_changed == 'true' && needs.publish.result == 'success'
+    if: needs.prepare.outputs.released == 'true' && needs.prepare.outputs.package_changed == 'true' && needs.publish.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -1,6 +1,6 @@
 import type { BatchModelTestRow } from "@/components/model-test/batchModelTestSession";
+import type { ModelTestMode } from "@/lib/api/groups";
 import type { ProtocolKind } from "@/lib/api/protocols";
-import type { ModelTestMode } from "@/lib/api/sites";
 import type { Locale } from "@/lib/I18nContext";
 import { ModelTestDialog } from "./ModelTestDialog";
 

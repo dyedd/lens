@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
 import { useAppTimeZone } from "@/hooks/useAppTimeZone";
-import { apiRequest } from "@/lib/api/client";
+import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
 import type { ModelGroupMemberChange } from "@/lib/api/groups";
 import type { ChannelModelSyncResponse } from "@/lib/api/sites";
 import { formatLogDateTime } from "@/lib/datetime";
@@ -99,10 +99,7 @@ function buildRunSections(
   return sections.filter((section) => section.lines.length);
 }
 
-export function formatRunSummary(
-  run: ChannelModelSyncResponse,
-  locale: Locale,
-) {
+function formatRunSummary(run: ChannelModelSyncResponse, locale: Locale) {
   const isZh = locale === "zh-CN";
   const removedModels = new Set(run.items.flatMap((item) => item.missing)).size;
   const joinedMembers = run.groups.added.length;
@@ -162,7 +159,10 @@ export function ModelSyncRunsSheet({
           ) : runsQuery.isError ? (
             <Alert variant="destructive">
               <AlertDescription>
-                {isZh ? "同步记录加载失败" : "Failed to load sync history"}
+                {getApiErrorMessage(
+                  runsQuery.error,
+                  isZh ? "同步记录加载失败" : "Failed to load sync history",
+                )}
               </AlertDescription>
             </Alert>
           ) : !runs.length ? (

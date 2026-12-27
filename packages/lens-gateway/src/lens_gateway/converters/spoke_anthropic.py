@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping
-from typing import Any
 
 from lens_gateway.converters import capabilities, repair
 from lens_gateway.converters.responses_common import is_reasoning_envelope
@@ -50,13 +49,13 @@ _ORIGIN = ProtocolKind.ANTHROPIC
 DEFAULT_MAX_TOKENS = 4096
 
 
-def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
+def build_anthropic_request(request: UnifiedRequest) -> dict[str, object]:
     for message in request.messages:
         capabilities.sink_message_breakpoint(message)
     capabilities.apply_cache_budget(request)
 
-    messages: list[dict[str, Any]] = []
-    pending_results: list[dict[str, Any]] = []
+    messages: list[dict[str, object]] = []
+    pending_results: list[dict[str, object]] = []
     drops = capabilities.ContentDrops()
     for message in repair.repair_history(list(request.messages)):
         if message.role == MessageRole.TOOL:
@@ -96,7 +95,7 @@ def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
         messages.append({"role": "user", "content": pending_results})
     drops.raise_if_empty()
 
-    body: dict[str, Any] = dict(request.passthrough)
+    body: dict[str, object] = dict(request.passthrough)
     body["model"] = request.model
     body["max_tokens"] = (
         request.generation.max_output_tokens
@@ -146,7 +145,7 @@ def build_anthropic_request(request: UnifiedRequest) -> dict[str, Any]:
     return body
 
 
-def parse_anthropic_request(body: Mapping[str, Any]) -> UnifiedRequest:
+def parse_anthropic_request(body: Mapping[str, object]) -> UnifiedRequest:
     request = UnifiedRequest(model=text_value(body.get("model")))
     request.stream = body.get("stream") is True
     request.generation.max_output_tokens = optional_int(body.get("max_tokens"))
@@ -189,7 +188,7 @@ def parse_anthropic_request(body: Mapping[str, Any]) -> UnifiedRequest:
     return request
 
 
-def _anthropic_system_parts(value: Any) -> list[ContentPart]:
+def _anthropic_system_parts(value: object) -> list[ContentPart]:
     if value is None:
         return []
     if isinstance(value, str):
@@ -216,7 +215,7 @@ def _anthropic_system_parts(value: Any) -> list[ContentPart]:
     return parts
 
 
-def _anthropic_message(value: Any) -> list[Message]:
+def _anthropic_message(value: object) -> list[Message]:
     if not isinstance(value, Mapping):
         raise ValueError("Anthropic messages must contain objects")
     role = value.get("role")
@@ -236,7 +235,7 @@ def _anthropic_message(value: Any) -> list[Message]:
 
     media: list[ContentPart] = []
     texts: list[str] = []
-    text_cache: dict[str, Any] | None = None
+    text_cache: dict[str, object] | None = None
     thinking: list[ReasoningPart] = []
     tool_calls: list[ContentPart] = []
     tool_results: list[ContentPart] = []
@@ -354,7 +353,7 @@ def _anthropic_message(value: Any) -> list[Message]:
 
 
 def _attach_server_result(
-    parts: list[ServerToolPart], block: Mapping[str, Any], block_type: str
+    parts: list[ServerToolPart], block: Mapping[str, object], block_type: str
 ) -> None:
     call_id = text_value(block.get("tool_use_id"))
     output: list[ContentPart] = []
@@ -397,7 +396,7 @@ def _attach_server_result(
     )
 
 
-def _anthropic_media(block: Mapping[str, Any]) -> ContentPart:
+def _anthropic_media(block: Mapping[str, object]) -> ContentPart:
     source = block.get("source")
     if not isinstance(source, Mapping):
         raise ValueError("Anthropic media must contain a source object")
@@ -482,7 +481,7 @@ def _anthropic_media(block: Mapping[str, Any]) -> ContentPart:
     raise ValueError("Unsupported Anthropic document source type")
 
 
-def _anthropic_tool_result(block: Mapping[str, Any]) -> ToolResultPart:
+def _anthropic_tool_result(block: Mapping[str, object]) -> ToolResultPart:
     """Anthropic tool results can include inline images and documents."""
     content = block.get("content")
     texts: list[str] = []
@@ -520,7 +519,7 @@ def _anthropic_tool_result(block: Mapping[str, Any]) -> ToolResultPart:
 
 
 def _anthropic_tools(
-    value: Any,
+    value: object,
 ) -> tuple[list[ToolDefinition], list[ServerToolDefinition]]:
     if value is None:
         return [], []
@@ -583,7 +582,7 @@ def _anthropic_server_tool_kind(tool_type: str) -> ServerToolKind:
     return ServerToolKind.OTHER
 
 
-def _anthropic_tool_choice(value: Any) -> ToolChoice | None:
+def _anthropic_tool_choice(value: object) -> ToolChoice | None:
     if value is None:
         return None
     if not isinstance(value, Mapping):
@@ -610,14 +609,14 @@ def _anthropic_tool_choice(value: Any) -> ToolChoice | None:
     raise ValueError("Unsupported Anthropic tool_choice type")
 
 
-def build_anthropic_response(response: UnifiedResponse) -> dict[str, Any]:
-    content: list[dict[str, Any]] = []
+def build_anthropic_response(response: UnifiedResponse) -> dict[str, object]:
+    content: list[dict[str, object]] = []
     for part in response.parts:
         if isinstance(part, ReasoningPart):
             content.append(_reasoning_to_anthropic(part))
         elif isinstance(part, TextPart):
             if part.text:
-                block: dict[str, Any] = {"type": "text", "text": part.text}
+                block: dict[str, object] = {"type": "text", "text": part.text}
                 if part.citations:
                     block["citations"] = [
                         _citation_to_anthropic(citation) for citation in part.citations
@@ -643,10 +642,10 @@ def build_anthropic_response(response: UnifiedResponse) -> dict[str, Any]:
     }
 
 
-def _citation_to_anthropic(citation: Citation) -> dict[str, Any]:
+def _citation_to_anthropic(citation: Citation) -> dict[str, object]:
     if citation.raw:
         return dict(citation.raw)
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "type": "web_search_result_location",
         "url": citation.url,
         "title": citation.title or citation.url,
@@ -659,7 +658,7 @@ def _citation_to_anthropic(citation: Citation) -> dict[str, Any]:
     return result
 
 
-def parse_anthropic_response(body: Mapping[str, Any]) -> UnifiedResponse:
+def parse_anthropic_response(body: Mapping[str, object]) -> UnifiedResponse:
     content = body.get("content")
     if not isinstance(content, list):
         raise ValueError("Anthropic response must contain content")
@@ -678,7 +677,7 @@ def _message_to_anthropic(
     *,
     request: UnifiedRequest,
     drops: capabilities.ContentDrops | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     content = _parts_to_anthropic_content(
         list(message.parts),
         role=message.role,
@@ -694,17 +693,17 @@ def _parts_to_anthropic_content(
     role: MessageRole,
     replay_reasoning: bool = False,
     drops: capabilities.ContentDrops | None = None,
-) -> str | list[dict[str, Any]]:
-    text_blocks: list[dict[str, Any]] = []
-    media_blocks: list[dict[str, Any]] = []
-    call_blocks: list[dict[str, Any]] = []
-    result_blocks: list[dict[str, Any]] = []
-    server_blocks: list[dict[str, Any]] = []
-    thinking_blocks: list[dict[str, Any]] = []
+) -> str | list[dict[str, object]]:
+    text_blocks: list[dict[str, object]] = []
+    media_blocks: list[dict[str, object]] = []
+    call_blocks: list[dict[str, object]] = []
+    result_blocks: list[dict[str, object]] = []
+    server_blocks: list[dict[str, object]] = []
+    thinking_blocks: list[dict[str, object]] = []
     dropped = False
     for part in parts:
         if isinstance(part, TextPart):
-            block: dict[str, Any] = {"type": "text", "text": part.text}
+            block: dict[str, object] = {"type": "text", "text": part.text}
             _attach_cache(block, part.cache_control)
             text_blocks.append(block)
         elif isinstance(part, ImagePart | FilePart):
@@ -747,12 +746,14 @@ def _parts_to_anthropic_content(
     return blocks
 
 
-def _attach_cache(block: dict[str, Any], cache_control: dict[str, Any] | None) -> None:
+def _attach_cache(
+    block: dict[str, object], cache_control: dict[str, object] | None
+) -> None:
     if cache_control is not None:
         block["cache_control"] = cache_control
 
 
-def _server_tool_to_anthropic(part: ServerToolPart) -> list[dict[str, Any]]:
+def _server_tool_to_anthropic(part: ServerToolPart) -> list[dict[str, object]]:
     kind = part.kind.value
     if not part.call_id:
         text = _server_output_text(part)
@@ -762,7 +763,7 @@ def _server_tool_to_anthropic(part: ServerToolPart) -> list[dict[str, Any]]:
         tool_input = json.loads(part.arguments) if part.arguments else {}
     except ValueError:
         tool_input = {}
-    blocks: list[dict[str, Any]] = [
+    blocks: list[dict[str, object]] = [
         {
             "type": "server_tool_use",
             "id": part.call_id,
@@ -782,8 +783,8 @@ def _server_tool_to_anthropic(part: ServerToolPart) -> list[dict[str, Any]]:
     return blocks
 
 
-def _server_result_content(part: ServerToolPart) -> list[dict[str, Any]]:
-    content: list[dict[str, Any]] = []
+def _server_result_content(part: ServerToolPart) -> list[dict[str, object]]:
+    content: list[dict[str, object]] = []
     for item in part.output:
         if isinstance(item, TextPart):
             if item.citations:
@@ -810,7 +811,7 @@ def _server_output_text(part: ServerToolPart) -> str:
     return f"[{label}] {text}".strip()
 
 
-def _image_to_anthropic(part: ImagePart) -> dict[str, Any]:
+def _image_to_anthropic(part: ImagePart) -> dict[str, object]:
     if part.data:
         return {
             "type": "image",
@@ -825,7 +826,7 @@ def _image_to_anthropic(part: ImagePart) -> dict[str, Any]:
     raise ValueError("Unified image part must contain data or a URL")
 
 
-def _file_to_anthropic(part: FilePart) -> dict[str, Any]:
+def _file_to_anthropic(part: FilePart) -> dict[str, object]:
     if part.data:
         media_type = part.media_type or "application/pdf"
         if media_type.startswith("text/"):
@@ -851,7 +852,7 @@ def _file_to_anthropic(part: FilePart) -> dict[str, Any]:
     raise ValueError("Unified file part must contain data, a URL, or a file id")
 
 
-def _reasoning_to_anthropic(part: ReasoningPart) -> dict[str, Any]:
+def _reasoning_to_anthropic(part: ReasoningPart) -> dict[str, object]:
     if part.origin is not _ORIGIN and not is_reasoning_envelope(part.opaque):
         # Thinking from other providers fails Claude's signature check, so mark it for removal on replay.
         return {
@@ -862,7 +863,7 @@ def _reasoning_to_anthropic(part: ReasoningPart) -> dict[str, Any]:
     if part.kind is ReasoningKind.REDACTED and part.opaque:
         return {"type": "redacted_thinking", "data": part.opaque}
     if part.text:
-        block: dict[str, Any] = {"type": "thinking", "thinking": part.text}
+        block: dict[str, object] = {"type": "thinking", "thinking": part.text}
         if part.opaque:
             block["signature"] = part.opaque
         return block
@@ -871,7 +872,7 @@ def _reasoning_to_anthropic(part: ReasoningPart) -> dict[str, Any]:
     return {"type": "thinking", "thinking": ""}
 
 
-def _tool_call_to_anthropic(part: ToolCallPart) -> dict[str, Any]:
+def _tool_call_to_anthropic(part: ToolCallPart) -> dict[str, object]:
     name = capabilities.namespaced_name(part.namespace, part.name)
     if part.kind is ToolKind.CUSTOM:
         return {
@@ -895,10 +896,10 @@ def _tool_call_to_anthropic(part: ToolCallPart) -> dict[str, Any]:
     }
 
 
-def _tool_result_to_anthropic(part: ToolResultPart) -> dict[str, Any]:
-    block: dict[str, Any] = {"type": "tool_result", "tool_use_id": part.call_id}
+def _tool_result_to_anthropic(part: ToolResultPart) -> dict[str, object]:
+    block: dict[str, object] = {"type": "tool_result", "tool_use_id": part.call_id}
     if part.parts:
-        content: list[dict[str, Any]] = []
+        content: list[dict[str, object]] = []
         if part.content:
             content.append({"type": "text", "text": part.content})
         for nested in part.parts:
@@ -917,13 +918,13 @@ def _tool_result_to_anthropic(part: ToolResultPart) -> dict[str, Any]:
     return block
 
 
-def _tool_to_anthropic(tool: ToolDefinition) -> dict[str, Any]:
+def _tool_to_anthropic(tool: ToolDefinition) -> dict[str, object]:
     name = capabilities.namespaced_name(tool.namespace, tool.name)
     if tool.kind is ToolKind.CUSTOM:
         description, parameters = capabilities.render_custom_tool(
             tool.description, tool.format
         )
-        result: dict[str, Any] = {
+        result: dict[str, object] = {
             "name": name,
             "description": description,
             "input_schema": parameters,
@@ -940,8 +941,10 @@ def _tool_to_anthropic(tool: ToolDefinition) -> dict[str, Any]:
     return result
 
 
-def _server_tool_to_anthropic_definition(tool: ServerToolDefinition) -> dict[str, Any]:
-    result: dict[str, Any] = {
+def _server_tool_to_anthropic_definition(
+    tool: ServerToolDefinition,
+) -> dict[str, object]:
+    result: dict[str, object] = {
         "type": _anthropic_server_type(tool.kind),
         "name": tool.name or _anthropic_server_type(tool.kind),
     }
@@ -959,9 +962,9 @@ def _anthropic_server_type(kind: ServerToolKind) -> str:
     }.get(kind, "web_search_20250305")
 
 
-def _tool_choice_to_anthropic(choice: ToolChoice) -> dict[str, Any]:
+def _tool_choice_to_anthropic(choice: ToolChoice) -> dict[str, object]:
     if choice.mode == ToolChoiceMode.FUNCTION:
-        result: dict[str, Any] = {
+        result: dict[str, object] = {
             "type": "tool",
             "name": capabilities.namespaced_name(choice.namespace, choice.name),
         }
@@ -976,7 +979,7 @@ def _tool_choice_to_anthropic(choice: ToolChoice) -> dict[str, Any]:
     return result
 
 
-def _apply_reasoning_intent(body: dict[str, Any], intent: ReasoningIntent) -> None:
+def _apply_reasoning_intent(body: dict[str, object], intent: ReasoningIntent) -> None:
     if intent.enabled is False or intent.effort == "none":
         body["thinking"] = {"type": "disabled"}
         return
@@ -988,8 +991,8 @@ def _apply_reasoning_intent(body: dict[str, Any], intent: ReasoningIntent) -> No
     body["thinking"] = {"type": "enabled", "budget_tokens": max(budget, 1024)}
 
 
-def _merge_alternating(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    merged: list[dict[str, Any]] = []
+def _merge_alternating(messages: list[dict[str, object]]) -> list[dict[str, object]]:
+    merged: list[dict[str, object]] = []
     for message in messages:
         if merged and merged[-1]["role"] == message["role"]:
             merged[-1]["content"] = _concatenate_anthropic_content(
@@ -1002,8 +1005,10 @@ def _merge_alternating(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return merged
 
 
-def _concatenate_anthropic_content(first: Any, second: Any) -> list[dict[str, Any]]:
-    def blocks(value: Any) -> list[dict[str, Any]]:
+def _concatenate_anthropic_content(
+    first: object, second: object
+) -> list[dict[str, object]]:
+    def blocks(value: object) -> list[dict[str, object]]:
         if isinstance(value, str):
             return [{"type": "text", "text": value}] if value else []
         return list(value)
@@ -1011,7 +1016,7 @@ def _concatenate_anthropic_content(first: Any, second: Any) -> list[dict[str, An
     return [*blocks(first), *blocks(second)]
 
 
-def _anthropic_content_parts(content: list[Any]) -> list[ContentPart]:
+def _anthropic_content_parts(content: list[object]) -> list[ContentPart]:
     parts: list[ContentPart] = []
     servers: list[ServerToolPart] = []
     for block in content:
@@ -1095,7 +1100,7 @@ def _anthropic_content_parts(content: list[Any]) -> list[ContentPart]:
     return parts
 
 
-def _anthropic_citations(value: Any) -> list[Citation]:
+def _anthropic_citations(value: object) -> list[Citation]:
     if not isinstance(value, list):
         return []
     citations: list[Citation] = []
@@ -1117,7 +1122,7 @@ def _anthropic_citations(value: Any) -> list[Citation]:
     return citations
 
 
-def _anthropic_usage(value: Mapping[str, Any]) -> Usage:
+def _anthropic_usage(value: Mapping[str, object]) -> Usage:
     """Read Anthropic usage, whose input_tokens excludes cached and written tokens."""
     cached = optional_int(value.get("cache_read_input_tokens")) or 0
     cache_write = optional_int(value.get("cache_creation_input_tokens")) or 0
@@ -1137,9 +1142,9 @@ def _anthropic_usage(value: Mapping[str, Any]) -> Usage:
     return usage
 
 
-def _anthropic_usage_wire(usage: Usage) -> dict[str, Any]:
+def _anthropic_usage_wire(usage: Usage) -> dict[str, object]:
     """Write Anthropic usage, whose input_tokens excludes cached and written tokens."""
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "input_tokens": max(
             usage.input_tokens
             - usage.cached_input_tokens
@@ -1154,7 +1159,7 @@ def _anthropic_usage_wire(usage: Usage) -> dict[str, Any]:
     return result
 
 
-def _anthropic_finish_reason(value: Any) -> FinishReason:
+def _anthropic_finish_reason(value: object) -> FinishReason:
     return {
         "end_turn": FinishReason.END_TURN,
         "stop_sequence": FinishReason.STOP_SEQUENCE,
@@ -1179,7 +1184,7 @@ def _anthropic_stop_reason(reason: FinishReason, *, has_tools: bool) -> str:
     }[reason]
 
 
-def _anthropic_reasoning_intent(body: Mapping[str, Any]) -> ReasoningIntent | None:
+def _anthropic_reasoning_intent(body: Mapping[str, object]) -> ReasoningIntent | None:
     thinking = body.get("thinking")
     output_config = body.get("output_config")
     effort = output_config.get("effort") if isinstance(output_config, Mapping) else None

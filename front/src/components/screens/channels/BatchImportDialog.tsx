@@ -137,7 +137,9 @@ export function BatchImportDialog({
             <div className="flex items-center justify-between pb-relationship">
               <SegmentedControl
                 value={tab}
-                onValueChange={(val) => setTab(val as "standard" | "foreign")}
+                onValueChange={(val) => {
+                  if (val === "standard" || val === "foreign") setTab(val);
+                }}
                 options={[
                   {
                     value: "standard",
@@ -330,7 +332,7 @@ export function BatchImportDialog({
                     }}
                     onDragLeave={() => setIsDragging(false)}
                     onDrop={handleForeignDrop}
-                    className={`flex w-full flex-col items-center gap-control rounded-lg border border-dashed border-border/80 bg-muted/35 px-section py-10 text-center outline-none transition-colors hover:bg-muted/50 ${
+                    className={`flex w-full flex-col items-center gap-control rounded-lg border border-dashed border-border/80 bg-muted/35 px-section py-10 text-center outline-hidden transition-colors hover:bg-muted/50 ${
                       isDragging ? "bg-muted/50 ring-1 ring-primary" : ""
                     }`}
                   >

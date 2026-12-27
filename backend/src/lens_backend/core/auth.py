@@ -2,7 +2,6 @@ import hashlib
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import jwt
 
@@ -46,14 +45,18 @@ def verify_password(password: str, hashed_password: str) -> bool:
         return False
     algorithm, iterations_text, salt, digest = parts
 
-    if algorithm != "pbkdf2_sha256":
+    if algorithm != "pbkdf2_sha256" or not iterations_text.isdigit():
+        return False
+
+    iterations = int(iterations_text)
+    if iterations <= 0:
         return False
 
     candidate = hashlib.pbkdf2_hmac(
         "sha256",
         password.encode("utf-8"),
         salt.encode("utf-8"),
-        int(iterations_text),
+        iterations,
     ).hex()
     return hmac.compare_digest(candidate, digest)
 
@@ -79,6 +82,6 @@ def create_access_token(
     return token, expires_in
 
 
-def decode_access_token(token: str, secret_key: str) -> dict[str, Any]:
+def decode_access_token(token: str, secret_key: str) -> dict[str, object]:
     validate_auth_secret_key(secret_key)
     return jwt.decode(token, secret_key, algorithms=[JWT_ALGORITHM])

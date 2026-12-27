@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 from lens_gateway.models.protocols import ChannelProxyMode, ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule
 
@@ -34,7 +32,7 @@ _PROVIDER_DEFAULT_BASE_URLS = {
 }
 
 
-def parse_all_api_hub_sites(payload: dict[str, Any]) -> ParsedForeignSites:
+def parse_all_api_hub_sites(payload: dict[str, object]) -> ParsedForeignSites:
     """Convert an all-api-hub backup (API credential profiles) into Lens sites."""
     parsed = ParsedForeignSites()
     tag_names = _collect_tag_names(payload.get("tagStore"))
@@ -92,13 +90,13 @@ def parse_all_api_hub_sites(payload: dict[str, Any]) -> ParsedForeignSites:
     return parsed
 
 
-def _profile_rows(section: Any) -> list[dict[str, Any]]:
+def _profile_rows(section: object) -> list[dict[str, object]]:
     if not isinstance(section, dict) or not isinstance(section.get("profiles"), list):
         return []
     return [row for row in section["profiles"] if isinstance(row, dict)]
 
 
-def _collect_tag_names(tag_store: Any) -> dict[str, str]:
+def _collect_tag_names(tag_store: object) -> dict[str, str]:
     if not isinstance(tag_store, dict) or not isinstance(
         tag_store.get("tagsById"), dict
     ):
@@ -110,7 +108,7 @@ def _collect_tag_names(tag_store: Any) -> dict[str, str]:
     return names
 
 
-def _profile_tags(tag_ids: Any, tag_names: dict[str, str]) -> list[str]:
+def _profile_tags(tag_ids: object, tag_names: dict[str, str]) -> list[str]:
     if not isinstance(tag_ids, list):
         return []
     tags: list[str] = []
@@ -121,7 +119,7 @@ def _profile_tags(tag_ids: Any, tag_names: dict[str, str]) -> list[str]:
     return tags
 
 
-def _dashboard_account_count(accounts_section: Any) -> int:
+def _dashboard_account_count(accounts_section: object) -> int:
     if isinstance(accounts_section, dict):
         accounts = accounts_section.get("accounts")
     else:
@@ -131,7 +129,7 @@ def _dashboard_account_count(accounts_section: Any) -> int:
     return sum(isinstance(account, dict) for account in accounts)
 
 
-def parse_cli_proxy_api_sites(payload: dict[str, Any]) -> ParsedForeignSites:
+def parse_cli_proxy_api_sites(payload: dict[str, object]) -> ParsedForeignSites:
     parsed = ParsedForeignSites()
     for section, protocol in _PROVIDER_PROTOCOLS.items():
         rows = payload.get(section)
@@ -147,7 +145,7 @@ def _append_provider_site(
     parsed: ParsedForeignSites,
     section: str,
     index: int,
-    row: dict[str, Any],
+    row: dict[str, object],
     protocol: ProtocolKind,
 ) -> None:
     name = _provider_name(section, index, row)
@@ -204,7 +202,7 @@ def _append_provider_site(
         parsed.skip(name, f"invalid provider data ({exc})")
 
 
-def _provider_api_keys(row: dict[str, Any]) -> list[dict[str, Any]]:
+def _provider_api_keys(row: dict[str, object]) -> list[dict[str, object]]:
     """Key rows per section: openai-compatibility nests them in api-key-entries."""
     raw_entries = row.get("api-key-entries")
     if not isinstance(raw_entries, list):
@@ -213,13 +211,13 @@ def _provider_api_keys(row: dict[str, Any]) -> list[dict[str, Any]]:
     return [entry for entry in raw_entries if isinstance(entry, dict)]
 
 
-def _provider_name(section: str, index: int, row: dict[str, Any]) -> str:
+def _provider_name(section: str, index: int, row: dict[str, object]) -> str:
     if section == "openai-compatibility":
         return str(row.get("name") or "").strip() or f"openai-compatibility {index + 1}"
     return f"{section.removesuffix('-api-key')} {index + 1}"
 
 
-def _provider_headers(raw: Any) -> list[HeaderRule]:
+def _provider_headers(raw: object) -> list[HeaderRule]:
     if not isinstance(raw, dict):
         return []
     headers: list[HeaderRule] = []
@@ -232,14 +230,14 @@ def _provider_headers(raw: Any) -> list[HeaderRule]:
     return headers
 
 
-def _proxy_url(row: dict[str, Any]) -> str:
+def _proxy_url(row: dict[str, object]) -> str:
     proxy_url = str(row.get("proxy-url") or "").strip()
     if not proxy_url or proxy_url in {"direct", "none"}:
         return ""
     return proxy_url
 
 
-def _provider_models(row: dict[str, Any]) -> list[SiteImportModelInput]:
+def _provider_models(row: dict[str, object]) -> list[SiteImportModelInput]:
     models: list[SiteImportModelInput] = []
     for raw_model in row.get("models") or []:
         if not isinstance(raw_model, dict):

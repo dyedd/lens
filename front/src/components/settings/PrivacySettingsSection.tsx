@@ -10,6 +10,7 @@ import {
 import { Switch } from "@/components/ui/Switch";
 import { TabsContent } from "@/components/ui/Tabs";
 import { Textarea } from "@/components/ui/Textarea";
+import { getApiErrorMessage } from "@/lib/api/client";
 import {
   isPrivacyAction,
   type PrivacyBuiltinRule,
@@ -100,12 +101,15 @@ function PrivacyRuleField({
           setPending(true);
           try {
             await onCommit(next);
-          } catch {
+          } catch (caughtError) {
             setError(
-              titleForLocale(
-                locale,
-                "规则无效，请检查格式、长度和空匹配。",
-                "Invalid rules. Check syntax, length, and empty matches.",
+              getApiErrorMessage(
+                caughtError,
+                titleForLocale(
+                  locale,
+                  "规则无效，请检查格式、长度和空匹配。",
+                  "Invalid rules. Check syntax, length, and empty matches.",
+                ),
               ),
             );
           } finally {
@@ -164,12 +168,15 @@ export function PrivacySettingsSection({
           setError("");
           try {
             setPreview(await previewPrivacy(text, previewConfig));
-          } catch {
+          } catch (caughtError) {
             setError(
-              titleForLocale(
-                locale,
-                "预览失败，请检查规则。",
-                "Preview failed. Check the rules.",
+              getApiErrorMessage(
+                caughtError,
+                titleForLocale(
+                  locale,
+                  "预览失败，请检查规则。",
+                  "Preview failed. Check the rules.",
+                ),
               ),
             );
           } finally {

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 from sqlalchemy import case, func, literal
 
 from lens_backend.core.user_agents import AGY_USER_AGENT
@@ -64,7 +62,7 @@ def agent_label(key: str) -> str:
     return AGENT_LABELS.get(key, key or AGENT_LABELS[AGENT_UNKNOWN])
 
 
-def user_agent_sql_expression(column: Any) -> Any:
+def user_agent_sql_expression(column: object) -> object:
     """Build a SQL CASE expression matching classify_user_agent."""
     normalized = func.lower(column)
     clauses = [

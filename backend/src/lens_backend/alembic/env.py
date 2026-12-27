@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
 from logging.config import fileConfig
 
 from alembic import context
-from alembic.runtime.migration import MigrationContext, MigrationStep
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.compiler import SQLCompiler
 from sqlalchemy.sql.sqltypes import DATETIME
 
-from lens_backend.alembic.group_rule_bridge import preserve_group_rules, restore_group_rules
 from lens_backend.core.config import settings
 from lens_backend.core.db import to_sync_database_url
 from lens_backend.persistence import entities
@@ -23,7 +21,9 @@ target_metadata = entities.Base.metadata
 
 
 @compiles(DATETIME, "postgresql")
-def _compile_postgresql_datetime(type_: DATETIME, compiler, **kwargs):
+def _compile_postgresql_datetime(
+    type_: DATETIME, compiler: SQLCompiler, **kwargs: object
+) -> str:
     return compiler.visit_datetime(type_, **kwargs)
 
 
@@ -61,28 +61,17 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection)
-        migration_fn = context.get_context().opts["fn"]
-
-        def migrations(
-            heads: tuple[str, ...], migration_context: MigrationContext
-        ) -> Iterator[MigrationStep]:
-            yield from preserve_group_rules(
-                migration_fn(heads, migration_context), connection
-            )
-
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
             compare_type=True,
             compare_server_default=True,
             render_as_batch=connection.dialect.name == "sqlite",
-            on_version_apply=restore_group_rules,
-            fn=migrations,
         )
 
         with context.begin_transaction():
             context.run_migrations()
+
 
 if context.is_offline_mode():
     run_migrations_offline()

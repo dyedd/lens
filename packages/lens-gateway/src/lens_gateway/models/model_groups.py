@@ -20,8 +20,6 @@ class ModelGroupMemberSource(str, Enum):
     """How a saved member joined its group."""
 
     MANUAL = "manual"
-    # Legacy value kept so backups written before name-based grouping still import.
-    RULE = "rule"
     PLACEMENT = "placement"
 
 

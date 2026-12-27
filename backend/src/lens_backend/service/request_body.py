@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
 from urllib.parse import urlsplit
 
 from lens_gateway.core.model_name_parser import clean_reasoning_effort
@@ -53,8 +52,8 @@ _NON_ASCII_TOKENS_PER_CHAR = 0.6
 
 
 def apply_deepseek_thinking_compat(
-    channel: ChannelConfig, body: dict[str, Any]
-) -> dict[str, Any]:
+    channel: ChannelConfig, body: dict[str, object]
+) -> dict[str, object]:
     """Apply DeepSeek thinking-field requirements to an upstream body."""
     if not is_deepseek_thinking_target(channel, body.get("model")):
         return body
@@ -69,9 +68,9 @@ def apply_deepseek_thinking_compat(
 
 def apply_glm_chat_reasoning_compat(
     channel: ChannelConfig,
-    body: dict[str, Any],
-    source_body: Mapping[str, Any],
-) -> dict[str, Any]:
+    body: dict[str, object],
+    source_body: Mapping[str, object],
+) -> dict[str, object]:
     if channel.protocol != ProtocolKind.OPENAI_CHAT:
         return body
     model = body.get("model")
@@ -96,7 +95,7 @@ def apply_glm_chat_reasoning_compat(
     return body
 
 
-def is_deepseek_thinking_target(channel: ChannelConfig, model_name: Any) -> bool:
+def is_deepseek_thinking_target(channel: ChannelConfig, model_name: object) -> bool:
     host = (urlsplit(str(channel.base_url)).hostname or "").lower()
     if host == "api.deepseek.com":
         return True
@@ -106,14 +105,14 @@ def is_deepseek_thinking_target(channel: ChannelConfig, model_name: Any) -> bool
     return "deepseek-v4" in lower_model_name or "deepseek-reasoner" in lower_model_name
 
 
-def _is_thinking_disabled(body: dict[str, Any]) -> bool:
+def _is_thinking_disabled(body: dict[str, object]) -> bool:
     thinking = body.get("thinking")
     if not isinstance(thinking, dict):
         return False
     return str(thinking.get("type") or "").lower() == "disabled"
 
 
-def _apply_deepseek_anthropic_thinking(body: dict[str, Any]) -> dict[str, Any]:
+def _apply_deepseek_anthropic_thinking(body: dict[str, object]) -> dict[str, object]:
     messages = body.get("messages")
     if not isinstance(messages, list):
         return body
@@ -136,7 +135,7 @@ def _apply_deepseek_anthropic_thinking(body: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
-def _apply_deepseek_chat_reasoning(body: dict[str, Any]) -> dict[str, Any]:
+def _apply_deepseek_chat_reasoning(body: dict[str, object]) -> dict[str, object]:
     messages = body.get("messages")
     if not isinstance(messages, list):
         return body
@@ -149,7 +148,7 @@ def _apply_deepseek_chat_reasoning(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def estimate_request_context_tokens(
-    body: Mapping[str, Any], protocol: ProtocolKind
+    body: Mapping[str, object], protocol: ProtocolKind
 ) -> int | None:
     """Estimate prompt tokens plus requested output tokens for a request.
 
@@ -163,7 +162,7 @@ def estimate_request_context_tokens(
     return int(prompt_tokens) + _requested_output_tokens(body, protocol)
 
 
-def _count_text_chars(value: Any) -> tuple[int, int]:
+def _count_text_chars(value: object) -> tuple[int, int]:
     ascii_chars = 0
     non_ascii_chars = 0
     pending = [value]
@@ -186,7 +185,7 @@ def _count_text_chars(value: Any) -> tuple[int, int]:
     return ascii_chars, non_ascii_chars
 
 
-def _requested_output_tokens(body: Mapping[str, Any], protocol: ProtocolKind) -> int:
+def _requested_output_tokens(body: Mapping[str, object], protocol: ProtocolKind) -> int:
     if protocol == ProtocolKind.GEMINI:
         config = body.get("generationConfig")
         if not isinstance(config, Mapping):
@@ -199,14 +198,14 @@ def _requested_output_tokens(body: Mapping[str, Any], protocol: ProtocolKind) ->
     return 0
 
 
-def _positive_int(value: Any) -> int:
+def _positive_int(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         return 0
     return max(value, 0)
 
 
 def body_has_multimodal_content(
-    body: Mapping[str, Any], protocol: ProtocolKind
+    body: Mapping[str, object], protocol: ProtocolKind
 ) -> bool:
     if protocol == ProtocolKind.GEMINI:
         contents = body.get("contents")
@@ -246,7 +245,7 @@ def _is_gemini_media(part: Mapping[str, object]) -> bool:
     )
 
 
-def _contains_marker(value: Any, markers: frozenset[str]) -> bool:
+def _contains_marker(value: object, markers: frozenset[str]) -> bool:
     if isinstance(value, Mapping):
         if any(key in markers for key in value):
             return True

@@ -104,7 +104,7 @@ export function RequestHeatmap({ points, isChineseLocale }: Props) {
                     type="button"
                     aria-label={`${formatDate(point.date, isChineseLocale)}，${isChineseLocale ? "请求" : "requests"} ${point.count.toLocaleString()}`}
                     className={cn(
-                      "aspect-square w-full cursor-pointer rounded-[3px] ring-1 ring-foreground/5 transition-colors hover:ring-ring/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70",
+                      "aspect-square w-full cursor-pointer rounded-[3px] ring-1 ring-foreground/5 transition-colors hover:ring-ring/70 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/70",
                       toneClass(point.count),
                     )}
                   />

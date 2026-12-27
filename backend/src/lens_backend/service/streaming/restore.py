@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from copy import deepcopy
-from typing import Any
 
 from lens_gateway.models.protocols import ProtocolKind
 
@@ -52,9 +51,11 @@ def distill_stream_response_content(
     return raw_content
 
 
-def _restore_gemini_stream(payloads: list[dict[str, Any]]) -> dict[str, Any] | None:
-    response: dict[str, Any] = {}
-    candidates: dict[int, dict[str, Any]] = {}
+def _restore_gemini_stream(
+    payloads: list[dict[str, object]],
+) -> dict[str, object] | None:
+    response: dict[str, object] = {}
+    candidates: dict[int, dict[str, object]] = {}
     for payload in payloads:
         for key, value in payload.items():
             if key == "usageMetadata":
@@ -82,10 +83,10 @@ def _restore_gemini_stream(payloads: list[dict[str, Any]]) -> dict[str, Any] | N
 
 
 def _restore_anthropic_stream_message(
-    payloads: list[dict[str, Any]],
-) -> dict[str, Any] | None:
-    message: dict[str, Any] | None = None
-    content_blocks: dict[int, Any] = {}
+    payloads: list[dict[str, object]],
+) -> dict[str, object] | None:
+    message: dict[str, object] | None = None
+    content_blocks: dict[int, object] = {}
     input_buffers: dict[int, str] = {}
 
     for payload in payloads:
@@ -186,8 +187,8 @@ def _finalize_anthropic_tool_use_input(block: object, buffer: str) -> None:
     block["input"] = parsed_input
 
 
-def _compact_openai_response_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    compact: dict[str, Any] = {}
+def _compact_openai_response_payload(payload: dict[str, object]) -> dict[str, object]:
+    compact: dict[str, object] = {}
     for key in (
         "id",
         "object",
@@ -206,16 +207,16 @@ def _compact_openai_response_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return compact
 
 
-def _ordered_stream_parts(parts_by_index: dict[int, Any]) -> list[dict[str, Any]]:
+def _ordered_stream_parts(parts_by_index: dict[int, object]) -> list[dict[str, object]]:
     return [
         part for _, part in sorted(parts_by_index.items()) if isinstance(part, dict)
     ]
 
 
 def _restore_openai_response_output(
-    response_payload: dict[str, Any],
-    payloads: list[dict[str, Any]],
-) -> dict[str, Any]:
+    response_payload: dict[str, object],
+    payloads: list[dict[str, object]],
+) -> dict[str, object]:
     existing_output = response_payload.get("output")
     if isinstance(existing_output, list) and existing_output:
         return response_payload
@@ -230,10 +231,10 @@ def _restore_openai_response_output(
 
 
 def _rebuild_openai_response_output(
-    payloads: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    items_by_index: dict[int, dict[str, Any]] = {}
-    parts_by_output_index: dict[int, dict[int, Any]] = {}
+    payloads: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    items_by_index: dict[int, dict[str, object]] = {}
+    parts_by_output_index: dict[int, dict[int, object]] = {}
     for payload in payloads:
         payload_type = payload.get("type")
         if not isinstance(payload_type, str):

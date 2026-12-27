@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import Depends, Query, Response
 from lens_gateway.core.errors import ResourceConflictError
 from lens_gateway.models.protocols import RequestLogSortMode
@@ -13,6 +11,7 @@ from lens_backend.models.request_logs import (
     RequestLogFilters,
     RequestLogPage,
 )
+from lens_backend.persistence.entities import AdminUserEntity
 from lens_backend.service.app_state import app_state
 from lens_backend.service.auth import get_current_admin
 
@@ -23,7 +22,7 @@ async def list_request_logs(
     filters: RequestLogFilters = Depends(),
     sort: RequestLogSortMode = RequestLogSortMode.LATEST,
     include_filter_options: bool = True,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> RequestLogPage:
     """Return a filtered page of request logs."""
     page = await app_state.request_log_store.queries.list_request_log_page(
@@ -41,14 +40,16 @@ async def list_request_logs(
 
 async def list_request_log_filter_options(
     filters: RequestLogFilters = Depends(),
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> RequestLogFilterOptions:
     return await app_state.request_log_store.queries.list_request_log_filter_options(
         filters
     )
 
 
-async def clear_request_logs(_: Any = Depends(get_current_admin)) -> Response:
+async def clear_request_logs(
+    _: AdminUserEntity = Depends(get_current_admin),
+) -> Response:
     """Delete all request logs."""
     await app_state.request_log_store.maintenance.clear_request_logs()
     return Response(status_code=204)
@@ -56,14 +57,14 @@ async def clear_request_logs(_: Any = Depends(get_current_admin)) -> Response:
 
 async def delete_request_logs(
     payload: RequestLogDeleteRequest,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> Response:
     await app_state.request_log_store.maintenance.delete_request_logs(payload.ids)
     return Response(status_code=204)
 
 
 async def get_request_log_detail(
-    log_id: int, _: Any = Depends(get_current_admin)
+    log_id: int, _: AdminUserEntity = Depends(get_current_admin)
 ) -> RequestLogDetail:
     """Return one request log with its payload and attempts."""
     detail = await app_state.request_log_store.queries.get_request_log(log_id)
@@ -72,7 +73,9 @@ async def get_request_log_detail(
     return detail
 
 
-async def cancel_request(log_id: int, _: Any = Depends(get_current_admin)) -> Response:
+async def cancel_request(
+    log_id: int, _: AdminUserEntity = Depends(get_current_admin)
+) -> Response:
     cancellation = app_state.active_requests.get(log_id)
     if cancellation is None:
         await app_state.request_log_store.queries.get_request_log(log_id)

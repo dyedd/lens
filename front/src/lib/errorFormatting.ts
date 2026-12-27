@@ -363,17 +363,6 @@ export function formatErrorSummary(value: string | null | undefined) {
     : detail.summary;
 }
 
-export function formatErrorDisplay(value: string | null | undefined) {
-  const raw = value?.trim();
-  if (!raw) return null;
-  const parsed = parseErrorJson(raw);
-  return formatErrorDisplayValue(
-    raw,
-    parsed,
-    parsed === null && HTML_ERROR_PATTERN.test(raw),
-  );
-}
-
 function formatErrorDisplayValue(
   raw: string,
   parsed: JsonValue | null,

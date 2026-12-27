@@ -5,7 +5,7 @@ import codecs
 import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from lens_gateway.core.cooldown_rules import CompiledCooldownDetectionRule
 from lens_gateway.router.cooldown import (
@@ -182,8 +182,8 @@ class ChatStreamDelta:
     refusal: str | None = None
     reasoning_content: str | None = None
     reasoning: str | None = None
-    function_call: dict[str, Any] | None = None
-    tool_calls: list[dict[str, Any]] | None = None
+    function_call: dict[str, object] | None = None
+    tool_calls: list[dict[str, object]] | None = None
 
 
 @dataclass(slots=True, kw_only=True)
@@ -196,11 +196,11 @@ class ChatStreamChoice:
 @dataclass(slots=True, kw_only=True)
 class AnthropicStreamBlock:
     type: str
-    delta: dict[str, Any] | None = None
-    content_block: dict[str, Any] | None = None
+    delta: dict[str, object] | None = None
+    content_block: dict[str, object] | None = None
 
 
-def parse_chat_stream_payload(payload: dict[str, Any]) -> list[ChatStreamChoice]:
+def parse_chat_stream_payload(payload: dict[str, object]) -> list[ChatStreamChoice]:
     choices_raw = payload.get("choices")
     if not isinstance(choices_raw, list):
         return []
@@ -243,7 +243,7 @@ def parse_chat_stream_payload(payload: dict[str, Any]) -> list[ChatStreamChoice]
 
 
 def parse_anthropic_stream_payload(
-    payload: dict[str, Any],
+    payload: dict[str, object],
 ) -> AnthropicStreamBlock | None:
     payload_type = payload.get("type")
     if not isinstance(payload_type, str):
@@ -276,9 +276,9 @@ def _extract_text(value: object) -> str | None:
 
 def parse_sse_payloads(
     raw_content: str, *, errors: list[str] | None = None
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     lf_content = to_lf_line_endings(raw_content)
-    payloads: list[dict[str, Any]] = []
+    payloads: list[dict[str, object]] = []
     for block in lf_content.split("\n\n"):
         data_lines = [
             line[5:].strip() for line in block.splitlines() if line.startswith("data:")
@@ -303,7 +303,7 @@ def parse_sse_payloads(
 
 def parse_ndjson_payload(
     line: str, *, errors: list[str] | None = None
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     try:
         payload = json.loads(line)
     except json.JSONDecodeError as exc:
@@ -319,8 +319,8 @@ def parse_ndjson_payload(
 
 def parse_ndjson_payloads(
     raw_content: str, *, errors: list[str] | None = None
-) -> list[dict[str, Any]]:
-    payloads: list[dict[str, Any]] = []
+) -> list[dict[str, object]]:
+    payloads: list[dict[str, object]] = []
     for line in to_lf_line_endings(raw_content).splitlines():
         line = line.strip()
         if not line:

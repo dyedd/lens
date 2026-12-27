@@ -12,6 +12,8 @@ import {
   type Dispatch,
   type KeyboardEvent,
   type SetStateAction,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 import { toast } from "sonner";
@@ -180,6 +182,14 @@ export function ChannelCredentialSection({
   const queryClient = useQueryClient();
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
   const [addDraftOpen, setAddDraftOpen] = useState(() =>
     Boolean(form.newApiKeysLines.trim()),
   );
@@ -276,7 +286,10 @@ export function ChannelCredentialSection({
       await navigator.clipboard.writeText(apiKey);
       if (id) {
         setCopiedId(id);
-        setTimeout(() => setCopiedId(null), 1500);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1500);
       }
       toast.success(isZh ? "API Key 已复制" : "API key copied");
     } catch {

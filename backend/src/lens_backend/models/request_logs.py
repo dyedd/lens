@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Literal
 
 from lens_gateway.models.privacy import (
     PrivacyAction,
@@ -51,7 +51,7 @@ class RequestLogInput:
     response_content: str | None = None
     privacy_summary: list[PrivacyHit] = field(default_factory=list)
     privacy_status: PrivacyStatus | None = None
-    attempts: list[dict[str, Any]] | None = None
+    attempts: list[dict[str, object]] | None = None
     error_message: str | None = None
 
 

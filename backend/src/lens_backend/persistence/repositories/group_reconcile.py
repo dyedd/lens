@@ -46,9 +46,7 @@ from lens_backend.persistence.repositories.group_placement import (
 )
 from lens_backend.persistence.repositories.group_read import list_ready_channel_items
 
-_AUTO_SOURCES = frozenset(
-    {ModelGroupMemberSource.RULE, ModelGroupMemberSource.PLACEMENT}
-)
+_AUTO_SOURCES = frozenset({ModelGroupMemberSource.PLACEMENT})
 
 type MemberKey = tuple[str, str, str]
 type CredentialModelKey = tuple[str, str]

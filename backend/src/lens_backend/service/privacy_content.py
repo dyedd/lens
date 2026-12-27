@@ -3,7 +3,6 @@
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Any
 
 from lens_gateway.models.protocols import ProtocolKind
 
@@ -60,7 +59,7 @@ _SCHEMA_FIELDS = {
 }
 
 
-def _is_tool_data(node: dict[str, Any], name: str) -> bool:
+def _is_tool_data(node: dict[str, object], name: str) -> bool:
     return (
         name in {"args", "arguments"}
         or (name == "input" and node.get("type") in ANTHROPIC_TOOL_TYPES)
@@ -72,7 +71,7 @@ def _is_tool_data(node: dict[str, Any], name: str) -> bool:
     )
 
 
-def _is_signed_node(node: dict[str, Any], protocol: ProtocolKind) -> bool:
+def _is_signed_node(node: dict[str, object], protocol: ProtocolKind) -> bool:
     signature_field = {
         ProtocolKind.OPENAI_RESPONSES: "encrypted_content",
         ProtocolKind.ANTHROPIC: "signature",
@@ -88,8 +87,8 @@ def _is_signed_node(node: dict[str, Any], protocol: ProtocolKind) -> bool:
 
 
 def transform_latest_content(
-    body: dict[str, Any], protocol: ProtocolKind, transform: TextTransform
-) -> dict[str, Any]:
+    body: dict[str, object], protocol: ProtocolKind, transform: TextTransform
+) -> dict[str, object]:
     field = {
         ProtocolKind.OPENAI_CHAT: "messages",
         ProtocolKind.OPENAI_RESPONSES: "input",
@@ -126,8 +125,8 @@ def transform_latest_content(
 
 
 def transform_business(
-    value: Any, transform: TextTransform, field_name: str = ""
-) -> Any:
+    value: object, transform: TextTransform, field_name: str = ""
+) -> object:
     if isinstance(value, str):
         return transform(value, field_name)
     if isinstance(value, list):
@@ -150,7 +149,7 @@ def transform_json_text(value: str, transform: TextTransform) -> str:
     )
 
 
-def _transform_jev_text(value: Any, transform: TextTransform) -> Any:
+def _transform_jev_text(value: object, transform: TextTransform) -> object:
     if isinstance(value, str):
         return transform(value, "")
     if isinstance(value, list):
@@ -162,7 +161,7 @@ def _transform_jev_text(value: Any, transform: TextTransform) -> Any:
     return value
 
 
-def _transform_jev_question(question: Any, transform: TextTransform) -> Any:
+def _transform_jev_question(question: object, transform: TextTransform) -> object:
     if not isinstance(question, dict):
         return question
     result = dict(question)
@@ -173,7 +172,7 @@ def _transform_jev_question(question: Any, transform: TextTransform) -> Any:
     return result
 
 
-def _transform_jev_content(value: Any, transform: TextTransform) -> Any:
+def _transform_jev_content(value: object, transform: TextTransform) -> object:
     if not isinstance(value, dict):
         return _transform_jev_text(value, transform)
     result = dict(value)
@@ -192,16 +191,16 @@ def _transform_jev_content(value: Any, transform: TextTransform) -> Any:
 
 
 def transform_content(
-    value: Any,
+    value: object,
     protocol: ProtocolKind,
     transform: TextTransform,
     *,
     preserve_signed_tokens: tuple[str, ...] = (),
-) -> Any:
+) -> object:
     if protocol == ProtocolKind.JEV:
         return _transform_jev_content(value, transform)
 
-    def schema_descriptions(schema: Any) -> Any:
+    def schema_descriptions(schema: object) -> object:
         if isinstance(schema, dict):
             return {
                 name: transform(child, "")
@@ -215,7 +214,7 @@ def transform_content(
             return [schema_descriptions(child) for child in schema]
         return schema
 
-    def visit(node: Any) -> Any:
+    def visit(node: object) -> object:
         if isinstance(node, str):
             return transform(node, "")
         if isinstance(node, list):
@@ -265,14 +264,14 @@ def transform_content(
 
 @dataclass(slots=True, kw_only=True)
 class PrivacyStreamField:
-    owner: dict[str, Any]
+    owner: dict[str, object]
     name: str
-    identity: tuple[Any, ...]
+    identity: tuple[object, ...]
     json_string: bool = False
 
 
 def stream_text_fields(
-    payload: dict[str, Any], protocol: ProtocolKind
+    payload: dict[str, object], protocol: ProtocolKind
 ) -> Iterator[PrivacyStreamField]:
     if protocol == ProtocolKind.OPENAI_CHAT:
         for choice in payload.get("choices") or []:

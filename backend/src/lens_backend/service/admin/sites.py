@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import Depends, HTTPException, Query, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from lens_gateway.core.errors import ModelDiscoveryError, ResourceNotFoundError
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.model_groups import ModelGroupItemState
@@ -37,6 +38,7 @@ from lens_backend.models.sites import (
     SiteEnabledUpdate,
     SiteUpdate,
 )
+from lens_backend.persistence.entities import AdminUserEntity
 from lens_backend.service.admin.foreign_site_import import (
     UnknownForeignFormatError,
     build_foreign_site_import_preview,
@@ -76,7 +78,7 @@ from lens_backend.service.upstream_support import format_channel_error
 
 
 async def list_sites(
-    tag: str | None = None, _: Any = Depends(get_current_admin)
+    tag: str | None = None, _: AdminUserEntity = Depends(get_current_admin)
 ) -> list[SiteConfig]:
     """List configured upstream sites."""
     return await app_state.channel_store.list_sites(tag=tag)
@@ -88,7 +90,7 @@ async def list_model_health(
     query: str = Query(default="", max_length=120),
     limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> HealthSummary:
     """List request-log health by execution model group or site."""
     if hours not in (1, 6, 24):
@@ -120,7 +122,7 @@ async def list_model_health(
 async def reset_health_cooldown(
     item_id: str,
     mode: Literal["model", "channel"] = "model",
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> Response:
     channels = await app_state.channel_store.list_channels()
     targets_by_id = await _health_targets(mode, channels)
@@ -173,7 +175,7 @@ async def _health_targets(
 
 
 async def create_site(
-    payload: SiteCreate, _: Any = Depends(get_current_admin)
+    payload: SiteCreate, _: AdminUserEntity = Depends(get_current_admin)
 ) -> SiteConfig:
     """Create an upstream site."""
     site = await app_state.channel_store.create_site(payload)
@@ -182,7 +184,7 @@ async def create_site(
 
 
 async def import_sites(
-    payload: SiteBatchImportRequest, _: Any = Depends(get_current_admin)
+    payload: SiteBatchImportRequest, _: AdminUserEntity = Depends(get_current_admin)
 ) -> SiteBatchImportResult:
     """Import upstream sites from a validated batch payload."""
     result = await app_state.channel_store.import_sites(payload)
@@ -191,7 +193,7 @@ async def import_sites(
 
 
 async def update_site(
-    site_id: str, payload: SiteUpdate, _: Any = Depends(get_current_admin)
+    site_id: str, payload: SiteUpdate, _: AdminUserEntity = Depends(get_current_admin)
 ) -> SiteConfig:
     """Update an upstream site."""
     site = await app_state.channel_store.update_site(site_id, payload)
@@ -202,7 +204,7 @@ async def update_site(
 async def update_site_enabled(
     site_id: str,
     payload: SiteEnabledUpdate,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> SiteConfig:
     """Update an upstream site's master enabled state."""
     site = await app_state.channel_store.update_site_enabled(site_id, payload)
@@ -210,14 +212,16 @@ async def update_site_enabled(
     return site
 
 
-async def delete_site(site_id: str, _: Any = Depends(get_current_admin)) -> Response:
+async def delete_site(
+    site_id: str, _: AdminUserEntity = Depends(get_current_admin)
+) -> Response:
     """Delete an upstream site."""
     await app_state.channel_store.delete_site(site_id)
     return Response(status_code=204)
 
 
 async def fetch_site_models(
-    payload: SiteModelFetchRequest, _: Any = Depends(get_current_admin)
+    payload: SiteModelFetchRequest, _: AdminUserEntity = Depends(get_current_admin)
 ) -> list[SiteModelFetchItem]:
     """Discover models available through the supplied site credentials."""
     previews = app_state.channel_store.fetch_models_preview(payload)
@@ -302,7 +306,7 @@ async def fetch_site_models(
 
 async def detect_model_contexts(
     payload: ModelContextDetectionRequest,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> dict[str, int | None]:
     try:
         windows = await fetch_context_windows(app_state)
@@ -314,7 +318,7 @@ async def detect_model_contexts(
 async def detect_site_model_protocols(
     payload: SiteModelProtocolDetectionRequest,
     request: Request,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> list[SiteModelProtocolDetectionResult]:
     """Detect supported upstream protocols for the requested models."""
     return await run_site_model_protocol_detection(payload, request)
@@ -323,21 +327,21 @@ async def detect_site_model_protocols(
 async def test_site_model(
     payload: SiteModelTestRequest,
     request: Request,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> SiteModelTestResult:
     """Probe one site model with the supplied request settings."""
     return await run_site_model_probe(payload, request)
 
 
 async def probe_endpoint_latency(
-    payload: EndpointProbeRequest, _: Any = Depends(get_current_admin)
+    payload: EndpointProbeRequest, _: AdminUserEntity = Depends(get_current_admin)
 ) -> EndpointProbeResult:
     """Time one upstream address from the gateway host."""
     return await probe_endpoint(payload)
 
 
 async def sync_channel_models(
-    payload: ChannelModelSyncRequest, _: Any = Depends(get_current_admin)
+    payload: ChannelModelSyncRequest, _: AdminUserEntity = Depends(get_current_admin)
 ) -> ChannelModelSyncResponse:
     """Sync saved upstream models for enabled sites."""
     return await run_channel_model_sync(
@@ -349,7 +353,7 @@ async def sync_channel_models(
 
 async def list_model_sync_runs(
     limit: int = Query(default=20, ge=1, le=100),
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> list[ChannelModelSyncResponse]:
     """List recorded model sync runs, newest first."""
     return await app_state.model_sync_run_repo.list_runs(limit=limit)
@@ -358,7 +362,7 @@ async def list_model_sync_runs(
 async def sync_site_credential_rate(
     site_id: str,
     credential_id: str,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> SiteCredential:
     """Synchronize one configured upstream credential rate."""
     try:
@@ -372,11 +376,14 @@ async def sync_site_credential_rate(
 
 
 async def preview_foreign_site_import(
-    file: UploadFile, _: Any = Depends(get_current_admin)
+    file: UploadFile, _: AdminUserEntity = Depends(get_current_admin)
 ) -> ForeignSiteImportPreview:
     """Detect a foreign backup file and preview the sites it would import."""
-    raw = await file.read()
     try:
-        return build_foreign_site_import_preview(raw)
+        raw = await file.read()
+    finally:
+        await file.close()
+    try:
+        return await run_in_threadpool(build_foreign_site_import_preview, raw)
     except UnknownForeignFormatError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

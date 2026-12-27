@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import secrets
 from time import monotonic
-from typing import Any
 
 from lens_gateway.core.privacy_rules import (
     MAX_PRIVACY_MATCHES,
@@ -164,9 +163,9 @@ class PrivacyContext:
 
     def prepare(
         self,
-        body: dict[str, Any],
+        body: dict[str, object],
         protocol: ProtocolKind,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if not self.config.enabled:
             return body
         self.status = "checked"
@@ -181,9 +180,9 @@ class PrivacyContext:
 
     def restore(
         self,
-        body: Any,
+        body: object,
         protocol: ProtocolKind,
-    ) -> Any:
+    ) -> object:
         if not self.config.enabled or not self.mapping:
             return body
         return transform_content(
@@ -192,6 +191,3 @@ class PrivacyContext:
             self.restore_text,
             preserve_signed_tokens=tuple(self.mapping),
         )
-
-    def restore_for_log(self, body: Any, protocol: ProtocolKind) -> Any:
-        return self.restore(body, protocol)

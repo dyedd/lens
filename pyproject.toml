@@ -59,4 +59,3 @@ ignore = [
 "**/__init__.py" = ["F401"]
 "**/cli.py" = ["T201"]
 "scripts/bump_version.py" = ["T201"]
-"backend/tests/**" = ["ANN001", "ANN201", "ANN202", "ANN204", "ANN205", "ANN206", "T201"]

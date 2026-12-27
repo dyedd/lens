@@ -18,9 +18,3 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["lens_gateway*"]
-
-[tool.setuptools.dynamic]
-version = {file = ["src/lens_gateway/VERSION.txt"]}
-
-[tool.setuptools.package-data]
-lens_gateway = ["VERSION.txt"]

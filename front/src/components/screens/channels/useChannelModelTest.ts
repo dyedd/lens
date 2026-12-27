@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { selectedModelTestProtocol } from "@/components/model-test/modelTestSession";
 import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
+import type { ModelTestMode } from "@/lib/api/groups";
 import type { ProtocolKind } from "@/lib/api/protocols";
 
 import type {
-  ModelTestMode,
   SiteModelTestPayload,
   SiteModelTestResult,
 } from "@/lib/api/sites";

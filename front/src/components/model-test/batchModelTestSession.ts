@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { apiRequest, getApiErrorMessage } from "@/lib/api/client";
+import type { ModelTestMode } from "@/lib/api/groups";
 import type { ProtocolKind } from "@/lib/api/protocols";
-import type { ModelTestMode, SiteModelTestResult } from "@/lib/api/sites";
+import type { SiteModelTestResult } from "@/lib/api/sites";
 import { selectedModelTestProtocol } from "./modelTestSession";
 
 export type BatchModelTestRow = {

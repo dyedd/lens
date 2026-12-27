@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
 
 from lens_gateway.models.protocols import ProtocolKind
 
@@ -63,7 +62,7 @@ class Citation:
     title: str = ""
     start_index: int | None = None
     end_index: int | None = None
-    raw: dict[str, Any] | None = None
+    raw: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
@@ -74,7 +73,7 @@ class Refusal:
 @dataclass(slots=True)
 class TextPart:
     text: str
-    cache_control: dict[str, Any] | None = None
+    cache_control: dict[str, object] | None = None
     citations: list[Citation] = field(default_factory=list)
 
 
@@ -86,7 +85,7 @@ class ImagePart:
     data: str = ""
     url: str = ""
     detail: str = ""
-    cache_control: dict[str, Any] | None = None
+    cache_control: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
@@ -98,7 +97,7 @@ class FilePart:
     url: str = ""
     file_id: str = ""
     filename: str = ""
-    cache_control: dict[str, Any] | None = None
+    cache_control: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
@@ -130,7 +129,7 @@ class ReasoningPart:
     summary: tuple[str, ...] = ()
     # Byte-level form for same-protocol replay: the source item exactly as the
     # provider wrote it. Only the protocol named by ``origin`` may re-emit it.
-    sealed: dict[str, Any] | None = None
+    sealed: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
@@ -142,7 +141,7 @@ class ToolCallPart:
     opaque: str = ""
     kind: ToolKind = ToolKind.FUNCTION
     namespace: str = ""
-    cache_control: dict[str, Any] | None = None
+    cache_control: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
@@ -159,7 +158,7 @@ class ToolResultPart:
     content: str = ""
     is_error: bool = False
     parts: list[ContentPart] = field(default_factory=list)
-    cache_control: dict[str, Any] | None = None
+    cache_control: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
@@ -179,7 +178,7 @@ class ServerToolPart:
     arguments: str = ""
     output: list[ContentPart] = field(default_factory=list)
     origin: ProtocolKind = ProtocolKind.OPENAI_CHAT
-    raw: dict[str, Any] | None = None
+    raw: dict[str, object] | None = None
 
 
 type ContentPart = (
@@ -200,26 +199,26 @@ class Message:
     role: MessageRole
     parts: list[ContentPart] = field(default_factory=list)
     plain_text_content: bool = False
-    cache_control: dict[str, Any] | None = None
+    cache_control: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
 class ToolDefinition:
     name: str
     description: str = ""
-    parameters: dict[str, Any] | None = None
+    parameters: dict[str, object] | None = None
     strict: bool | None = None
     kind: ToolKind = ToolKind.FUNCTION
-    format: dict[str, Any] | None = None
+    format: dict[str, object] | None = None
     namespace: str = ""
-    cache_control: dict[str, Any] | None = None
+    cache_control: dict[str, object] | None = None
 
 
 @dataclass(slots=True)
 class ServerToolDefinition:
     kind: ServerToolKind = ServerToolKind.OTHER
     name: str = ""
-    options: dict[str, Any] = field(default_factory=dict)
+    options: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -244,7 +243,7 @@ class ReasoningIntent:
 @dataclass(slots=True)
 class ResponseFormat:
     kind: str = ""
-    schema: dict[str, Any] | None = None
+    schema: dict[str, object] | None = None
     name: str = ""
     strict: bool | None = None
 
@@ -302,7 +301,7 @@ class UnifiedRequest:
     stream: bool = False
     replay_reasoning: bool = False
     include_usage: bool = False
-    passthrough: dict[str, Any] = field(default_factory=dict)
+    passthrough: dict[str, object] = field(default_factory=dict)
     # Protocol the client spoke. Some target protocols treat clients
     # differently (an Anthropic client's history cannot reference a Responses
     # response id, so Responses upstreams need ``store: false``).

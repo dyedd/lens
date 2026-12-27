@@ -226,7 +226,7 @@ def credential_key(
 def remaining_seconds(until: float, *, now: float) -> int:
     if until <= now:
         return 0
-    return max(ceil(until - now), 0)
+    return ceil(until - now)
 
 
 class CooldownLedger:

@@ -133,7 +133,7 @@ function Combobox({
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className="w-[var(--radix-popover-trigger-width)] p-0"
+          className="w-(--radix-popover-trigger-width) p-0"
         >
           <Command>
             <CommandInput aria-label="Search options" />
@@ -176,19 +176,6 @@ function ComboboxOption({
   return (
     <option
       data-slot="combobox-option"
-      className={cn("bg-[Canvas] text-[CanvasText]", className)}
-      {...props}
-    />
-  );
-}
-
-function ComboboxOptGroup({
-  className,
-  ...props
-}: React.ComponentProps<"optgroup">) {
-  return (
-    <optgroup
-      data-slot="combobox-optgroup"
       className={cn("bg-[Canvas] text-[CanvasText]", className)}
       {...props}
     />
@@ -242,7 +229,7 @@ function isOptGroupElement(
 ): child is React.ReactElement<React.ComponentProps<"optgroup">> {
   return (
     React.isValidElement<React.ComponentProps<"optgroup">>(child) &&
-    (child.type === "optgroup" || child.type === ComboboxOptGroup)
+    child.type === "optgroup"
   );
 }
 

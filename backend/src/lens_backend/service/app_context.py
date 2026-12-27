@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextvars import ContextVar, Token
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from lens_backend.service.app_state import AppState
@@ -29,7 +29,7 @@ def get_current_app_state() -> AppState:
 
 
 class AppStateProxy:
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         return getattr(get_current_app_state(), name)
 
 

@@ -7,7 +7,9 @@ from datetime import UTC
 from lens_gateway.core.runtime_channel_ids import (
     protocol_config_id_from_runtime_channel_id,
 )
+from lens_gateway.models.privacy import PrivacyHit
 from lens_gateway.models.protocols import RequestLogLifecycleStatus
+from pydantic import TypeAdapter
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +19,9 @@ from lens_backend.persistence.backup_store.serialize import (
     parse_backup_datetime,
 )
 from lens_backend.persistence.entities import RequestLogEntity
+from lens_backend.persistence.json_columns import load_json_column
+
+_PRIVACY_HITS = TypeAdapter(list[PrivacyHit])
 
 
 async def export_request_logs(
@@ -49,15 +54,7 @@ def _export_log(row: RequestLogEntity) -> ConfigBackupRequestLog:
         gateway_key_id=row.gateway_key_id,
         status_code=row.status_code,
         success=bool(row.success),
-        lifecycle_status=(
-            row.lifecycle_status
-            if row.lifecycle_status in RequestLogLifecycleStatus._value2member_map_
-            else (
-                RequestLogLifecycleStatus.SUCCEEDED.value
-                if row.success
-                else RequestLogLifecycleStatus.FAILED.value
-            )
-        ),
+        lifecycle_status=RequestLogLifecycleStatus(row.lifecycle_status).value,
         is_stream=bool(row.is_stream),
         first_token_latency_ms=row.first_token_latency_ms,
         latency_ms=row.latency_ms,
@@ -78,7 +75,9 @@ def _export_log(row: RequestLogEntity) -> ConfigBackupRequestLog:
         stats_archived=bool(row.stats_archived),
         attribution_archived=bool(row.attribution_archived),
         request_content=row.request_content,
-        privacy_summary=json.loads(row.privacy_summary_json),
+        privacy_summary=load_json_column(
+            row.privacy_summary_json, _PRIVACY_HITS, "privacy_summary_json"
+        ),
         privacy_status=row.privacy_status,
         response_content=row.response_content,
         attempts=parse_attempts(row.attempts_json),

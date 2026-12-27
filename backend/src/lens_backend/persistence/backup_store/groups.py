@@ -28,7 +28,6 @@ from lens_backend.persistence.group_graph import (
 )
 from lens_backend.persistence.group_rule_codec import (
     dump_fallback_group_ids,
-    dump_rule_ids,
     dump_rules,
     group_price_kwargs,
     parse_fallback_group_ids,
@@ -79,12 +78,7 @@ async def load_groups(session: AsyncSession) -> list[ModelGroup]:
             )
         ).all()
     }
-    route_group_names = {
-        row.id: row.name
-        for row in (
-            await session.execute(select(ModelGroupEntity.id, ModelGroupEntity.name))
-        ).all()
-    }
+    route_group_names = {row.id: row.name for row in group_rows}
     channel_site_ids = {
         row.id: row.site_id
         for row in (
@@ -253,7 +247,6 @@ async def replace_groups(
                 price_key=group.price_key,
                 match_regex=group.match_regex,
                 match_regex_operator=group.match_regex_operator,
-                match_rule_ids_json=dump_rule_ids([]),
                 param_override=dump_rules(group.param_override),
                 headers_json=dump_rules(group.headers),
                 fallback_group_ids_json=dump_fallback_group_ids(

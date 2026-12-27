@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal
 
 from lens_gateway.core.model_names import ModelPatternKind, classify_model_pattern
 from lens_gateway.core.urls import canonicalize_base_url
@@ -15,7 +15,6 @@ from lens_backend.models.sites import (
     SiteBaseUrlKind,
     SiteCredentialInput,
     canonicalize_text_list,
-    parse_legacy_credential_scopes,
     require_non_empty_text,
 )
 
@@ -52,23 +51,6 @@ class SiteModelFetchRequest(StrictBaseModel):
         ):
             raise ValueError("Model listing is disabled; enter model names directly")
         return self
-
-    @model_validator(mode="before")
-    @classmethod
-    def parse_legacy_scopes(cls, payload: object) -> object:
-        if not isinstance(payload, dict):
-            return payload
-        converted = parse_legacy_credential_scopes(
-            {
-                **payload,
-                "base_urls": [{"id": payload.get("base_url_id", "preview")}],
-            }
-        )
-        return {
-            key: value
-            for key, value in cast(dict[str, object], converted).items()
-            if key != "base_urls"
-        }
 
 
 ProtocolSource = Literal["endpoint", "catalog", "name", "default"]

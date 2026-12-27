@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, TypedDict
+from typing import TypedDict
 from zoneinfo import ZoneInfo
 
 from lens_gateway.models.protocols import RequestLogLifecycleStatus
@@ -581,7 +581,7 @@ class RequestLogOverview:
 
     def _live_row_is_new_activity(
         self,
-        created_at: Any,
+        created_at: object,
         *,
         coverage: dict[str, datetime] | None,
         time_zone: ZoneInfo,

@@ -4,8 +4,6 @@ import { ApiError, apiRequest } from "./client";
 import type { ModelGroupReconcileReport, ModelTestMode } from "./groups";
 import type { ProtocolKind } from "./protocols";
 
-export type { ModelTestMode } from "./groups";
-
 export type ChannelProxyMode = "inherit" | "direct" | "custom";
 export type SiteBaseUrlKind =
   | "default"

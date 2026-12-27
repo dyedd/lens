@@ -1,6 +1,5 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any
 
 from lens_gateway.converters import can_reach_protocol
 from lens_gateway.converters.spoke_gemini import gemini_thinking_config
@@ -193,8 +192,8 @@ _REASONING_BUDGET_TOKENS = {
 
 
 def apply_reasoning_intent(
-    channel: ChannelConfig, body: dict[str, Any], parsed: ParsedModelName | None
-) -> dict[str, Any]:
+    channel: ChannelConfig, body: dict[str, object], parsed: ParsedModelName | None
+) -> dict[str, object]:
     if parsed is None or not parsed.reasoning_explicit:
         return body
     if channel.protocol == ProtocolKind.OPENAI_CHAT:

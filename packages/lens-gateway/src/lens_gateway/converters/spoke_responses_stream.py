@@ -6,7 +6,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Literal
 
 from lens_gateway.converters import capabilities
 from lens_gateway.converters.responses_common import (
@@ -200,7 +200,7 @@ async def serialize_responses_stream(
     raise ValueError("Unified stream ended before finish event")
 
 
-def _event_int(payload: Mapping[str, Any], key: str) -> int:
+def _event_int(payload: Mapping[str, object], key: str) -> int:
     value = payload.get(key)
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"Responses event must contain {key}")
@@ -235,7 +235,7 @@ class _ResponsesStreamState:
     reasoning_parts: list[str] = field(default_factory=list)
     reasoning_signature: str = ""
     message_output_index: int | None = None
-    message_content: list[dict[str, Any]] = field(default_factory=list)
+    message_content: list[dict[str, object]] = field(default_factory=list)
     content_deltas: list[str] = field(default_factory=list)
     tool_calls: dict[int, _ResponsesToolCall] = field(default_factory=dict)
     next_output_index: int = 0
@@ -257,7 +257,7 @@ class _ResponsesStreamState:
         }.get(reason)
         status = "incomplete" if incomplete_reason else "completed"
         events: list[bytes] = []
-        output_by_index: dict[int, dict[str, Any]] = {}
+        output_by_index: dict[int, dict[str, object]] = {}
 
         reasoning_events, reasoning_output = self._finish_reasoning()
         events.extend(reasoning_events)
@@ -341,7 +341,7 @@ class _ResponsesStreamState:
         self.reasoning_signature = value
         return events
 
-    def _reasoning_item(self) -> dict[str, Any]:
+    def _reasoning_item(self) -> dict[str, object]:
         if self.reasoning_signature and is_reasoning_envelope(self.reasoning_signature):
             decoded = decode_reasoning_item(self.reasoning_signature)
             if decoded is not None:
@@ -360,7 +360,7 @@ class _ResponsesStreamState:
 
     def _finish_reasoning(
         self,
-    ) -> tuple[list[bytes], tuple[int, dict[str, Any]] | None]:
+    ) -> tuple[list[bytes], tuple[int, dict[str, object]] | None]:
         if self.reasoning_output_index is None:
             return [], None
         text = "".join(self.reasoning_parts)
@@ -430,7 +430,7 @@ class _ResponsesStreamState:
         )
         return events
 
-    def _content_part_event(self, event_type: str, **payload: Any) -> bytes:
+    def _content_part_event(self, event_type: str, **payload: object) -> bytes:
         if event_type in {"response.output_text.delta", "response.output_text.done"}:
             payload["logprobs"] = []
         return self.event(
@@ -472,7 +472,7 @@ class _ResponsesStreamState:
 
     def _finish_message(
         self, status: str
-    ) -> tuple[list[bytes], tuple[int, dict[str, Any]] | None]:
+    ) -> tuple[list[bytes], tuple[int, dict[str, object]] | None]:
         if self.message_output_index is None:
             return [], None
         events = self._finish_content_part()
@@ -494,7 +494,7 @@ class _ResponsesStreamState:
 
     def _finish_tool(
         self, tool_call: _ResponsesToolCall, status: str
-    ) -> tuple[list[bytes], int, dict[str, Any]]:
+    ) -> tuple[list[bytes], int, dict[str, object]]:
         events: list[bytes] = []
         if not tool_call.announced:
             events.append(self._announce_tool(tool_call))
@@ -564,7 +564,7 @@ class _ResponsesStreamState:
         self.next_output_index += 1
         return output_index
 
-    def event(self, event_type: str, **payload: Any) -> bytes:
+    def event(self, event_type: str, **payload: object) -> bytes:
         data = {
             "type": event_type,
             "sequence_number": self.sequence_number,
@@ -577,9 +577,9 @@ class _ResponsesStreamState:
         self,
         *,
         status: str,
-        output: list[dict[str, Any]],
-        usage: dict[str, Any] | None,
-    ) -> dict[str, Any]:
+        output: list[dict[str, object]],
+        usage: dict[str, object] | None,
+    ) -> dict[str, object]:
         return {
             "id": self.response_id,
             "object": "response",
@@ -596,7 +596,7 @@ def _tool_item(
     tool_call: _ResponsesToolCall,
     *,
     status: str,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     identity = tool_call.identity
     if not identity.call_id:
         raise ValueError("Tool call stream ended without id")

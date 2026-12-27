@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from lens_gateway.core.errors import ResourceNotFoundError
@@ -54,7 +54,7 @@ from lens_backend.persistence.repositories.request_log.types import (
 )
 from lens_backend.persistence.site_loader import credential_ids_for_url
 
-_ATTEMPTS = TypeAdapter(list[dict[str, Any]])
+_ATTEMPTS = TypeAdapter(list[dict[str, object]])
 _PRIVACY_HITS = TypeAdapter(list[PrivacyHit])
 
 REQUEST_LOG_STATS_COLUMNS = (
@@ -93,8 +93,8 @@ def select_request_log_models() -> Select:
 
 
 def primary_attempt(
-    attempts: list[dict[str, Any]], channel_id: str | None
-) -> dict[str, Any]:
+    attempts: list[dict[str, object]], channel_id: str | None
+) -> dict[str, object]:
     if channel_id:
         for attempt in reversed(attempts):
             if (
@@ -126,7 +126,7 @@ def credential_values(
 def to_request_log(
     entity: RequestLogEntity,
     *,
-    attempts: list[dict[str, Any]] | None = None,
+    attempts: list[dict[str, object]] | None = None,
     privacy_summary: list[PrivacyHit] | None = None,
     gateway_key_remark: str | None = None,
     gateway_has_multiple_keys: bool = False,
@@ -189,15 +189,7 @@ def to_request_log(
         reasoning_effort=reasoning_effort,
         status_code=entity.status_code,
         success=bool(entity.success),
-        lifecycle_status=(
-            RequestLogLifecycleStatus(entity.lifecycle_status)
-            if entity.lifecycle_status in RequestLogLifecycleStatus._value2member_map_
-            else (
-                RequestLogLifecycleStatus.SUCCEEDED
-                if entity.success
-                else RequestLogLifecycleStatus.FAILED
-            )
-        ),
+        lifecycle_status=RequestLogLifecycleStatus(entity.lifecycle_status),
         is_stream=bool(entity.is_stream),
         first_token_latency_ms=entity.first_token_latency_ms,
         latency_ms=entity.latency_ms,
@@ -223,7 +215,7 @@ def to_request_log(
 
 
 def to_request_log_attempt(
-    item: dict[str, Any],
+    item: dict[str, object],
     credential_metadata: dict[tuple[str, str], tuple[str, int]],
     channel_credential_counts: dict[str, int],
 ) -> RequestLogAttempt:
@@ -243,7 +235,7 @@ def to_request_log_attempt(
     return RequestLogAttempt(**payload)
 
 
-def parse_attempts_json(raw_value: str | None) -> list[dict[str, Any]]:
+def parse_attempts_json(raw_value: str | None) -> list[dict[str, object]]:
     return load_json_column(raw_value or "[]", _ATTEMPTS, "attempts_json")
 
 
@@ -276,8 +268,8 @@ def resolve_imported_date_window(
 
 
 def apply_request_log_window(
-    stmt: Any, *, days: int, time_zone: ZoneInfo, offset_days: int = 0
-) -> Any:
+    stmt: object, *, days: int, time_zone: ZoneInfo, offset_days: int = 0
+) -> object:
     start_at, end_at = resolve_request_log_window(
         days, offset_days=offset_days, time_zone=time_zone
     )
@@ -298,8 +290,8 @@ def escape_like_pattern(value: str) -> str:
 
 
 def apply_request_log_model_prefix_filter(
-    stmt: Any, *, model_prefix: str | None
-) -> Any:
+    stmt: object, *, model_prefix: str | None
+) -> object:
     keyword_value = prepare_request_log_keyword(model_prefix)
     if keyword_value is None:
         return stmt
@@ -319,7 +311,7 @@ def apply_request_log_model_prefix_filter(
     return stmt.where(or_(*conditions))
 
 
-def apply_request_log_keyword_filter(stmt: Any, *, keyword: str | None) -> Any:
+def apply_request_log_keyword_filter(stmt: object, *, keyword: str | None) -> object:
     keyword_value = prepare_request_log_keyword(keyword)
     if keyword_value is None:
         return stmt
@@ -353,7 +345,9 @@ def prepare_gateway_key_id(gateway_key_id: str | None) -> str | None:
     return gateway_key_id_value or None
 
 
-def apply_gateway_key_filter(stmt: Any, *, gateway_key_id: str | None = None) -> Any:
+def apply_gateway_key_filter(
+    stmt: object, *, gateway_key_id: str | None = None
+) -> object:
     gateway_key_id_value = prepare_gateway_key_id(gateway_key_id)
     if gateway_key_id_value is None:
         return stmt
@@ -448,8 +442,8 @@ def apply_request_log_filters(
 
 
 def apply_request_log_sort(
-    stmt: Any, *, sort: RequestLogSortMode = RequestLogSortMode.LATEST
-) -> Any:
+    stmt: object, *, sort: RequestLogSortMode = RequestLogSortMode.LATEST
+) -> object:
     if sort == RequestLogSortMode.COST:
         return stmt.order_by(
             RequestLogEntity.total_cost_usd.desc(),

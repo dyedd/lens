@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self
+from typing import Literal, Self
 
 from lens_gateway.core.context_windows import ContextWindowSource
 from lens_gateway.core.model_group_matching import (
@@ -20,26 +20,9 @@ from lens_gateway.models.validation import (
     StrictBaseModel,
     validate_regex_pattern,
 )
-from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from lens_backend.models.site_model_test import ModelTestMode
-
-MAX_REGEX_RULE_REFERENCES = 20
-
-
-def canonicalize_regex_rule_ids(rule_ids: list[str]) -> list[str]:
-    """Trim, drop empty entries, and dedupe referenced rule ids in order."""
-    canonical_ids = list(
-        dict.fromkeys(rule_id.strip() for rule_id in rule_ids if rule_id.strip())
-    )
-    if len(canonical_ids) > MAX_REGEX_RULE_REFERENCES:
-        raise ValueError(
-            f"At most {MAX_REGEX_RULE_REFERENCES} regex rules can be referenced"
-        )
-    return canonical_ids
-
-
-RegexRuleIds = Annotated[list[str], AfterValidator(canonicalize_regex_rule_ids)]
 
 
 def _canonicalize_fallback_group_ids(value: list[str] | None) -> list[str] | None:
@@ -81,8 +64,6 @@ class ModelGroup(StrictBaseModel):
     route_group_name: str = ""
     match_regex: str = Field(default="", max_length=MAX_MATCH_REGEX_LENGTH)
     match_regex_operator: MatchRegexOperator = "or"
-    # Legacy shared-rule references; kept for old backups and upgrades.
-    match_rule_ids: RegexRuleIds = Field(default_factory=list)
     param_override: list[ParamOverrideRule] = Field(default_factory=list)
     headers: list[HeaderRule] = Field(default_factory=list)
     fallback_group_ids: list[str] = Field(default_factory=list, max_length=20)
@@ -99,7 +80,7 @@ class ModelGroup(StrictBaseModel):
     excluded_items: list[ModelGroupItem] = Field(default_factory=list)
 
     _validate_fallback_group_ids = field_validator("fallback_group_ids")(
-        lambda value: _canonicalize_fallback_group_ids(value)
+        _canonicalize_fallback_group_ids
     )
     _canonicalize_match_regex = field_validator("match_regex")(
         _canonicalize_match_regex
@@ -110,7 +91,6 @@ class ModelGroup(StrictBaseModel):
         if self.route_group_id.strip():
             self.match_regex = ""
             self.match_regex_operator = "or"
-            self.match_rule_ids = []
         return self
 
 
@@ -152,7 +132,7 @@ class ModelGroupCreate(StrictBaseModel):
     excluded_items: list[ModelGroupItemInput] = Field(default_factory=list)
 
     _validate_fallback_group_ids = field_validator("fallback_group_ids")(
-        lambda value: _canonicalize_fallback_group_ids(value)
+        _canonicalize_fallback_group_ids
     )
     _canonicalize_match_regex = field_validator("match_regex")(
         _canonicalize_match_regex
@@ -182,7 +162,7 @@ class ModelGroupUpdate(StrictBaseModel):
     excluded_items: list[ModelGroupItemInput] | None = None
 
     _validate_fallback_group_ids = field_validator("fallback_group_ids")(
-        lambda value: _canonicalize_fallback_group_ids(value)
+        _canonicalize_fallback_group_ids
     )
     _canonicalize_match_regex = field_validator("match_regex")(
         _canonicalize_match_regex

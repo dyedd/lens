@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+
+py_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+if [ -n "$py_files" ]; then
+  echo "$py_files" | tr '\n' '\0' | xargs -0 uv run --no-sync ruff format --force-exclude
+  echo "$py_files" | tr '\n' '\0' | xargs -0 uv run --no-sync ruff check --force-exclude --fix
+  echo "$py_files" | tr '\n' '\0' | xargs -0 git add --
+fi
+
+front_files=$(git diff --cached --name-only --diff-filter=ACMR -- 'front/*.js' 'front/*.jsx' 'front/*.ts' 'front/*.tsx' 'front/*.css' 'front/*.json')
+if [ -n "$front_files" ]; then
+  rel_front_files=$(echo "$front_files" | sed 's|^front/||')
+  echo "$rel_front_files" | tr '\n' '\0' | xargs -0 pnpm --dir front exec biome check --write --no-errors-on-unmatched
+  echo "$front_files" | tr '\n' '\0' | xargs -0 git add --
+fi

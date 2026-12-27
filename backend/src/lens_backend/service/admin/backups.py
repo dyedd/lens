@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Iterator
 from datetime import datetime
 from itertools import islice
 from tempfile import SpooledTemporaryFile
-from typing import Any, BinaryIO
+from typing import BinaryIO
 
 from fastapi import Depends, File, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -24,8 +24,10 @@ from lens_backend.persistence.backup_store.export_import import (
     parse_backup_header,
 )
 from lens_backend.persistence.editable_settings import canonicalize_editable_settings
+from lens_backend.persistence.entities import AdminUserEntity
 from lens_backend.service.app_state import app_state
 from lens_backend.service.auth import get_current_admin
+from lens_backend.service.payload_serialization import json_body_bytes
 from lens_backend.service.tasks.model_sync import run_model_group_reconcile
 
 BACKUP_SPOOL_MEMORY_LIMIT_BYTES = 1_048_576
@@ -52,7 +54,7 @@ class _BackupStreamingResponse(StreamingResponse):
 async def export_settings_bundle(
     include_logs: bool = False,
     include_gateway_api_keys: bool = False,
-    _: Any = Depends(get_current_admin),
+    _: AdminUserEntity = Depends(get_current_admin),
 ) -> Response:
     """Export the selected configuration as a downloadable backup."""
     await app_state.request_log_store.statistics.persist_request_log_stats(force=True)
@@ -112,11 +114,11 @@ async def export_settings_bundle(
 
 
 async def import_settings_bundle(
-    file: UploadFile = File(...), _: Any = Depends(get_current_admin)
+    file: UploadFile = File(...), _: AdminUserEntity = Depends(get_current_admin)
 ) -> ConfigImportResult:
     """Import configuration from an uploaded backup."""
     try:
-        dump, protocols = await run_in_threadpool(parse_backup_header, file.file)
+        dump = await run_in_threadpool(parse_backup_header, file.file)
         privacy_settings = canonicalize_editable_settings(
             item for item in dump.settings if item.key == "privacy_config"
         )
@@ -129,7 +131,7 @@ async def import_settings_bundle(
             )
 
         async def request_logs() -> AsyncIterator[ConfigBackupRequestLog]:
-            logs = iter_backup_logs(file.file, protocols)
+            logs = iter_backup_logs(file.file)
             while batch := await run_in_threadpool(_read_backup_log_batch, logs):
                 for log in batch:
                     yield log
@@ -149,10 +151,10 @@ async def import_settings_bundle(
 def _write_backup_header(
     backup_file: BinaryIO,
     dump: ConfigBackupDump,
-    exclude: dict[str, Any],
+    exclude: dict[str, object],
 ) -> None:
     content = dump.model_dump(mode="json", exclude={**exclude, "request_logs": True})
-    backup_file.write(JSONResponse(content=content).body[:-1])
+    backup_file.write(json_body_bytes(content)[:-1])
     backup_file.write(b',"request_logs":[')
 
 
@@ -164,7 +166,7 @@ def _write_backup_log_batch(
     for log in logs:
         if not first_log:
             backup_file.write(b",")
-        backup_file.write(JSONResponse(content=log.model_dump(mode="json")).body)
+        backup_file.write(json_body_bytes(log.model_dump(mode="json")))
         first_log = False
 
 

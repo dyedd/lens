@@ -138,7 +138,7 @@ def render_custom_tool(
 
 def unwrap_custom_tool_input(arguments: str) -> str:
     """Recover the raw input from a single-string custom tool call wrapper."""
-    text = (arguments or "").strip()
+    text = arguments.strip()
     try:
         parsed = json.loads(text)
     except ValueError:

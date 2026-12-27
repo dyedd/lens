@@ -6,7 +6,6 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any
 
 MIN_CONTEXT_WINDOW = 1_000
 MAX_CONTEXT_WINDOW = 100_000_000
@@ -59,7 +58,7 @@ class ContextWindowResolution:
     source: ContextWindowSource | None
 
 
-def coerce_context_window(value: Any) -> int | None:
+def coerce_context_window(value: object) -> int | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, str):
@@ -78,7 +77,7 @@ def coerce_context_window(value: Any) -> int | None:
     return None
 
 
-def parse_upstream_model_context_window(payload: Mapping[str, Any]) -> int | None:
+def parse_upstream_model_context_window(payload: Mapping[str, object]) -> int | None:
     for field in _UPSTREAM_CONTEXT_FIELDS:
         size = coerce_context_window(payload.get(field))
         if size is not None:
