@@ -123,6 +123,104 @@ def _detect_vllm_fingerprint(envelope: Mapping[str, object]) -> bool:
     return isinstance(fingerprint, str) and fingerprint.strip().startswith("vllm-")
 
 
+_SUB2API_STRONG_KEYS = frozenset(
+    {
+        "run_mode",
+        "hide_ccs_import_button",
+        "ccs_openai_default_model",
+    }
+)
+_SUB2API_COMMON_KEYS = frozenset(
+    {
+        "site_name",
+        "site_logo",
+        "site_title_suffix",
+        "registration_enabled",
+        "version",
+    }
+)
+
+
+def is_known_direct_provider_host(host: str) -> bool:
+    normalized_host = _normalize_host(host)
+    return _endpoint_host_provider(normalized_host) is not None
+
+
+def is_known_gateway_host(host: str) -> bool:
+    normalized_host = _normalize_host(host)
+    return normalized_host in _GATEWAY_HOSTS
+
+
+def detect_gateway_from_probe(
+    path: str,
+    status_code: int,
+    headers: Mapping[str, str],
+    payload: object = None,
+) -> str | None:
+    if not (200 <= status_code < 300):
+        return None
+    normalized_headers = _lowercase_headers(headers)
+    if _has_nonempty_header(normalized_headers, "x-new-api-version"):
+        return "New-API"
+    if _has_nonempty_header(normalized_headers, "x-sub2api-boot-id"):
+        return "Sub2API"
+    if _has_nonempty_header_prefix(normalized_headers, "x-litellm-"):
+        return "LiteLLM"
+
+    normalized_path = path.rstrip("/") or "/"
+    if normalized_path == "/health":
+        if _has_nonempty_header(normalized_headers, "x-oneapi-request-id"):
+            return "One-API family"
+        return None
+
+    if normalized_path == "/health/liveliness":
+        if isinstance(payload, str) and payload.strip() == "I'm alive!":
+            return "LiteLLM"
+        return None
+
+    if normalized_path == "/api/v1/settings/public":
+        if isinstance(payload, Mapping) and payload.get("code") in {0, 200}:
+            data = payload.get("data")
+            if isinstance(data, Mapping):
+                site_name = data.get("site_name")
+                if isinstance(site_name, str) and "sub2api" in site_name.lower():
+                    return "Sub2API"
+                if any(key in data for key in _SUB2API_STRONG_KEYS):
+                    return "Sub2API"
+                if (
+                    payload.get("code") == 0
+                    and sum(1 for key in _SUB2API_COMMON_KEYS if key in data) >= 2
+                ):
+                    return "Sub2API"
+        return None
+
+    if normalized_path == "/api/status":
+        if isinstance(payload, Mapping) and payload.get("success") is True:
+            data = payload.get("data")
+            if isinstance(data, Mapping):
+                system_name = (
+                    data.get("system_name").lower()
+                    if isinstance(data.get("system_name"), str)
+                    else ""
+                )
+                if (
+                    "new api" in system_name
+                    or "new-api" in system_name
+                    or "enable_drawing" in data
+                    or "enable_task" in data
+                ):
+                    return "New-API"
+                if "one api" in system_name or "one-api" in system_name:
+                    return "One-API"
+                if "quota_per_unit" in data or (
+                    "start_time" in data and "version" in data and "system_name" in data
+                ):
+                    return "One-API family"
+        return None
+
+    return None
+
+
 @dataclass(slots=True)
 class UpstreamAttribution:
     upstream_gateway: str | None = None
@@ -137,6 +235,9 @@ class UpstreamAttribution:
         if cleaned and rank > self._gateway_rank:
             self.upstream_gateway = cleaned
             self._gateway_rank = rank
+
+    def set_gateway_fallback(self, value: str | None, *, rank: int = 25) -> None:
+        self._set_gateway(value, rank)
 
     def _set_provider(self, value: str | None, rank: int) -> None:
         cleaned = _clean_name(value)
