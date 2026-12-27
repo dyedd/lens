@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+from lens_gateway.converters.stream_payloads import stream_payload_has_output
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.router.cooldown import ErrorCategory, parse_cooldown_seconds
 
@@ -16,14 +17,12 @@ from lens_backend.service.streaming.capture import (
 from lens_backend.service.streaming.detect import (
     _mark_stream_first_chunk,
     _record_stream_completion,
-    stream_payload_has_output,
 )
 from lens_backend.service.streaming.usage import (
     EMPTY_USAGE,
     StreamUsage,
     extract_usage_from_payload,
 )
-from lens_backend.service.upstream_support import response_provider
 
 _STREAM_EVENT_BUFFER_LIMIT_CHARS = 1_000_000
 
@@ -239,8 +238,7 @@ def _record_stream_event_payload(
     payload: dict[str, object],
     stream_started_at: float,
 ) -> bool:
-    if not capture.upstream_provider:
-        capture.upstream_provider = response_provider(payload)
+    capture.attribution.observe_payload(payload)
     if not capture.has_seen_first_chunk and stream_payload_has_output(
         protocol, payload
     ):

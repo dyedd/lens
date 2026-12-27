@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import httpx
 from fastapi import HTTPException
-from lens_gateway.core.context_windows import parse_upstream_model_context_window
-from lens_gateway.core.errors import ModelCatalogIncompleteError, ModelDiscoveryError
+from lens_gateway.core.errors import (
+    LensError,
+    ModelCatalogIncompleteError,
+    ModelDiscoveryError,
+)
+from lens_gateway.core.model_catalog import (
+    UpstreamModel,
+    UpstreamModelList,
+    parse_model_list,
+)
 from lens_gateway.core.model_names import (
     ModelPatternKind,
     classify_model_pattern,
@@ -15,7 +21,13 @@ from lens_gateway.core.model_protocols import (
     ENDPOINT_KIND_PROTOCOLS,
     NON_CHAT_PROTOCOL_ORDER,
     non_chat_model_protocol,
-    parse_declared_protocols,
+)
+from lens_gateway.core.upstream_request import (
+    build_upstream_auth_headers,
+    build_upstream_headers,
+    resolve_channel_api_key,
+    resolve_channel_model_list_url,
+    resolve_upstream_proxy_url,
 )
 from lens_gateway.core.upstream_rules import request_rule_context
 from lens_gateway.models.channels import ChannelConfig
@@ -30,13 +42,6 @@ from lens_backend.service.upstream_support import (
     format_http_response_error,
     resolve_http_client,
 )
-from lens_backend.upstream_request import (
-    build_upstream_auth_headers,
-    build_upstream_headers,
-    resolve_channel_api_key,
-    resolve_channel_model_list_url,
-    resolve_upstream_proxy_url,
-)
 
 LISTING_PROTOCOLS = (
     ProtocolKind.OPENAI_CHAT,
@@ -45,20 +50,6 @@ LISTING_PROTOCOLS = (
 )
 NATIVE_LISTING_PROTOCOLS = frozenset({ProtocolKind.ANTHROPIC, ProtocolKind.GEMINI})
 MAX_MODEL_LIST_PAGES = 100
-
-
-@dataclass(frozen=True, slots=True)
-class UpstreamModel:
-    name: str
-    context_window: int | None = None
-    # Protocols a NewAPI-style list declares for this model.
-    protocols: tuple[ProtocolKind, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class UpstreamModelList:
-    protocol: ProtocolKind
-    models: list[UpstreamModel]
 
 
 def model_list_protocols(
@@ -170,7 +161,7 @@ async def fetch_upstream_models(channel: ChannelConfig) -> list[UpstreamModel]:
             response = await client.request(**request, timeout=30)
             response.raise_for_status()
             payload = response.json()
-            for model in _parse_model_list(payload, protocol=channel.protocol):
+            for model in parse_model_list(payload, protocol=channel.protocol):
                 models.setdefault(model.name, model)
             has_page = True
 
@@ -203,10 +194,12 @@ async def fetch_upstream_models(channel: ChannelConfig) -> list[UpstreamModel]:
             seen_cursors.add((param, cursor))
             request["url"] = httpx.URL(request["url"]).copy_set_param(param, cursor)
         raise ValueError("Model list pagination exceeded the page limit")
-    except (httpx.HTTPError, HTTPException, ValueError) as exc:
+    except (httpx.HTTPError, HTTPException, LensError, ValueError) as exc:
         error_type = ModelCatalogIncompleteError if has_page else ModelDiscoveryError
         if isinstance(exc, HTTPException):
             raise error_type(str(exc.detail), status_code=exc.status_code) from exc
+        if isinstance(exc, LensError):
+            raise error_type(exc.public_message, status_code=exc.status_code) from exc
         if isinstance(exc, httpx.HTTPStatusError):
             raise error_type(
                 format_http_response_error(exc.response),
@@ -233,64 +226,3 @@ def _model_list_request(
         context=request_rule_context(url, model_name="", protocol=channel.protocol),
     )
     return {"method": "GET", "url": url, "headers": headers}
-
-
-def _parse_model_list(
-    payload: dict[str, object], *, protocol: ProtocolKind
-) -> list[UpstreamModel]:
-    if not isinstance(payload, dict):
-        raise ValueError("Model list response must be an object")
-    if payload.get("error") or payload.get("success") is False:
-        raise ValueError("Upstream model list request failed")
-    models: list[UpstreamModel] = []
-    seen: set[str] = set()
-    if protocol == ProtocolKind.JEV:
-        if "models" not in payload:
-            raise ValueError("Jev model list response missing models")
-        items = payload["models"]
-    elif protocol == ProtocolKind.GEMINI:
-        if "models" not in payload:
-            raise ValueError("Gemini model list response missing models")
-        items = payload["models"]
-    elif protocol == ProtocolKind.ANTHROPIC:
-        if "data" not in payload:
-            raise ValueError("Anthropic model list response missing data")
-        items = payload["data"]
-    elif "data" in payload:
-        items = payload["data"]
-    elif "models" in payload:
-        items = payload["models"]
-    else:
-        raise ValueError("Model list response missing data/models")
-    if not isinstance(items, list):
-        raise ValueError("Model list response data/models must be a list")
-    for item in items:
-        if not isinstance(item, dict):
-            raise ValueError("Model list entry must be an object")
-        methods = item.get("supportedGenerationMethods")
-        if (
-            protocol == ProtocolKind.GEMINI
-            and isinstance(methods, list)
-            and not any(
-                method in {"generateContent", "streamGenerateContent"}
-                for method in methods
-            )
-        ):
-            continue
-        value = str(item.get("id") or "").strip()
-        if not value:
-            # Gemini lists resource names such as "models/gemini-2.5-pro".
-            value = str(item.get("name") or "").strip().removeprefix("models/")
-        if not value:
-            raise ValueError("Model list entry missing id/name")
-        if value not in seen:
-            seen.add(value)
-            models.append(
-                UpstreamModel(
-                    name=value,
-                    context_window=parse_upstream_model_context_window(item),
-                    protocols=tuple(parse_declared_protocols(item)),
-                )
-            )
-
-    return models

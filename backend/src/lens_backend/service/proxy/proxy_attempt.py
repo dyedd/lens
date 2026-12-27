@@ -12,9 +12,11 @@ from lens_gateway.converters import (
 )
 from lens_gateway.converters.responses_common import lift_additional_tools
 from lens_gateway.converters.unified import ToolDefinition
-from lens_gateway.core.errors import RequestCancelledError
+from lens_gateway.core.errors import LensError, RequestCancelledError
 from lens_gateway.core.model_name_parser import extract_request_reasoning_effort
+from lens_gateway.core.privacy_context import PrivacyContext
 from lens_gateway.core.privacy_rules import PrivacyError
+from lens_gateway.core.upstream_request import UpstreamRequest
 from lens_gateway.core.upstream_rules import apply_param_rules, param_rule_layers
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind, RequestLogLifecycleStatus
@@ -28,7 +30,6 @@ from lens_backend.persistence.repositories.model_price_repository import Billing
 from lens_backend.service.app_state import app_state
 from lens_backend.service.error_responses import protocol_error_response
 from lens_backend.service.payload_serialization import dump_log_json
-from lens_backend.service.privacy_context import PrivacyContext
 from lens_backend.service.proxy.proxy_upstream import (
     UpstreamExecutionRequest,
     UpstreamResponseContext,
@@ -60,7 +61,6 @@ from lens_backend.service.upstream_support import (
     effective_user_agent_from_headers,
     format_channel_error,
 )
-from lens_backend.upstream_request import UpstreamRequest
 
 
 @dataclass(slots=True, kw_only=True)
@@ -316,12 +316,14 @@ async def _prepare_attempt(run: _AttemptRun) -> _PreparedAttempt | Response | No
             upstream_body=upstream_body,
             request_content=error_request_content,
         )
-    except HTTPException as exc:
+    except (HTTPException, LensError) as exc:
         return await _record_target_failure(
             run,
             UpstreamRequestError(
                 status_code=exc.status_code,
-                detail=exc.detail,
+                detail=(
+                    exc.detail if isinstance(exc, HTTPException) else exc.public_message
+                ),
                 router_status_code=exc.status_code,
                 skip_route_failure=True,
             ),
@@ -417,8 +419,12 @@ async def _finish_attempt(
     channel = prepared.channel
     target = run.target
     run.attempt.status_code = result.status_code
-    if result.upstream_provider:
+    if result.upstream_gateway is not None:
+        run.attempt.upstream_gateway = result.upstream_gateway
+    if result.upstream_provider is not None:
         run.attempt.upstream_provider = result.upstream_provider
+    if result.upstream_engine is not None:
+        run.attempt.upstream_engine = result.upstream_engine
     run.attempt.success = True
     run.attempt.duration_ms = elapsed_ms(run.attempt_started_at)
 

@@ -16,7 +16,14 @@ from lens_gateway.converters import (
 )
 from lens_gateway.converters.unified import ToolDefinition
 from lens_gateway.core.context_windows import is_context_window_exceeded_error
+from lens_gateway.core.privacy_context import PrivacyContext
 from lens_gateway.core.privacy_rules import PrivacyError
+from lens_gateway.core.upstream_attribution import UpstreamAttribution
+from lens_gateway.core.upstream_request import (
+    UpstreamRequest,
+    build_upstream_request,
+    resolve_upstream_proxy_url,
+)
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule, UpstreamHeadersConfig
@@ -36,7 +43,6 @@ from lens_backend.service.payload_serialization import (
     dump_log_json,
     json_body_bytes,
 )
-from lens_backend.service.privacy_context import PrivacyContext
 from lens_backend.service.request_support import (
     elapsed_ms,
     gateway_timeout_scope,
@@ -64,18 +70,11 @@ from lens_backend.service.streaming.usage import (
     extract_stream_usage,
 )
 from lens_backend.service.upstream_support import (
-    endpoint_provider,
     format_http_response_error,
     format_transport_error,
     passthrough_headers,
     resolve_http_client,
-    response_provider,
     summarize_html_error_detail,
-)
-from lens_backend.upstream_request import (
-    UpstreamRequest,
-    build_upstream_request,
-    resolve_upstream_proxy_url,
 )
 
 _SSE_PREFIXES = (b"event:", b"data:", b":")
@@ -224,6 +223,7 @@ async def _json_upstream_result(
     media_type: str | None,
     headers: dict[str, str],
     parsed: dict[str, object],
+    attribution: UpstreamAttribution,
     image_count: int,
     response_content: str | None,
 ) -> UpstreamResult:
@@ -256,7 +256,9 @@ async def _json_upstream_result(
         status_code=response.status_code,
         is_stream=False,
         upstream_model_name=parsed["resolved_model"],
-        upstream_provider=parsed.get("upstream_provider"),
+        upstream_gateway=attribution.upstream_gateway,
+        upstream_provider=attribution.upstream_provider,
+        upstream_engine=attribution.upstream_engine,
         input_tokens=parsed["input_tokens"],
         image_input_tokens=parsed["image_input_tokens"],
         cache_read_input_tokens=parsed["cache_read_input_tokens"],
@@ -276,6 +278,7 @@ async def _json_upstream_result(
 async def _build_anthropic_sse_to_json_result(
     response: httpx.Response,
     context: UpstreamResponseContext,
+    attribution: UpstreamAttribution,
     *,
     content: bytes | None = None,
 ) -> UpstreamResult:
@@ -285,7 +288,9 @@ async def _build_anthropic_sse_to_json_result(
         content = await _read_response_body(response, context.deadline)
     raw_content = decode_content_bytes(content)
     try:
-        parsed = extract_stream_usage(channel.protocol, raw_content)
+        parsed = extract_stream_usage(
+            channel.protocol, raw_content, attribution=attribution
+        )
     except ValueError as exc:
         raise _invalid_upstream("Invalid upstream usage", exc) from exc
     try:
@@ -327,6 +332,7 @@ async def _build_anthropic_sse_to_json_result(
         media_type=media_type,
         headers=response_headers,
         parsed=parsed,
+        attribution=attribution,
         context=context,
         image_count=0,
         response_content=(response_content if context.log_body_enabled else None),
@@ -337,6 +343,7 @@ def _build_stream_result(
     response: httpx.Response,
     context: UpstreamResponseContext,
     stream_started_at: float,
+    attribution: UpstreamAttribution,
 ) -> UpstreamResult:
     channel = context.channel
     client_protocol = context.client_protocol
@@ -354,6 +361,7 @@ def _build_stream_result(
         deadline=context.deadline,
         detection_rules=app_state.router.cooldown_detection_rules,
         response_headers=response.headers,
+        attribution=attribution,
         event_format=(
             "ndjson" if is_ndjson_media_type(_response_media_type(response)) else None
         ),
@@ -475,6 +483,7 @@ async def _build_json_result(
     response: httpx.Response,
     content: bytes,
     context: UpstreamResponseContext,
+    attribution: UpstreamAttribution,
 ) -> UpstreamResult:
     channel = context.channel
     client_protocol = context.client_protocol
@@ -489,11 +498,11 @@ async def _build_json_result(
             ),
             router_status_code=502,
         ) from exc
+    attribution.observe_payload(payload)
     try:
         parsed = extract_response_usage(
             channel.protocol, payload, fallback_model=body.get("model")
         )
-        parsed["upstream_provider"] = response_provider(payload)
     except ValueError as exc:
         raise _invalid_upstream("Invalid upstream usage", exc) from exc
     if client_protocol is not None and needs_protocol_conversion(
@@ -519,6 +528,7 @@ async def _build_json_result(
         media_type=response.headers.get("content-type"),
         headers=passthrough_headers(response.headers),
         parsed=parsed,
+        attribution=attribution,
         context=context,
         image_count=(
             _image_count(body, payload)
@@ -631,6 +641,7 @@ async def _build_channel_result(
     response: httpx.Response,
     context: UpstreamResponseContext,
     stream_started_at: float,
+    attribution: UpstreamAttribution,
 ) -> tuple[UpstreamResult, httpx.Response | None]:
     """Build a response result and return the response still owned by the caller."""
     channel = context.channel
@@ -650,6 +661,7 @@ async def _build_channel_result(
                     response,
                     content,
                     context,
+                    attribution,
                 )
                 result.first_token_latency_ms = elapsed_ms(stream_started_at)
                 return result, response
@@ -667,6 +679,7 @@ async def _build_channel_result(
                 response,
                 content=buffered_content,
                 context=context,
+                attribution=attribution,
             )
             result.first_token_latency_ms = elapsed_ms(stream_started_at)
             return result, response
@@ -675,6 +688,7 @@ async def _build_channel_result(
                 response,
                 context,
                 stream_started_at,
+                attribution,
             )
             return result, None
         if buffered_content is None:
@@ -683,6 +697,7 @@ async def _build_channel_result(
             response,
             buffered_content,
             context,
+            attribution,
         )
         result.first_token_latency_ms = elapsed_ms(stream_started_at)
         return result, response
@@ -700,20 +715,21 @@ async def execute_upstream_request(
     proxy_url = resolve_upstream_proxy_url(context.channel, request.global_proxy_url)
     client = resolve_http_client(proxy_url)
     response: httpx.Response | None = None
+    attribution = UpstreamAttribution()
 
     try:
         response, stream_started_at = await _send_channel_request(
             client,
             request,
         )
-        request.attempt.upstream_provider = endpoint_provider(
-            response.headers, context.channel.base_url.host or ""
-        )
+        actual_host = response.url.host or context.channel.base_url.host or ""
+        attribution.observe_endpoint(response.headers, actual_host)
         response.raise_for_status()
         result, response = await _build_channel_result(
             response,
             context,
             stream_started_at,
+            attribution,
         )
         return result
     except httpx.HTTPStatusError as exc:
@@ -732,14 +748,13 @@ async def execute_upstream_request(
                 detail = format_http_response_error(response)
         else:
             detail = format_http_response_error(response)
-        if not body_read_detail and "json" in _response_media_type(response):
+        if not body_read_detail and response.content:
             try:
-                error_payload = response.json()
+                error_payload: object = response.json()
             except ValueError:
                 error_payload = None
-            request.attempt.upstream_provider = (
-                response_provider(error_payload) or request.attempt.upstream_provider
-            )
+            if error_payload is not None:
+                attribution.observe_payload(error_payload)
         retry_after_seconds = (
             parse_cooldown_seconds(response.headers.get("retry-after"))
             if status_code in (429, 503)
@@ -791,6 +806,12 @@ async def execute_upstream_request(
             error_type="gateway_timeout",
         ) from exc
     finally:
+        if attribution.upstream_gateway is not None:
+            request.attempt.upstream_gateway = attribution.upstream_gateway
+        if attribution.upstream_provider is not None:
+            request.attempt.upstream_provider = attribution.upstream_provider
+        if attribution.upstream_engine is not None:
+            request.attempt.upstream_engine = attribution.upstream_engine
         if response is not None:
             with anyio.CancelScope(shield=True):
                 await response.aclose()

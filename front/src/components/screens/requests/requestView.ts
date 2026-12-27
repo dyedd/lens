@@ -25,6 +25,33 @@ export function formatProtocolSummary(
   return `${client} → ${protocolLabel(item.upstream_protocol, locale)}`;
 }
 
+export function formatUpstreamAttribution(
+  item: Pick<
+    RequestLogItem,
+    "upstream_gateway" | "upstream_provider" | "upstream_engine"
+  >,
+  locale: Locale,
+  emptyLabel: "short" | "service" = "short",
+): string {
+  const parts: string[] = [];
+  for (const raw of [
+    item.upstream_gateway,
+    item.upstream_provider,
+    item.upstream_engine,
+  ]) {
+    const value = raw?.trim();
+    if (value && !parts.includes(value)) {
+      parts.push(value);
+    }
+  }
+  if (parts.length > 0) {
+    return parts.join(" · ");
+  }
+  return emptyLabel === "service"
+    ? titleForLocale(locale, "未识别服务", "Unknown service")
+    : titleForLocale(locale, "未识别", "Unknown");
+}
+
 export type StatusFilter =
   | "all"
   | "running"

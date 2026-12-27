@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from urllib.parse import urlsplit
 
-from lens_gateway.core.model_name_parser import clean_reasoning_effort
-from lens_gateway.models.channels import ChannelConfig
+from lens_gateway.converters.request_compat import (
+    apply_deepseek_thinking_compat,
+    apply_glm_chat_reasoning_compat,
+    is_deepseek_thinking_target,
+)
+from lens_gateway.converters.stream_payloads import iter_gemini_content_parts
 from lens_gateway.models.protocols import ProtocolKind
-
-from lens_backend.service.streaming.capture import iter_gemini_content_parts
 
 _CONTEXT_PROTOCOLS = frozenset(
     {
@@ -49,102 +50,6 @@ _ASCII_CHARS_PER_TOKEN = 4
 # CJK-heavy text is about 0.6 tokens per character for most current
 # tokenizers; underestimating is safer because failover still covers misses.
 _NON_ASCII_TOKENS_PER_CHAR = 0.6
-
-
-def apply_deepseek_thinking_compat(
-    channel: ChannelConfig, body: dict[str, object]
-) -> dict[str, object]:
-    """Apply DeepSeek thinking-field requirements to an upstream body."""
-    if not is_deepseek_thinking_target(channel, body.get("model")):
-        return body
-    if _is_thinking_disabled(body):
-        return body
-    if channel.protocol == ProtocolKind.ANTHROPIC:
-        return _apply_deepseek_anthropic_thinking(body)
-    if channel.protocol == ProtocolKind.OPENAI_CHAT:
-        return _apply_deepseek_chat_reasoning(body)
-    return body
-
-
-def apply_glm_chat_reasoning_compat(
-    channel: ChannelConfig,
-    body: dict[str, object],
-    source_body: Mapping[str, object],
-) -> dict[str, object]:
-    if channel.protocol != ProtocolKind.OPENAI_CHAT:
-        return body
-    model = body.get("model")
-    if not isinstance(model, str) or model.casefold().rsplit("/", 1)[-1] != "glm-5.2":
-        return body
-    output_config = (
-        body.pop("output_config")
-        if "output_config" in body
-        else source_body.get("output_config")
-    )
-    if isinstance(output_config, Mapping) and "reasoning_effort" not in body:
-        effort = clean_reasoning_effort(output_config.get("effort"))
-        if effort:
-            body["reasoning_effort"] = effort
-    thinking = (
-        body.pop("thinking") if "thinking" in body else source_body.get("thinking")
-    )
-    if isinstance(thinking, Mapping):
-        thinking_type = thinking.get("type")
-        if thinking_type in {"enabled", "disabled"}:
-            body["thinking"] = {"type": thinking_type}
-    return body
-
-
-def is_deepseek_thinking_target(channel: ChannelConfig, model_name: object) -> bool:
-    host = (urlsplit(str(channel.base_url)).hostname or "").lower()
-    if host == "api.deepseek.com":
-        return True
-    if not isinstance(model_name, str):
-        return False
-    lower_model_name = model_name.lower()
-    return "deepseek-v4" in lower_model_name or "deepseek-reasoner" in lower_model_name
-
-
-def _is_thinking_disabled(body: dict[str, object]) -> bool:
-    thinking = body.get("thinking")
-    if not isinstance(thinking, dict):
-        return False
-    return str(thinking.get("type") or "").lower() == "disabled"
-
-
-def _apply_deepseek_anthropic_thinking(body: dict[str, object]) -> dict[str, object]:
-    messages = body.get("messages")
-    if not isinstance(messages, list):
-        return body
-    for message in messages:
-        if not isinstance(message, dict) or message.get("role") != "assistant":
-            continue
-        content = message.get("content")
-        if not isinstance(content, list):
-            continue
-        has_tool_use = any(
-            isinstance(block, dict) and block.get("type") == "tool_use"
-            for block in content
-        )
-        has_thinking = any(
-            isinstance(block, dict) and block.get("type") == "thinking"
-            for block in content
-        )
-        if has_tool_use and not has_thinking:
-            content.insert(0, {"type": "thinking", "thinking": ""})
-    return body
-
-
-def _apply_deepseek_chat_reasoning(body: dict[str, object]) -> dict[str, object]:
-    messages = body.get("messages")
-    if not isinstance(messages, list):
-        return body
-    for message in messages:
-        if not isinstance(message, dict) or message.get("role") != "assistant":
-            continue
-        if message.get("tool_calls") and message.get("reasoning_content") is None:
-            message["reasoning_content"] = ""
-    return body
 
 
 def estimate_request_context_tokens(

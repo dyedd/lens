@@ -39,6 +39,7 @@ import {
   formatMs,
   formatOutputTps,
   formatProtocolSummary,
+  formatUpstreamAttribution,
   getDistinctUpstreamModelName,
   getRequestModelDisplayName,
   privacyActionLabel,
@@ -456,8 +457,7 @@ function AttemptGroup({
             )}
           </p>
           <p className="mt-relationship truncate text-[13px] text-foreground/85">
-            {attempt.upstream_provider ||
-              titleForLocale(locale, "未识别服务", "Unknown service")}
+            {formatUpstreamAttribution(attempt, locale, "service")}
           </p>
         </div>
         <Badge
@@ -972,10 +972,7 @@ export function RequestLogDetailSheet({
                     />
                     <DetailRow
                       label={titleForLocale(locale, "实际服务", "Served by")}
-                      value={
-                        record.upstream_provider ||
-                        titleForLocale(locale, "未识别", "Unknown")
-                      }
+                      value={formatUpstreamAttribution(record, locale)}
                     />
                     {record.gateway_key_id ? (
                       <DetailRow

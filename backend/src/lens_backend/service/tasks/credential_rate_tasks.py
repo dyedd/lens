@@ -9,6 +9,11 @@ from lens_gateway.core.errors import ResourceNotFoundError
 from lens_gateway.core.runtime_channel_ids import (
     protocol_config_id_from_runtime_channel_id,
 )
+from lens_gateway.core.upstream_request import (
+    build_upstream_headers,
+    resolve_channel_api_key,
+    resolve_upstream_proxy_url,
+)
 from lens_gateway.core.upstream_rules import request_rule_context
 from lens_gateway.core.urls import (
     resolve_newapi_pricing_url,
@@ -22,11 +27,6 @@ from lens_backend.persistence.channel_store import flatten_site
 from lens_backend.service.upstream_support import (
     default_lens_user_agent,
     format_http_response_error,
-)
-from lens_backend.upstream_request import (
-    build_upstream_headers,
-    resolve_channel_api_key,
-    resolve_upstream_proxy_url,
 )
 
 if TYPE_CHECKING:

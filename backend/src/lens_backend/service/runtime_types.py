@@ -42,7 +42,9 @@ class UpstreamResult:
     is_stream: bool = False
     first_token_latency_ms: int = 0
     upstream_model_name: str | None = None
+    upstream_gateway: str | None = None
     upstream_provider: str | None = None
+    upstream_engine: str | None = None
     input_tokens: int = 0
     image_input_tokens: int = 0
     cache_read_input_tokens: int = 0
@@ -69,7 +71,9 @@ class AttemptLog:
     status_code: int | None
     success: bool
     duration_ms: int
+    upstream_gateway: str | None = None
     upstream_provider: str | None = None
+    upstream_engine: str | None = None
     upstream_started: bool = False
     error_message: str | None = None
     reasoning_effort: str | None = None
@@ -160,7 +164,9 @@ def attempt_logs_to_dicts(attempts: list[AttemptLog]) -> list[dict[str, object]]
             "credential_id": attempt.credential_id,
             "credential_name": attempt.credential_name,
             "model_name": attempt.model_name,
+            "upstream_gateway": attempt.upstream_gateway,
             "upstream_provider": attempt.upstream_provider,
+            "upstream_engine": attempt.upstream_engine,
             "status_code": attempt.status_code,
             "success": attempt.success,
             "duration_ms": attempt.duration_ms,

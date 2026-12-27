@@ -2,11 +2,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from lens_gateway.converters import can_reach_protocol
-from lens_gateway.converters.spoke_gemini import gemini_thinking_config
-from lens_gateway.converters.unified import ReasoningIntent
+from lens_gateway.converters.request_compat import apply_reasoning_intent
 from lens_gateway.core.model_group_status import ChannelSnapshot
 from lens_gateway.core.model_name_parser import ParsedModelName
-from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.model_groups import ModelGroupItemState
 from lens_gateway.models.protocols import ProtocolKind, RoutingStrategy
 from lens_gateway.router import RouteTarget
@@ -180,48 +178,4 @@ class RequestRoutes:
         )
 
 
-_REASONING_BUDGET_TOKENS = {
-    "minimal": 1024,
-    "low": 2048,
-    "medium": 4096,
-    "high": 8192,
-    "xhigh": 16384,
-    "max": 32768,
-    "auto": 4096,
-}
-
-
-def apply_reasoning_intent(
-    channel: ChannelConfig, body: dict[str, object], parsed: ParsedModelName | None
-) -> dict[str, object]:
-    if parsed is None or not parsed.reasoning_explicit:
-        return body
-    if channel.protocol == ProtocolKind.OPENAI_CHAT:
-        body["reasoning_effort"] = parsed.reasoning_effort or str(
-            parsed.reasoning_budget
-        )
-    elif channel.protocol == ProtocolKind.OPENAI_RESPONSES:
-        body["reasoning"] = {
-            "effort": parsed.reasoning_effort or str(parsed.reasoning_budget)
-        }
-    elif channel.protocol == ProtocolKind.ANTHROPIC:
-        if parsed.reasoning_effort == "none":
-            body["thinking"] = {"type": "disabled"}
-        else:
-            effort = parsed.reasoning_effort
-            budget = parsed.reasoning_budget or _REASONING_BUDGET_TOKENS.get(
-                effort or "", 4096
-            )
-            body["thinking"] = {"type": "enabled", "budget_tokens": budget}
-    elif channel.protocol == ProtocolKind.GEMINI:
-        body.setdefault("generationConfig", {})["thinkingConfig"] = (
-            gemini_thinking_config(
-                ReasoningIntent(
-                    enabled=parsed.reasoning_effort != "none",
-                    effort=parsed.reasoning_effort,
-                    budget_tokens=parsed.reasoning_budget,
-                ),
-                parsed.base_model,
-            )
-        )
-    return body
+__all__ = ["RequestRoutes", "apply_reasoning_intent"]

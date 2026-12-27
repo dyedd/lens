@@ -1,8 +1,10 @@
+from __future__ import annotations
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
-from fastapi import HTTPException
+from lens_gateway.core.errors import InvalidInputError, LensError, RoutingError
 from lens_gateway.core.model_name_parser import parse_model_name
 from lens_gateway.core.upstream_rules import (
     RuleContext,
@@ -102,7 +104,7 @@ def build_upstream_request(
         )
         context_model_name = model_name
         if not model_name:
-            raise HTTPException(status_code=400, detail="Gemini request requires model")
+            raise InvalidInputError("Gemini request requires model")
 
         payload = dict(body)
         payload.pop("model", None)
@@ -121,8 +123,8 @@ def build_upstream_request(
     else:
         suffix = path_suffix or _PROTOCOL_PATHS.get(channel.protocol)
         if suffix is None:
-            raise HTTPException(
-                status_code=500, detail=f"Unsupported protocol={channel.protocol.value}"
+            raise LensError(
+                f"Unsupported protocol={channel.protocol.value}", status_code=500
             )
         default_headers = {
             **build_upstream_auth_headers(channel, api_key),
@@ -270,18 +272,14 @@ def resolve_channel_api_key(
         for item in channel.keys:
             if item.id == credential_id and item.key.strip():
                 return item.key.strip()
-        raise HTTPException(
-            status_code=503,
-            detail=f"Credential {credential_id} is not available for channel {channel.name}",
+        raise RoutingError(
+            f"Credential {credential_id} is not available for channel {channel.name}"
         )
 
     for item in channel.keys:
         if item.key.strip():
             return item.key.strip()
-    raise HTTPException(
-        status_code=503,
-        detail=f"No enabled credentials available for channel {channel.name}",
-    )
+    raise RoutingError(f"No enabled credentials available for channel {channel.name}")
 
 
 def resolve_proxy_url(

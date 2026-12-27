@@ -141,7 +141,9 @@ class ConfigBackupRequestLogAttempt(StrictBaseModel):
     credential_id: str | None = None
     credential_name: str = ""
     model_name: str | None = None
+    upstream_gateway: str | None = None
     upstream_provider: str | None = None
+    upstream_engine: str | None = None
     status_code: int | None = None
     success: bool
     duration_ms: int = 0

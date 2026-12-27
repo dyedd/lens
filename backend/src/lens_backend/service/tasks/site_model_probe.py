@@ -13,6 +13,11 @@ from fastapi import HTTPException, Request
 from lens_gateway.converters import spoke_for
 from lens_gateway.core.errors import LensError
 from lens_gateway.core.protocol_reachability import CHAT_PROTOCOLS
+from lens_gateway.core.upstream_request import (
+    UpstreamRequest,
+    build_upstream_request,
+    resolve_upstream_proxy_url,
+)
 from lens_gateway.core.upstream_rules import apply_param_rules, param_rule_layers
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
@@ -45,11 +50,6 @@ from lens_backend.service.upstream_support import (
     format_http_response_error,
     format_transport_error,
     resolve_http_client,
-)
-from lens_backend.upstream_request import (
-    UpstreamRequest,
-    build_upstream_request,
-    resolve_upstream_proxy_url,
 )
 
 
