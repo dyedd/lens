@@ -3,6 +3,7 @@ from __future__ import annotations
 from time import perf_counter
 
 import httpx
+from lens_gateway.core.upstream_request import resolve_proxy_url
 
 from lens_backend.models.channels import EndpointProbeRequest, EndpointProbeResult
 from lens_backend.service.app_state import app_state
@@ -12,7 +13,6 @@ from lens_backend.service.upstream_support import (
     format_transport_error,
     resolve_http_client,
 )
-from lens_backend.upstream_request import resolve_proxy_url
 
 _PROBE_TIMEOUT_SECONDS = 15.0
 

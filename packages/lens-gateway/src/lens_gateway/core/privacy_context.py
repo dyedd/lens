@@ -6,6 +6,10 @@ import logging
 import secrets
 from time import monotonic
 
+from lens_gateway.core.privacy_content import (
+    transform_content,
+    transform_latest_content,
+)
 from lens_gateway.core.privacy_rules import (
     MAX_PRIVACY_MATCHES,
     PLACEHOLDER_PATTERN,
@@ -22,11 +26,6 @@ from lens_gateway.models.privacy import (
     PrivacyStatus,
 )
 from lens_gateway.models.protocols import ProtocolKind
-
-from lens_backend.service.privacy_content import (
-    transform_content,
-    transform_latest_content,
-)
 
 _KIND_TO_CATEGORY: dict[str, PrivacyCategory] = {
     "key": "secrets",

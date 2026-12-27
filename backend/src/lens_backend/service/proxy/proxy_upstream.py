@@ -16,8 +16,14 @@ from lens_gateway.converters import (
 )
 from lens_gateway.converters.unified import ToolDefinition
 from lens_gateway.core.context_windows import is_context_window_exceeded_error
+from lens_gateway.core.privacy_context import PrivacyContext
 from lens_gateway.core.privacy_rules import PrivacyError
 from lens_gateway.core.upstream_attribution import UpstreamAttribution
+from lens_gateway.core.upstream_request import (
+    UpstreamRequest,
+    build_upstream_request,
+    resolve_upstream_proxy_url,
+)
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.models.upstream_rules import HeaderRule, UpstreamHeadersConfig
@@ -37,7 +43,6 @@ from lens_backend.service.payload_serialization import (
     dump_log_json,
     json_body_bytes,
 )
-from lens_backend.service.privacy_context import PrivacyContext
 from lens_backend.service.request_support import (
     elapsed_ms,
     gateway_timeout_scope,
@@ -70,11 +75,6 @@ from lens_backend.service.upstream_support import (
     passthrough_headers,
     resolve_http_client,
     summarize_html_error_detail,
-)
-from lens_backend.upstream_request import (
-    UpstreamRequest,
-    build_upstream_request,
-    resolve_upstream_proxy_url,
 )
 
 _SSE_PREFIXES = (b"event:", b"data:", b":")

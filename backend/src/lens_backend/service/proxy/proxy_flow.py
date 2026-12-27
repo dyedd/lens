@@ -11,6 +11,7 @@ from fastapi import Response
 from lens_gateway.core.errors import RequestCancelledError, RoutingError
 from lens_gateway.core.model_group_status import ChannelSnapshot
 from lens_gateway.core.model_name_parser import ParsedModelName, parse_model_name
+from lens_gateway.core.privacy_context import PrivacyContext
 from lens_gateway.core.privacy_rules import PrivacyError
 from lens_gateway.models.protocols import ProtocolKind
 from lens_gateway.router import RouteTarget, TargetKey, target_key
@@ -24,7 +25,6 @@ from lens_backend.service.app_state import app_state
 from lens_backend.service.auth import gateway_key_allows_model
 from lens_backend.service.error_responses import protocol_error_response
 from lens_backend.service.payload_serialization import dump_log_json
-from lens_backend.service.privacy_context import PrivacyContext
 from lens_backend.service.proxy.proxy_attempt import (
     AttemptLog,
     AttemptRequest,

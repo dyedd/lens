@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from lens_gateway.core.privacy_context import PrivacyContext
 from lens_gateway.models.channels import ChannelConfig
 from lens_gateway.models.protocols import ProtocolKind, RequestLogLifecycleStatus
 
@@ -9,7 +10,6 @@ from lens_backend.models.gateway_keys import GatewayApiKey
 from lens_backend.models.request_logs import RequestLogInput
 from lens_backend.persistence.repositories.model_price_repository import BillingSource
 from lens_backend.service.app_state import app_state
-from lens_backend.service.privacy_context import PrivacyContext
 from lens_backend.service.request_support import RequestCancellation, elapsed_ms
 from lens_backend.service.runtime_types import (
     AttemptLog,

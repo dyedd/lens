@@ -2,11 +2,24 @@ from __future__ import annotations
 
 import asyncio
 import codecs
-import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from lens_gateway.converters.stream_payloads import (
+    OPENAI_RESPONSES_TERMINAL_EVENTS,
+    AnthropicStreamBlock,
+    ChatStreamChoice,
+    ChatStreamDelta,
+    iter_gemini_candidates,
+    iter_gemini_content_parts,
+    parse_anthropic_stream_payload,
+    parse_chat_stream_payload,
+    parse_ndjson_payload,
+    parse_ndjson_payloads,
+    parse_sse_payloads,
+    to_lf_line_endings,
+)
 from lens_gateway.core.cooldown_rules import CompiledCooldownDetectionRule
 from lens_gateway.core.upstream_attribution import UpstreamAttribution
 from lens_gateway.router.cooldown import (
@@ -21,7 +34,6 @@ if TYPE_CHECKING:
 
 _STREAM_CONTENT_CAPTURE_LIMIT_BYTES = 1_000_000
 _STREAM_ERROR_SAMPLE_LIMIT = 20
-OPENAI_RESPONSES_TERMINAL_EVENTS = ("response.completed", "response.incomplete")
 
 
 def _new_incremental_utf8_decoder() -> codecs.IncrementalDecoder:
@@ -156,181 +168,22 @@ def record_stream_parse_error(capture: StreamCapture, message: str) -> None:
     append_error_sample(capture.parse_errors, message)
 
 
-def iter_gemini_candidates(
-    payload: Mapping[str, object],
-) -> Iterator[Mapping[str, object]]:
-    candidates = payload.get("candidates")
-    if not isinstance(candidates, list):
-        return
-    for candidate in candidates:
-        if isinstance(candidate, Mapping):
-            yield candidate
-
-
-def iter_gemini_content_parts(content: object) -> Iterator[Mapping[str, object]]:
-    if not isinstance(content, Mapping):
-        return
-    parts = content.get("parts")
-    if isinstance(parts, list):
-        for part in parts:
-            if isinstance(part, Mapping):
-                yield part
-
-
-@dataclass(slots=True, kw_only=True)
-class ChatStreamDelta:
-    content: str | None = None
-    refusal: str | None = None
-    reasoning_content: str | None = None
-    reasoning: str | None = None
-    function_call: dict[str, object] | None = None
-    tool_calls: list[dict[str, object]] | None = None
-
-
-@dataclass(slots=True, kw_only=True)
-class ChatStreamChoice:
-    index: int
-    delta: ChatStreamDelta
-    finish_reason: str | None = None
-
-
-@dataclass(slots=True, kw_only=True)
-class AnthropicStreamBlock:
-    type: str
-    delta: dict[str, object] | None = None
-    content_block: dict[str, object] | None = None
-
-
-def parse_chat_stream_payload(payload: dict[str, object]) -> list[ChatStreamChoice]:
-    choices_raw = payload.get("choices")
-    if not isinstance(choices_raw, list):
-        return []
-
-    result: list[ChatStreamChoice] = []
-    for choice_raw in choices_raw:
-        if not isinstance(choice_raw, dict):
-            continue
-
-        delta_raw = choice_raw.get("delta")
-        if not isinstance(delta_raw, dict):
-            continue
-
-        delta = ChatStreamDelta(
-            content=_extract_text(delta_raw.get("content")),
-            refusal=_extract_text(delta_raw.get("refusal")),
-            reasoning_content=_extract_text(delta_raw.get("reasoning_content")),
-            reasoning=_extract_text(delta_raw.get("reasoning")),
-            function_call=(
-                delta_raw.get("function_call")
-                if isinstance(delta_raw.get("function_call"), dict)
-                else None
-            ),
-            tool_calls=(
-                delta_raw.get("tool_calls")
-                if isinstance(delta_raw.get("tool_calls"), list)
-                else None
-            ),
-        )
-
-        result.append(
-            ChatStreamChoice(
-                index=choice_raw.get("index", 0),
-                delta=delta,
-                finish_reason=choice_raw.get("finish_reason"),
-            )
-        )
-
-    return result
-
-
-def parse_anthropic_stream_payload(
-    payload: dict[str, object],
-) -> AnthropicStreamBlock | None:
-    payload_type = payload.get("type")
-    if not isinstance(payload_type, str):
-        return None
-
-    return AnthropicStreamBlock(
-        type=payload_type,
-        delta=payload.get("delta") if isinstance(payload.get("delta"), dict) else None,
-        content_block=(
-            payload.get("content_block")
-            if isinstance(payload.get("content_block"), dict)
-            else None
-        ),
-    )
-
-
-def _extract_text(value: object) -> str | None:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, list):
-        parts = []
-        for item in value:
-            if isinstance(item, dict) and item.get("type") == "text":
-                text = item.get("text")
-                if isinstance(text, str):
-                    parts.append(text)
-        return "\n".join(parts) if parts else None
-    return None
-
-
-def parse_sse_payloads(
-    raw_content: str, *, errors: list[str] | None = None
-) -> list[dict[str, object]]:
-    lf_content = to_lf_line_endings(raw_content)
-    payloads: list[dict[str, object]] = []
-    for block in lf_content.split("\n\n"):
-        data_lines = [
-            line[5:].strip() for line in block.splitlines() if line.startswith("data:")
-        ]
-        if not data_lines:
-            continue
-        joined = "\n".join(line for line in data_lines if line and line != "[DONE]")
-        if not joined:
-            continue
-        try:
-            payload = json.loads(joined)
-        except json.JSONDecodeError as exc:
-            append_error_sample(errors, f"invalid SSE JSON: {exc.msg}")
-            continue
-        except RecursionError, ValueError:
-            append_error_sample(errors, "invalid SSE JSON value")
-            continue
-        if isinstance(payload, dict):
-            payloads.append(payload)
-    return payloads
-
-
-def parse_ndjson_payload(
-    line: str, *, errors: list[str] | None = None
-) -> dict[str, object] | None:
-    try:
-        payload = json.loads(line)
-    except json.JSONDecodeError as exc:
-        append_error_sample(errors, f"invalid NDJSON: {exc.msg}")
-        return None
-    except RecursionError, ValueError:
-        append_error_sample(errors, "invalid NDJSON value")
-        return None
-    if isinstance(payload, dict):
-        return payload
-    return None
-
-
-def parse_ndjson_payloads(
-    raw_content: str, *, errors: list[str] | None = None
-) -> list[dict[str, object]]:
-    payloads: list[dict[str, object]] = []
-    for line in to_lf_line_endings(raw_content).splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        payload = parse_ndjson_payload(line, errors=errors)
-        if payload is not None:
-            payloads.append(payload)
-    return payloads
-
-
-def to_lf_line_endings(raw_content: str) -> str:
-    return raw_content.replace("\r\n", "\n").replace("\r", "\n")
+__all__ = [
+    "OPENAI_RESPONSES_TERMINAL_EVENTS",
+    "AnthropicStreamBlock",
+    "ChatStreamChoice",
+    "ChatStreamDelta",
+    "StreamCapture",
+    "append_error_sample",
+    "capture_stream_content",
+    "iter_gemini_candidates",
+    "iter_gemini_content_parts",
+    "parse_anthropic_stream_payload",
+    "parse_chat_stream_payload",
+    "parse_ndjson_payload",
+    "parse_ndjson_payloads",
+    "parse_sse_payloads",
+    "record_stream_error",
+    "record_stream_parse_error",
+    "to_lf_line_endings",
+]

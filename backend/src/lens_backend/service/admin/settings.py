@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import Depends, Response
+from lens_gateway.core.privacy_context import PrivacyContext
 from lens_gateway.core.privacy_rules import PrivacyError
 from packaging import version
 
@@ -32,7 +33,6 @@ from lens_backend.persistence.settings_keys import (
 )
 from lens_backend.service.app_state import app_state
 from lens_backend.service.auth import get_current_admin
-from lens_backend.service.privacy_context import PrivacyContext
 
 logger = logging.getLogger(__name__)
 
