@@ -123,14 +123,20 @@ def _detect_vllm_fingerprint(envelope: Mapping[str, object]) -> bool:
     return isinstance(fingerprint, str) and fingerprint.strip().startswith("vllm-")
 
 
-_SUB2API_PUBLIC_KEYS = frozenset(
+_SUB2API_STRONG_KEYS = frozenset(
     {
         "run_mode",
         "hide_ccs_import_button",
         "ccs_openai_default_model",
-        "site_title_suffix",
+    }
+)
+_SUB2API_COMMON_KEYS = frozenset(
+    {
+        "site_name",
         "site_logo",
+        "site_title_suffix",
         "registration_enabled",
+        "version",
     }
 )
 
@@ -173,13 +179,18 @@ def detect_gateway_from_probe(
         return None
 
     if normalized_path == "/api/v1/settings/public":
-        if isinstance(payload, Mapping) and payload.get("code") == 200:
+        if isinstance(payload, Mapping) and payload.get("code") in {0, 200}:
             data = payload.get("data")
             if isinstance(data, Mapping):
                 site_name = data.get("site_name")
                 if isinstance(site_name, str) and "sub2api" in site_name.lower():
                     return "Sub2API"
-                if any(key in data for key in _SUB2API_PUBLIC_KEYS):
+                if any(key in data for key in _SUB2API_STRONG_KEYS):
+                    return "Sub2API"
+                if (
+                    payload.get("code") == 0
+                    and sum(1 for key in _SUB2API_COMMON_KEYS if key in data) >= 2
+                ):
                     return "Sub2API"
         return None
 
@@ -201,7 +212,9 @@ def detect_gateway_from_probe(
                     return "New-API"
                 if "one api" in system_name or "one-api" in system_name:
                     return "One-API"
-                if "quota_per_unit" in data or "start_time" in data:
+                if "quota_per_unit" in data or (
+                    "start_time" in data and "version" in data and "system_name" in data
+                ):
                     return "One-API family"
         return None
 

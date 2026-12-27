@@ -716,6 +716,7 @@ def _apply_gateway_fallback(
     attribution: UpstreamAttribution,
     channel: ChannelConfig,
     proxy_url: str | None,
+    credential_id: str | None,
 ) -> None:
     if attribution.upstream_gateway is not None:
         return
@@ -724,13 +725,14 @@ def _apply_gateway_fallback(
     if cached_gateway is not None:
         attribution.set_gateway_fallback(cached_gateway, rank=25)
         return
-    rate_sources = {
-        item.rate_source for item in channel.keys if item.rate_source != "none"
-    }
-    if rate_sources == {"sub2api"}:
-        attribution.set_gateway_fallback("Sub2API", rank=15)
-    elif rate_sources == {"newapi"}:
-        attribution.set_gateway_fallback("New-API", rank=15)
+    if credential_id:
+        for item in channel.keys:
+            if item.id == credential_id:
+                if item.rate_source == "sub2api":
+                    attribution.set_gateway_fallback("Sub2API", rank=15)
+                elif item.rate_source == "newapi":
+                    attribution.set_gateway_fallback("New-API", rank=15)
+                break
     schedule_gateway_probe(base_url, proxy_url)
 
 
@@ -750,7 +752,9 @@ async def execute_upstream_request(
         )
         actual_host = response.url.host or context.channel.base_url.host or ""
         attribution.observe_endpoint(response.headers, actual_host)
-        _apply_gateway_fallback(attribution, context.channel, proxy_url)
+        _apply_gateway_fallback(
+            attribution, context.channel, proxy_url, request.attempt.credential_id
+        )
         response.raise_for_status()
         result, response = await _build_channel_result(
             response,
@@ -833,6 +837,9 @@ async def execute_upstream_request(
             error_type="gateway_timeout",
         ) from exc
     finally:
+        _apply_gateway_fallback(
+            attribution, context.channel, proxy_url, request.attempt.credential_id
+        )
         if attribution.upstream_gateway is not None:
             request.attempt.upstream_gateway = attribution.upstream_gateway
         if attribution.upstream_provider is not None:
